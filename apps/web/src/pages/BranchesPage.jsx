@@ -11,17 +11,7 @@ import {
   Search,
 } from 'lucide-react';
 import { useBranch } from '../context/BranchContext';
-import { OFFICIAL_BRANCHES, formatPhoneDisplay } from '../config/branches';
-
-const AREA_FILTERS = [
-  'All',
-  'Baliwag',
-  'Santa Maria',
-  'Pandi',
-  'DRT',
-  'Meycauayan',
-  'Caloocan',
-];
+import { formatPhoneDisplay } from '../config/branches';
 
 function FacebookIcon({ className = 'h-4 w-4' }) {
   return (
@@ -33,6 +23,7 @@ function FacebookIcon({ className = 'h-4 w-4' }) {
 
 export function BranchesPage() {
   const {
+    branches,
     selectedPublicBranch,
     setSelectedBranchSlug,
     detectNearestBranch,
@@ -42,9 +33,14 @@ export function BranchesPage() {
   const [areaFilter, setAreaFilter] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
 
+  const areaFilters = useMemo(() => {
+    const areas = Array.from(new Set(branches.map((b) => b.area).filter(Boolean)));
+    return ['All', ...areas];
+  }, [branches]);
+
   const filteredBranches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const list = OFFICIAL_BRANCHES.filter((b) => {
+    const list = branches.filter((b) => {
       const matchesArea = areaFilter === 'All' || b.area === areaFilter;
       const matchesQuery =
         !q ||
@@ -59,7 +55,7 @@ export function BranchesPage() {
       if (b.slug === selectedPublicBranch.slug) return 1;
       return 0;
     });
-  }, [selectedPublicBranch.slug, areaFilter, searchQuery]);
+  }, [branches, selectedPublicBranch.slug, areaFilter, searchQuery]);
 
   return (
     <div className="mx-auto max-w-7xl space-y-8 px-4 py-10 sm:px-6 lg:px-8">
@@ -69,13 +65,13 @@ export function BranchesPage() {
           <div className="max-w-2xl space-y-2.5">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1 text-xs font-extrabold text-[#7CD5C7]">
               <Building2 className="h-3.5 w-3.5" />
-              <span>7 Official Bulacan &amp; Caloocan Locations</span>
+              <span>{branches.length} Official Clinic Locations</span>
             </span>
             <h1 className="text-2xl font-extrabold sm:text-4xl">
               Our Clinic Branches &amp; Direct Contacts
             </h1>
             <p className="text-sm text-white/85 sm:text-base">
-              Verified clinic addresses, emergency hotlines, official Facebook pages, and Google Maps directions across all 7 Victorio Animal Bite Center locations.
+              Verified clinic addresses, emergency hotlines, official Facebook pages, and Google Maps directions across all {branches.length} Victorio Animal Bite Center locations.
             </p>
           </div>
 
@@ -163,7 +159,7 @@ export function BranchesPage() {
         </div>
 
         <div className="flex flex-wrap gap-1.5">
-          {AREA_FILTERS.map((area) => (
+          {areaFilters.map((area) => (
             <button
               key={area}
               type="button"

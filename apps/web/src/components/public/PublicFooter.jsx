@@ -5,22 +5,16 @@ import {
   PhoneCall,
   ExternalLink,
   Smartphone,
+  Lock,
+  ArrowRight,
+  Mail,
 } from 'lucide-react';
 import { useBranch } from '../../context/BranchContext';
+import { useSiteContent } from '../../context/SiteContentContext';
 import { useCookieConsent } from '../../context/CookieConsentContext';
-import { OFFICIAL_BRANCHES, formatPhoneDisplay } from '../../config/branches';
+import { formatPhoneDisplay } from '../../config/branches';
 import { MOBILE_APP_DOWNLOAD_URL } from '../../config/appLinks';
 import { encodeQrMatrix } from '../../utils/qrEncoder';
-
-const SOCIAL_BRANCH_ORDER = [
-  'baliwag',
-  'pandi',
-  'santa-maria',
-  'meycauayan-poblacion',
-  'cefels-caloocan',
-  'drt',
-  'meycauayan-camalig',
-];
 
 function FacebookIcon({ className = 'h-4 w-4' }) {
   return (
@@ -36,18 +30,16 @@ function FacebookIcon({ className = 'h-4 w-4' }) {
 }
 
 export function PublicFooter() {
-  const { selectedPublicBranch } = useBranch();
+  const { branches, selectedPublicBranch } = useBranch();
+  const { siteSettings } = useSiteContent();
   const { openCookiePreferences } = useCookieConsent();
 
   const qrMatrix = useMemo(() => encodeQrMatrix(MOBILE_APP_DOWNLOAD_URL), []);
   const qrSize = qrMatrix.length;
 
   const orderedSocialBranches = useMemo(
-    () =>
-      SOCIAL_BRANCH_ORDER.map((slug) =>
-        OFFICIAL_BRANCHES.find((b) => b.slug === slug)
-      ).filter(Boolean),
-    []
+    () => branches.filter((b) => Boolean(b.facebookUrl)),
+    [branches]
   );
 
   return (
@@ -69,7 +61,7 @@ export function PublicFooter() {
                   Victorio Animal Bite Center
                 </p>
                 <p className="text-xs font-semibold text-[#7CD5C7]">
-                  7 Branches • Bulacan &amp; Caloocan
+                  {branches.length} Official Branches
                 </p>
               </div>
             </Link>
@@ -168,6 +160,18 @@ export function PublicFooter() {
                 </a>
               </div>
 
+              {siteSettings?.contact_email && (
+                <div className="flex items-center gap-2 text-white/85">
+                  <Mail className="h-4 w-4 shrink-0 text-[#7CD5C7]" />
+                  <a
+                    href={`mailto:${siteSettings.contact_email}`}
+                    className="font-semibold hover:text-[#7CD5C7] hover:underline"
+                  >
+                    {siteSettings.contact_email}
+                  </a>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center gap-3 border-t border-white/10 pt-2">
                 <a
                   href={selectedPublicBranch.mapsUrl}
@@ -182,7 +186,7 @@ export function PublicFooter() {
                   to="/branches"
                   className="inline-flex items-center gap-1 font-bold text-[#7CD5C7] hover:underline"
                 >
-                  <span>All 7 Branches &rarr;</span>
+                  <span>All {branches.length} Branches &rarr;</span>
                 </Link>
               </div>
             </div>
@@ -284,9 +288,11 @@ export function PublicFooter() {
             <Link
               to="/staff-login"
               data-testid="footer-staff-portal-link"
-              className="font-medium text-white/60 transition hover:text-white/90 hover:underline"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#7CD5C7]/60 bg-[#118AB2] px-4 py-1.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#0D6E8E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7CD5C7]"
             >
-              Staff Portal
+              <Lock className="h-3.5 w-3.5 text-[#7CD5C7]" />
+              <span>Staff Portal</span>
+              <ArrowRight className="h-3.5 w-3.5 text-[#7CD5C7]" />
             </Link>
           </div>
         </div>

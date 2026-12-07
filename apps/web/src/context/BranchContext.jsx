@@ -9,7 +9,7 @@ import {
   BRANCH_MANUAL_OVERRIDE_KEY,
   getBranchBySlug,
   findNearestOfficialBranch,
-  buildMapsUrl,
+  normalizeBranchRecord,
 } from '../config/branches';
 
 const BranchContext = createContext(null);
@@ -49,7 +49,6 @@ export function BranchProvider({ children }) {
   );
   const [loadingBranches, setLoadingBranches] = useState(false);
 
-  // Geolocation state (preserved for automatic nearest-branch detection without displaying km in UI)
   const [geolocationStatus, setGeolocationStatus] = useState('idle');
   const [nearestBranchSlug, setNearestBranchSlug] = useState(null);
 
@@ -57,17 +56,20 @@ export function BranchProvider({ children }) {
     async (nextBranchSlug) => {
       if (!isAuthenticated || !profile) return;
       const isBranchBoundStaff = role === ROLES.DOCTOR || role === ROLES.NURSE;
-      if (isBranchBoundStaff && profile.branch_id && profile.branch_id !== nextBranchSlug) {
+      const normalizedProfileBranch = profile.branch_id
+        ? getBranchBySlug(profile.branch_id, branches).slug
+        : null;
+      if (isBranchBoundStaff && normalizedProfileBranch && normalizedProfileBranch !== nextBranchSlug) {
         await signOut(BRANCH_SWITCH_SIGNOUT_MESSAGE);
         navigate('/staff-login', { replace: true });
       }
     },
-    [isAuthenticated, profile, role, signOut, navigate]
+    [isAuthenticated, profile, role, branches, signOut, navigate]
   );
 
   const persistBranchSlug = useCallback(
     (slug, markManual = false) => {
-      const matched = getBranchBySlug(slug);
+      const matched = getBranchBySlug(slug, branches);
       setSelectedBranchSlugState(matched.slug);
       if (markManual) {
         setHasManualSelection(true);
@@ -89,19 +91,21 @@ export function BranchProvider({ children }) {
 
       enforceBranchSwitchSessionRule(matched.slug);
     },
-    [enforceBranchSwitchSessionRule]
+    [branches, enforceBranchSwitchSessionRule]
   );
 
-  // Also guard reactively whenever selectedBranchSlug or profile changes (e.g., popstate or storage sync)
   useEffect(() => {
     if (!isAuthenticated || !profile) return;
     const isBranchBoundStaff = role === ROLES.DOCTOR || role === ROLES.NURSE;
-    if (isBranchBoundStaff && profile.branch_id && profile.branch_id !== selectedBranchSlug) {
+    const normalizedProfileBranch = profile.branch_id
+      ? getBranchBySlug(profile.branch_id, branches).slug
+      : null;
+    if (isBranchBoundStaff && normalizedProfileBranch && normalizedProfileBranch !== selectedBranchSlug) {
       signOut(BRANCH_SWITCH_SIGNOUT_MESSAGE).then(() => {
         navigate('/staff-login', { replace: true });
       });
     }
-  }, [isAuthenticated, profile, role, selectedBranchSlug, signOut, navigate]);
+  }, [isAuthenticated, profile, role, branches, selectedBranchSlug, signOut, navigate]);
 
   const setSelectedBranchSlug = useCallback(
     (slugOrId) => {
@@ -121,7 +125,7 @@ export function BranchProvider({ children }) {
       navigator.geolocation.getCurrentPosition(
         (position) => {
           const { latitude, longitude } = position.coords;
-          const result = findNearestOfficialBranch(latitude, longitude);
+          const result = findNearestOfficialBranch(latitude, longitude, branches);
           if (result?.branch) {
             setNearestBranchSlug(result.branch.slug);
             setGeolocationStatus('detected');
@@ -142,7 +146,7 @@ export function BranchProvider({ children }) {
         }
       );
     },
-    [persistBranchSlug]
+    [branches, persistBranchSlug]
   );
 
   useEffect(() => {
@@ -155,72 +159,57 @@ export function BranchProvider({ children }) {
       const params = new URLSearchParams(window.location.search);
       const q = params.get('branch');
       if (q) {
-        const matched = getBranchBySlug(q);
+        const matched = getBranchBySlug(q, branches);
         setSelectedBranchSlugState(matched.slug);
       }
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
+  }, [branches]);
+
+  const refreshBranches = useCallback(async () => {
+    if (!isSupabaseConfigured) {
+      setBranches(OFFICIAL_BRANCHES);
+      return OFFICIAL_BRANCHES;
+    }
+
+    setLoadingBranches(true);
+    try {
+      const { data, error } = await supabase
+        .from('branches')
+        .select('id, name, short_name, area, address, phone, hours, maps_query, facebook_url, lat, lng, display_order, is_active')
+        .eq('is_active', true)
+        .order('display_order', { ascending: true })
+        .order('name', { ascending: true });
+
+      if (!error && Array.isArray(data) && data.length > 0) {
+        const liveBranches = data.map((row, idx) => normalizeBranchRecord(row, idx));
+        setBranches(liveBranches);
+        setSelectedBranchSlugState((prev) =>
+          liveBranches.some((b) => b.slug === prev) ? prev : liveBranches[0].slug
+        );
+        return liveBranches;
+      }
+
+      setBranches(OFFICIAL_BRANCHES);
+      return OFFICIAL_BRANCHES;
+    } catch {
+      setBranches(OFFICIAL_BRANCHES);
+      return OFFICIAL_BRANCHES;
+    } finally {
+      setLoadingBranches(false);
+    }
   }, []);
 
   useEffect(() => {
-    let active = true;
-
-    async function loadBranches() {
-      if (!isSupabaseConfigured) {
-        setBranches(OFFICIAL_BRANCHES);
-        return;
-      }
-
-      setLoadingBranches(true);
-      try {
-        const { data, error } = await supabase
-          .from('branches')
-          .select('id, name, address, maps_query, phone, lat, lng, is_active')
-          .eq('is_active', true);
-
-        if (!active) return;
-
-        if (!error && Array.isArray(data) && data.length > 0) {
-          const merged = OFFICIAL_BRANCHES.map((official) => {
-            const dbRow = data.find((r) => r.id === official.slug);
-            if (!dbRow) return official;
-            return {
-              ...official,
-              name: dbRow.name || official.name,
-              address: dbRow.address || official.address,
-              mapsQuery: dbRow.maps_query || official.mapsQuery,
-              mapsUrl: buildMapsUrl(dbRow.maps_query || official.mapsQuery),
-              phone: dbRow.phone || official.phone,
-              contactNumber: dbRow.phone || official.contactNumber,
-              lat: typeof dbRow.lat === 'number' ? dbRow.lat : official.lat,
-              lng: typeof dbRow.lng === 'number' ? dbRow.lng : official.lng,
-            };
-          });
-          setBranches(merged);
-        } else {
-          setBranches(OFFICIAL_BRANCHES);
-        }
-      } catch {
-        if (active) setBranches(OFFICIAL_BRANCHES);
-      } finally {
-        if (active) setLoadingBranches(false);
-      }
-    }
-
-    loadBranches();
-    return () => {
-      active = false;
-    };
-  }, [isAuthenticated]);
+    refreshBranches();
+  }, [refreshBranches, isAuthenticated]);
 
   const selectedPublicBranch = useMemo(
-    () => getBranchBySlug(selectedBranchSlug),
-    [selectedBranchSlug]
+    () => getBranchBySlug(selectedBranchSlug, branches),
+    [selectedBranchSlug, branches]
   );
 
-  // Active branch across the entire site & dashboards is always the selected branch in BranchContext.
-  // Admin can switch branches freely and reload data for any branch; doctor/nurse are immediately signed out if mismatched.
   const activeBranchId = selectedPublicBranch.id;
   const activeBranch = selectedPublicBranch;
 
@@ -234,7 +223,7 @@ export function BranchProvider({ children }) {
 
   const value = {
     branches,
-    publicBranches: OFFICIAL_BRANCHES,
+    publicBranches: branches,
     selectedBranchSlug,
     selectedPublicBranch,
     setSelectedBranchSlug,
@@ -242,6 +231,7 @@ export function BranchProvider({ children }) {
     activeBranch,
     canSwitchBranch: true,
     loadingBranches,
+    refreshBranches,
     setActiveBranchId,
     geolocationStatus,
     nearestBranchSlug,

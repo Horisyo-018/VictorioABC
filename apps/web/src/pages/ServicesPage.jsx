@@ -12,6 +12,7 @@ import {
   CalendarClock,
 } from 'lucide-react';
 import { useBranch } from '../context/BranchContext';
+import { useSiteContent } from '../context/SiteContentContext';
 
 const WHO_BITE_CATEGORIES = [
   {
@@ -93,7 +94,7 @@ const DETAILED_SERVICES = [
     bullets: [
       'Electronic PRC physician sign-off and official Animal Bite Registry records supporting eligible PhilHealth ABTP benefit claims.',
       'Pre-Exposure Prophylaxis (PrEP) for pet owners, veterinary staff, delivery riders, and children.',
-      'Cross-branch digital vaccination card continuity across all 7 Victorio ABC clinics.',
+      'Cross-branch digital vaccination card continuity across all Victorio ABC clinics.',
     ],
   },
 ];
@@ -106,7 +107,8 @@ const WHAT_TO_BRING = [
 ];
 
 export function ServicesPage() {
-  const { selectedPublicBranch } = useBranch();
+  const { branches, selectedPublicBranch } = useBranch();
+  const { siteSettings } = useSiteContent();
 
   return (
     <div className="mx-auto max-w-7xl space-y-10 px-4 py-10 sm:px-6 lg:px-8">
@@ -121,9 +123,23 @@ export function ServicesPage() {
               Clinical Services &amp; WHO Exposure Category Guide
             </h1>
             <p className="text-sm text-white/85 sm:text-base">
-              Available daily across all 7 Victorio ABC branches. Currently viewing protocols for{' '}
+              Available daily across all {branches.length} Victorio ABC branches. Currently viewing protocols for{' '}
               <strong className="text-[#7CD5C7]">{selectedPublicBranch.shortName}</strong>.
             </p>
+            {Array.isArray(siteSettings?.service_highlights) &&
+              siteSettings.service_highlights.length > 0 && (
+                <div className="flex flex-wrap gap-2 pt-2">
+                  {siteSettings.service_highlights.map((highlight) => (
+                    <span
+                      key={highlight}
+                      className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold text-white/95"
+                    >
+                      <CheckCircle2 className="h-3 w-3 text-[#7CD5C7]" />
+                      <span>{highlight}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
           </div>
           <div className="flex flex-wrap gap-3">
             <a
@@ -139,7 +155,7 @@ export function ServicesPage() {
               to="/branches"
               className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#118AB2] px-5 py-2.5 text-sm font-extrabold text-white"
             >
-              <span>All 7 Clinic Branches</span>
+              <span>All {branches.length} Clinic Branches</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>

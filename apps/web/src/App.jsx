@@ -20,8 +20,7 @@ import { PrivacyPolicyPage } from './pages/PrivacyPolicyPage';
 import { LoginPage } from './pages/LoginPage';
 import { UnauthorizedPage } from './pages/UnauthorizedPage';
 import { AdminDashboardPage } from './pages/dashboards/AdminDashboardPage';
-import { NurseDashboardPage } from './pages/dashboards/NurseDashboardPage';
-import { DoctorDashboardPage } from './pages/dashboards/DoctorDashboardPage';
+import { ClinicalDashboardPage } from './pages/dashboards/ClinicalDashboardPage';
 import { PatientsPage } from './pages/PatientsPage';
 import { TriagePage } from './pages/TriagePage';
 import { ClinicalOrdersPage } from './pages/ClinicalOrdersPage';
@@ -77,12 +76,10 @@ export default function App() {
               <Route path="analytics" element={<AnalyticsPage />} />
             </Route>
 
-            <Route element={<ProtectedRoute allowedRoles={[ROLES.NURSE]} />}>
-              <Route path="dashboard/nurse" element={<NurseDashboardPage />} />
-            </Route>
-
-            <Route element={<ProtectedRoute allowedRoles={[ROLES.DOCTOR]} />}>
-              <Route path="dashboard/doctor" element={<DoctorDashboardPage />} />
+            <Route element={<ProtectedRoute allowedRoles={[ROLES.NURSE, ROLES.DOCTOR]} />}>
+              <Route path="dashboard/nurse" element={<ClinicalDashboardPage />} />
+              <Route path="dashboard/doctor" element={<ClinicalDashboardPage />} />
+              <Route path="dashboard/clinical" element={<ClinicalDashboardPage />} />
             </Route>
 
             <Route path="patients" element={<PatientsPage />} />

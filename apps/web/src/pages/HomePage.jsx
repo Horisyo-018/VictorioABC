@@ -16,6 +16,7 @@ import {
   LocateFixed,
 } from 'lucide-react';
 import { useBranch } from '../context/BranchContext';
+import { useSiteContent } from '../context/SiteContentContext';
 import { formatPhoneDisplay } from '../config/branches';
 
 const OVERVIEW_PREVIEW_CARDS = [
@@ -43,11 +44,11 @@ const OVERVIEW_PREVIEW_CARDS = [
   },
   {
     to: '/branches',
-    badge: '7 Official Clinics',
-    title: 'Our Bulacan & Caloocan Branches',
+    badge: '10 Official Clinics',
+    title: 'Our Clinic Branch Network',
     summary:
-      'View verified addresses, clinic hours, emergency hotlines, and direct Google Maps links across all 7 Victorio Animal Bite Center locations.',
-    cta: 'View All 7 Branches',
+      'View verified addresses, clinic hours, emergency hotlines, and direct Google Maps links across all Victorio Animal Bite Center locations.',
+    cta: 'View All Branches',
     icon: Building2,
     accent: 'border-[#7CD5C7] bg-white/95',
     iconBg: 'bg-[#7CD5C7] text-[#464B71]',
@@ -67,10 +68,12 @@ const OVERVIEW_PREVIEW_CARDS = [
 
 export function HomePage() {
   const {
+    branches,
     selectedPublicBranch,
     detectNearestBranch,
     geolocationStatus,
   } = useBranch();
+  const { siteSettings } = useSiteContent();
 
   const formattedPhone =
     selectedPublicBranch.displayPhone ||
@@ -78,6 +81,14 @@ export function HomePage() {
 
   return (
     <div className="space-y-12 pb-16">
+      {siteSettings?.announcement_banner && (
+        <div
+          data-testid="public-announcement-banner"
+          className="bg-[#118AB2] px-4 py-2.5 text-center text-xs font-extrabold text-white shadow-xs sm:text-sm"
+        >
+          {siteSettings.announcement_banner}
+        </div>
+      )}
       {/* 1. CLEAN HERO SECTION WITH SCALED-UP DOGS & CATS ARTWORK */}
       <section className="relative overflow-hidden bg-[#464B71] py-10 text-white shadow-md sm:py-12 lg:py-14">
         <div
@@ -96,7 +107,7 @@ export function HomePage() {
               <div className="inline-flex flex-wrap items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 text-xs font-extrabold text-[#7CD5C7] ring-1 ring-[#7CD5C7]/40">
                 <ShieldCheck className="h-4 w-4" />
                 <span>
-                  DOH &amp; WHO-Compliant Animal Bite Treatment Network • 7 Official Branches
+                  DOH &amp; WHO-Compliant Animal Bite Treatment Network • {branches.length} Official Branches
                 </span>
               </div>
 
@@ -108,7 +119,7 @@ export function HomePage() {
               </h1>
 
               <p className="max-w-2xl text-sm leading-relaxed text-white/90 sm:text-base lg:text-lg">
-                Immediate walk-in Anti-Rabies Vaccination (PEP &amp; PrEP), weight-based Category III ERIG/HRIG wound infiltration, and cross-branch Digital QR Pass continuity across our 7 Bulacan and Caloocan clinics.
+                {siteSettings?.hero_subheadline}
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">

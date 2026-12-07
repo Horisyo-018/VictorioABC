@@ -24,6 +24,7 @@ export const ROLE_HOME_PATHS = Object.freeze({
 
 export const THEME_STORAGE_KEY = 'victorio_abc_dashboard_theme';
 export const NOTIF_PREFS_STORAGE_KEY = 'victorio_abc_notification_prefs';
+export const CLINICAL_MODE_STORAGE_KEY = 'victorio_abc_clinical_mode';
 
 /** Post-login landing route for authorized staff roles. */
 export function getRoleHome(role) {
@@ -375,6 +376,13 @@ export function AuthProvider({ children }) {
       }
       setSession(null);
       setProfile(null);
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.removeItem(CLINICAL_MODE_STORAGE_KEY);
+        } catch {
+          // Ignore storage errors
+        }
+      }
       if (typeof reasonMessage === 'string' && reasonMessage.trim()) {
         setAuthError(reasonMessage.trim());
       } else {

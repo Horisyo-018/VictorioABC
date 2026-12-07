@@ -4,7 +4,6 @@ export function resolveRuntimeApiBaseUrl() {
     const host = window.location.hostname;
     const isLocalHost = host === 'localhost' || host === '127.0.0.1';
     if (!isLocalHost) {
-      // On Vercel production (https://victorio-abc-ph.vercel.app), never use localhost URLs
       if (!envUrl || envUrl.includes('localhost') || envUrl.includes('127.0.0.1')) {
         return '/api/v1';
       }
@@ -42,17 +41,42 @@ export function buildMapsUrl(mapsQuery = '') {
 }
 
 /**
- * Single source of truth for the 7 official Victorio Animal Bite Center branches.
- * - `id` & `slug` both equal the canonical branch slug ('santa-maria', 'baliwag', etc.)
- *   matching `public.branches.id` (TEXT PK) and `public.profiles.branch_id` in Supabase.
+ * Converts a branch name into a clean URL-safe slug ID.
+ */
+export function slugifyBranchName(name = '') {
+  return String(name)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || `branch-${Date.now()}`;
+}
+
+/**
+ * Legacy slug aliases preserved so existing staff accounts or localStorage values
+ * seamlessly resolve to the 10 canonical Phase 2.4 branch slugs.
+ */
+const LEGACY_SLUG_ALIASES = {
+  'santa-maria': 'sta-maria',
+  'meycauayan-poblacion': 'poblacion',
+  'cefels-caloocan': 'cefels',
+  '11111111-1111-1111-1111-111111111101': 'baliwag',
+  '11111111-1111-1111-1111-111111111102': 'sta-maria',
+  '11111111-1111-1111-1111-111111111104': 'drt',
+  '11111111-1111-1111-1111-111111111106': 'poblacion',
+  '11111111-1111-1111-1111-111111111107': 'cefels',
+};
+
+/**
+ * Single source of truth for the 10 official default Victorio Animal Bite Center branches.
+ * Admin can add, edit, or delete branches live in Supabase (`public.branches`).
  */
 const BRANCH_DEFINITIONS = [
   {
     id: 'baliwag',
     slug: 'baliwag',
-    legacyUuid: '11111111-1111-1111-1111-111111111101',
-    name: 'Victorio ABC — Baliwag, Bulacan',
-    shortName: 'Baliwag, Bulacan',
+    name: 'Victorio ABC — Baliwag',
+    shortName: 'Baliwag',
     socialLabel: 'Baliwag, Bulacan',
     area: 'Baliwag',
     barangay: 'Benigno S. Aquino Ave',
@@ -60,65 +84,19 @@ const BRANCH_DEFINITIONS = [
     address: '347 Benigno S. Aquino Avenue, Baliwag, Bulacan',
     mapsQuery: '347 Benigno S. Aquino Avenue, Baliwag, Bulacan',
     phone: '09933269641',
-    contactNumber: '09933269641',
-    contact_number: '09933269641',
-    displayPhone: '0993 326 9641',
+    hours: 'Open Daily • 8:00 AM – 5:00 PM',
     facebookUrl:
-      'https://www.facebook.com/profile.php?id=61582587141902&rdid=89OXyQxga66nD5lM&share_url=https%3A%2F%2Fwww.facebook.com%2Fshare%2F1M9ZCsfajc#',
+      'https://www.facebook.com/profile.php?id=61582587141902',
     lat: 14.9556,
     lng: 120.9009,
+    displayOrder: 1,
     serverTenantId: 'tenant-baliwag',
-  },
-  {
-    id: 'santa-maria',
-    slug: 'santa-maria',
-    legacyUuid: '11111111-1111-1111-1111-111111111102',
-    name: 'Victorio ABC — Santa Maria, Bulacan',
-    shortName: 'Santa Maria, Bulacan',
-    socialLabel: 'Santa Maria, Bulacan',
-    area: 'Santa Maria',
-    barangay: 'Santa Maria Bypass Rd',
-    municipality: 'Santa Maria, Bulacan',
-    address: 'Santa Maria Bypass Rd, Santa Maria, Bulacan',
-    mapsQuery: 'RXF3+GR7, Santa Maria Bypass Rd, Santa Maria, Bulacan',
-    phone: '09454378284',
-    contactNumber: '09454378284',
-    contact_number: '09454378284',
-    displayPhone: '0945 437 8284',
-    facebookUrl:
-      'https://www.facebook.com/profile.php?id=61590283871799&locale=lv_LV#',
-    lat: 14.8238,
-    lng: 120.9545,
-    serverTenantId: 'tenant-santa-maria',
-  },
-  {
-    id: 'pandi',
-    slug: 'pandi',
-    legacyUuid: '11111111-1111-1111-1111-111111111103',
-    name: 'Victorio ABC — Mapulang Lupa, Pandi',
-    shortName: 'Mapulang Lupa, Pandi',
-    socialLabel: 'Mapulang Lupa, Pandi',
-    area: 'Pandi',
-    barangay: 'Mapulang Lupa',
-    municipality: 'Pandi, Bulacan',
-    address: '98 Pandi Angat Rd, Mapulang Lupa, Pandi, Bulacan',
-    mapsQuery: '98 Pandi Angat Rd, Pandi, Bulacan',
-    phone: '09101909050',
-    contactNumber: '09101909050',
-    contact_number: '09101909050',
-    displayPhone: '0910 190 9050',
-    facebookUrl:
-      'https://www.facebook.com/profile.php?id=61590157694633&rdid=8awejxsn6SLd4vRy&share_url=https%3A%2F%2Fwww.facebook.com%2Fshare%2F1CkxMvjm6G#',
-    lat: 14.8777,
-    lng: 120.9619,
-    serverTenantId: 'tenant-pandi',
   },
   {
     id: 'drt',
     slug: 'drt',
-    legacyUuid: '11111111-1111-1111-1111-111111111104',
-    name: 'Victorio ABC — DRT, Bulacan',
-    shortName: 'DRT, Bulacan',
+    name: 'Victorio ABC — DRT',
+    shortName: 'DRT',
     socialLabel: 'DRT, Bulacan',
     area: 'DRT',
     barangay: 'Pulong Sampalok',
@@ -126,65 +104,116 @@ const BRANCH_DEFINITIONS = [
     address: '201 M. Valte Road, Pulong Sampalok, Doña Remedios Trinidad, Bulacan',
     mapsQuery: '201 M. Valte Road, Pulong Sampalok, Doña Remedios Trinidad, Bulacan',
     phone: '09751861541',
-    contactNumber: '09751861541',
-    contact_number: '09751861541',
-    displayPhone: '0975 186 1541',
+    hours: 'Open Daily • 8:00 AM – 5:00 PM',
     facebookUrl:
       'https://www.facebook.com/p/Victorio-Animal-Bite-Center-DRT-Bulacan-61580980903304/',
     lat: 14.9964,
     lng: 121.0853,
+    displayOrder: 2,
     serverTenantId: 'tenant-drt',
   },
   {
-    id: 'meycauayan-camalig',
-    slug: 'meycauayan-camalig',
-    legacyUuid: '11111111-1111-1111-1111-111111111105',
-    name: 'Victorio ABC — Meycauayan, Bulacan (Camalig)',
-    shortName: 'Meycauayan, Bulacan (Camalig)',
-    socialLabel: 'Meycauayan, Bulacan',
-    area: 'Meycauayan',
-    barangay: 'Camalig',
-    municipality: 'Meycauayan, Bulacan',
-    address: 'Blk 63 Lot 9 El Camino Real, Camalig, Meycauayan, Bulacan',
-    mapsQuery: 'Blk 63 Lot 9 El Camino Real, Camalig, Meycauayan, Bulacan',
-    phone: '09517734066',
-    contactNumber: '09517734066',
-    contact_number: '09517734066',
-    displayPhone: '0951 773 4066',
-    facebookUrl:
-      'https://www.facebook.com/p/Victorio-Animal-Bite-Center-Meycauayan-Bulacan-61587535684921/',
-    lat: 14.7664,
-    lng: 120.9994,
-    serverTenantId: 'tenant-meycauayan-camalig',
+    id: 'sto-nino',
+    slug: 'sto-nino',
+    name: 'Victorio ABC — Sto. Niño',
+    shortName: 'Sto. Niño',
+    socialLabel: 'Sto. Niño',
+    area: 'Sto. Niño',
+    barangay: 'Sto. Niño',
+    municipality: 'Bulacan',
+    address: 'Sto. Niño, Bulacan (Main Highway)',
+    mapsQuery: 'Victorio Animal Bite Center Sto. Nino Bulacan',
+    phone: '09454378284',
+    hours: 'Open Daily • 8:00 AM – 5:00 PM',
+    facebookUrl: '',
+    lat: 14.7842,
+    lng: 120.9854,
+    displayOrder: 3,
+    serverTenantId: 'tenant-sto-nino',
   },
   {
-    id: 'meycauayan-poblacion',
-    slug: 'meycauayan-poblacion',
-    legacyUuid: '11111111-1111-1111-1111-111111111106',
-    name: 'Victorio ABC — Poblacion / Calvario, Meycauayan',
-    shortName: 'Poblacion / Calvario, Meycauayan',
+    id: 'poblacion',
+    slug: 'poblacion',
+    name: 'Victorio ABC — Poblacion',
+    shortName: 'Poblacion',
     socialLabel: 'Poblacion, Meycauayan',
     area: 'Meycauayan',
     barangay: 'Calvario / Poblacion',
     municipality: 'Meycauayan, Bulacan',
-    address: '009 Pacheco Street, Calvario, Meycauayan, 3020 Bulacan',
+    address: '009 Pacheco Street, Calvario / Poblacion, Meycauayan, 3020 Bulacan',
     mapsQuery: '009 Pacheco Street, Calvario, Meycauayan, 3020 Bulacan',
     phone: '09101909050',
-    contactNumber: '09101909050',
-    contact_number: '09101909050',
-    displayPhone: '0910 190 9050',
+    hours: 'Open Daily • 8:00 AM – 5:00 PM',
     facebookUrl:
       'https://www.facebook.com/p/VICTORIO-Animal-Bite-Center-POBLACION-MEYCAUAYAN-61572101825058/',
     lat: 14.7369,
     lng: 120.9606,
-    serverTenantId: 'tenant-meycauayan-poblacion',
+    displayOrder: 4,
+    serverTenantId: 'tenant-poblacion',
   },
   {
-    id: 'cefels-caloocan',
-    slug: 'cefels-caloocan',
-    legacyUuid: '11111111-1111-1111-1111-111111111107',
-    name: 'Victorio ABC — Cefels, Caloocan',
-    shortName: 'Cefels, Caloocan',
+    id: 'sta-maria',
+    slug: 'sta-maria',
+    name: 'Victorio ABC — Sta. Maria',
+    shortName: 'Sta. Maria',
+    socialLabel: 'Sta. Maria, Bulacan',
+    area: 'Sta. Maria',
+    barangay: 'Santa Maria Bypass Rd',
+    municipality: 'Sta. Maria, Bulacan',
+    address: 'Santa Maria Bypass Rd, Sta. Maria, Bulacan',
+    mapsQuery: 'RXF3+GR7, Santa Maria Bypass Rd, Santa Maria, Bulacan',
+    phone: '09454378284',
+    hours: 'Open Daily • 8:00 AM – 5:00 PM',
+    facebookUrl:
+      'https://www.facebook.com/profile.php?id=61590283871799',
+    lat: 14.8238,
+    lng: 120.9545,
+    displayOrder: 5,
+    serverTenantId: 'tenant-sta-maria',
+  },
+  {
+    id: 'redsoil',
+    slug: 'redsoil',
+    name: 'Victorio ABC — Redsoil',
+    shortName: 'Redsoil',
+    socialLabel: 'Redsoil',
+    area: 'Redsoil',
+    barangay: 'Redsoil',
+    municipality: 'Bulacan / North Metro Manila',
+    address: 'Redsoil Commercial Area, Bulacan / North Metro Manila',
+    mapsQuery: 'Victorio Animal Bite Center Redsoil',
+    phone: '09517734066',
+    hours: 'Open Daily • 8:00 AM – 5:00 PM',
+    facebookUrl: '',
+    lat: 14.7695,
+    lng: 121.0215,
+    displayOrder: 6,
+    serverTenantId: 'tenant-redsoil',
+  },
+  {
+    id: 'mayamot',
+    slug: 'mayamot',
+    name: 'Victorio ABC — Mayamot',
+    shortName: 'Mayamot',
+    socialLabel: 'Mayamot, Antipolo',
+    area: 'Antipolo',
+    barangay: 'Mayamot',
+    municipality: 'Antipolo, Rizal',
+    address: 'Marcos Highway, Barangay Mayamot, Antipolo, Rizal',
+    mapsQuery: 'Victorio Animal Bite Center Mayamot Antipolo Rizal',
+    phone: '09453311310',
+    hours: 'Open Daily • 8:00 AM – 5:00 PM',
+    facebookUrl: '',
+    lat: 14.6238,
+    lng: 121.1162,
+    displayOrder: 7,
+    serverTenantId: 'tenant-mayamot',
+  },
+  {
+    id: 'cefels',
+    slug: 'cefels',
+    name: 'Victorio ABC — Cefels',
+    shortName: 'Cefels',
     socialLabel: 'Cefels, Caloocan',
     area: 'Caloocan',
     barangay: 'Cefels',
@@ -192,61 +221,146 @@ const BRANCH_DEFINITIONS = [
     address: 'Flojems Building Second Floor, Cefels, Caloocan, 1427 Metro Manila',
     mapsQuery: 'Flojems Building Second Floor, Cefels, Caloocan, 1427 Metro Manila',
     phone: '09453311310',
-    contactNumber: '09453311310',
-    contact_number: '09453311310',
-    displayPhone: '0945 331 1310',
+    hours: 'Open Daily • 8:00 AM – 5:00 PM',
     facebookUrl:
       'https://www.facebook.com/p/Victorio-Animal-Bite-Center-Cefels-Caloocan-61591528577336/',
     lat: 14.7566,
     lng: 121.0445,
-    serverTenantId: 'tenant-cefels-caloocan',
+    displayOrder: 8,
+    serverTenantId: 'tenant-cefels',
+  },
+  {
+    id: 'paso-de-blas',
+    slug: 'paso-de-blas',
+    name: 'Victorio ABC — Paso de Blas',
+    shortName: 'Paso de Blas',
+    socialLabel: 'Paso de Blas, Valenzuela',
+    area: 'Valenzuela',
+    barangay: 'Paso de Blas',
+    municipality: 'Valenzuela City, Metro Manila',
+    address: 'Paso de Blas Road, Barangay Paso de Blas, Valenzuela City, Metro Manila',
+    mapsQuery: 'Victorio Animal Bite Center Paso de Blas Valenzuela City',
+    phone: '09517734066',
+    hours: 'Open Daily • 8:00 AM – 5:00 PM',
+    facebookUrl: '',
+    lat: 14.7069,
+    lng: 120.9997,
+    displayOrder: 9,
+    serverTenantId: 'tenant-paso-de-blas',
+  },
+  {
+    id: 'jordan-plains',
+    slug: 'jordan-plains',
+    name: 'Victorio ABC — Jordan Plains',
+    shortName: 'Jordan Plains',
+    socialLabel: 'Jordan Plains, Novaliches',
+    area: 'Novaliches',
+    barangay: 'Sta. Monica / Jordan Plains',
+    municipality: 'Novaliches, Quezon City',
+    address: 'Jordan Plains, Barangay Sta. Monica, Novaliches, Quezon City',
+    mapsQuery: 'Victorio Animal Bite Center Jordan Plains Novaliches Quezon City',
+    phone: '09453311310',
+    hours: 'Open Daily • 8:00 AM – 5:00 PM',
+    facebookUrl: '',
+    lat: 14.7289,
+    lng: 121.0378,
+    displayOrder: 10,
+    serverTenantId: 'tenant-jordan-plains',
   },
 ];
 
 /**
- * Formats a concise "… Branch" label for display directly beneath the Victorio ABC logo
- * (e.g. "Santa Maria Branch", "Baliwag Branch", "Cefels, Caloocan Branch").
+ * Formats a concise "… Branch" label for display beneath the Victorio ABC logo.
  */
 export function formatBranchLabel(branch) {
-  if (!branch) return 'Santa Maria Branch';
-  const map = {
-    baliwag: 'Baliwag Branch',
-    'santa-maria': 'Santa Maria Branch',
-    pandi: 'Mapulang Lupa, Pandi Branch',
-    drt: 'DRT Branch',
-    'meycauayan-camalig': 'Camalig, Meycauayan Branch',
-    'meycauayan-poblacion': 'Calvario, Meycauayan Branch',
-    'cefels-caloocan': 'Cefels, Caloocan Branch',
-  };
-  return map[branch.slug] || `${branch.area || branch.shortName} Branch`;
+  if (!branch) return 'Sta. Maria Branch';
+  const short = branch.shortName || branch.short_name || branch.name || 'Sta. Maria';
+  const cleaned = String(short).replace(/^Victorio ABC\s*[—-]\s*/i, '').trim();
+  if (/branch$/i.test(cleaned)) return cleaned;
+  return `${cleaned} Branch`;
 }
 
-export const OFFICIAL_BRANCHES = BRANCH_DEFINITIONS.map((branch) => ({
-  ...branch,
-  branchLabel: formatBranchLabel(branch),
-  mapsUrl: buildMapsUrl(branch.mapsQuery),
-  hours: 'Open Daily • Walk-In & Follow-Up PEP Doses',
-  apiBaseUrl: DEFAULT_API_BASE_URL,
-  is_active: true,
-  status: 'active',
-}));
+/**
+ * Normalizes a Supabase `public.branches` row (or default definition) into the
+ * consistent frontend branch object shape.
+ */
+export function normalizeBranchRecord(row, index = 0) {
+  const id = String(row?.id || row?.slug || slugifyBranchName(row?.name || `branch-${index + 1}`)).trim();
+  const baseDefault = BRANCH_DEFINITIONS.find((b) => b.id === id);
+  const rawName = row?.name || baseDefault?.name || `Victorio ABC — ${id}`;
+  const shortName =
+    row?.short_name ||
+    row?.shortName ||
+    baseDefault?.shortName ||
+    rawName.replace(/^Victorio ABC\s*[—-]\s*/i, '').trim();
+  const phone = row?.phone || row?.contactNumber || row?.contact_number || baseDefault?.phone || '';
+  const address = row?.address || baseDefault?.address || '';
+  const mapsQuery = row?.maps_query || row?.mapsQuery || baseDefault?.mapsQuery || address || rawName;
+  const hours = row?.hours || baseDefault?.hours || 'Open Daily • 8:00 AM – 5:00 PM';
+  const area = row?.area || baseDefault?.area || shortName;
+  const facebookUrl = row?.facebook_url ?? row?.facebookUrl ?? baseDefault?.facebookUrl ?? '';
 
-export const DEFAULT_BRANCH_SLUG = 'santa-maria';
+  const normalized = {
+    id,
+    slug: id,
+    name: rawName,
+    shortName,
+    socialLabel: baseDefault?.socialLabel || shortName,
+    area,
+    barangay: baseDefault?.barangay || area,
+    municipality: baseDefault?.municipality || area,
+    address,
+    mapsQuery,
+    mapsUrl: buildMapsUrl(mapsQuery),
+    phone,
+    contactNumber: phone,
+    contact_number: phone,
+    displayPhone: formatPhoneDisplay(phone),
+    hours,
+    facebookUrl,
+    lat: typeof row?.lat === 'number' ? row.lat : baseDefault?.lat ?? null,
+    lng: typeof row?.lng === 'number' ? row.lng : baseDefault?.lng ?? null,
+    displayOrder:
+      typeof row?.display_order === 'number'
+        ? row.display_order
+        : typeof row?.displayOrder === 'number'
+          ? row.displayOrder
+          : index + 1,
+    serverTenantId: baseDefault?.serverTenantId || `tenant-${id}`,
+    apiBaseUrl: DEFAULT_API_BASE_URL,
+    is_active: row?.is_active !== false,
+    status: row?.is_active === false ? 'inactive' : 'active',
+  };
+
+  return {
+    ...normalized,
+    branchLabel: formatBranchLabel(normalized),
+  };
+}
+
+export const OFFICIAL_BRANCHES = BRANCH_DEFINITIONS.map((branch, idx) =>
+  normalizeBranchRecord(branch, idx)
+);
+
+export const DEFAULT_BRANCH_SLUG = 'sta-maria';
 export const BRANCH_STORAGE_KEY = 'victorio_abc_active_branch_slug';
 export const BRANCH_MANUAL_OVERRIDE_KEY = 'victorio_abc_manual_branch_selected';
 
-export function getBranchBySlug(slugOrId) {
+export function getBranchBySlug(slugOrId, branchList = OFFICIAL_BRANCHES) {
+  const list = Array.isArray(branchList) && branchList.length > 0 ? branchList : OFFICIAL_BRANCHES;
   const fallback =
-    OFFICIAL_BRANCHES.find((b) => b.slug === DEFAULT_BRANCH_SLUG) ||
-    OFFICIAL_BRANCHES[0];
+    list.find((b) => b.slug === DEFAULT_BRANCH_SLUG) ||
+    list[0];
   if (!slugOrId) return fallback;
-  const normalized = String(slugOrId).trim().toLowerCase();
+  const raw = String(slugOrId).trim().toLowerCase();
+  const normalized = LEGACY_SLUG_ALIASES[raw] || raw;
   return (
-    OFFICIAL_BRANCHES.find(
+    list.find(
       (b) =>
         b.slug === normalized ||
         b.id === normalized ||
-        b.legacyUuid === normalized
+        b.slug === raw ||
+        b.id === raw
     ) || fallback
   );
 }
@@ -256,7 +370,7 @@ export function getBranchBySlug(slugOrId) {
  */
 export function calculateHaversineDistanceKm(lat1, lng1, lat2, lng2) {
   const toRad = (deg) => (deg * Math.PI) / 180;
-  const R = 6371; // Earth radius in kilometers
+  const R = 6371;
   const dLat = toRad(lat2 - lat1);
   const dLng = toRad(lng2 - lng1);
   const a =
@@ -270,19 +384,24 @@ export function calculateHaversineDistanceKm(lat1, lng1, lat2, lng2) {
 }
 
 /**
- * Given device latitude & longitude, calculates Haversine distances to all 7 official branches
- * and returns the closest branch along with a map of distances (rounded to 1 decimal place).
+ * Given device latitude & longitude, calculates Haversine distances to all active branches
+ * with coordinates and returns the closest branch.
  */
-export function findNearestOfficialBranch(latitude, longitude) {
+export function findNearestOfficialBranch(latitude, longitude, branchList = OFFICIAL_BRANCHES) {
   if (typeof latitude !== 'number' || typeof longitude !== 'number') {
     return null;
   }
 
-  let nearestBranch = OFFICIAL_BRANCHES[0];
+  const list = (Array.isArray(branchList) && branchList.length > 0 ? branchList : OFFICIAL_BRANCHES)
+    .filter((b) => typeof b.lat === 'number' && typeof b.lng === 'number');
+
+  if (list.length === 0) return null;
+
+  let nearestBranch = list[0];
   let minDistance = Infinity;
   const distancesBySlug = {};
 
-  for (const branch of OFFICIAL_BRANCHES) {
+  for (const branch of list) {
     const dist = calculateHaversineDistanceKm(latitude, longitude, branch.lat, branch.lng);
     distancesBySlug[branch.slug] = Math.round(dist * 10) / 10;
     if (dist < minDistance) {

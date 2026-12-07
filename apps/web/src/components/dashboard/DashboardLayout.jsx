@@ -33,12 +33,20 @@ import {
   ChevronLeft,
   ChevronRight,
   Save,
+  Stethoscope,
 } from 'lucide-react';
-import { useAuth, ROLES, getRoleHome } from '../../context/AuthContext';
+import {
+  useAuth,
+  ROLES,
+  getRoleHome,
+  CLINICAL_MODE_STORAGE_KEY,
+} from '../../context/AuthContext';
+import { useBranch } from '../../context/BranchContext';
 import { getBranchBySlug, formatBranchLabel } from '../../config/branches';
 import { supabase } from '../../lib/supabase';
 import api from '../../lib/api';
 import { BufferLoader } from '../ui/BufferLoader';
+import { AdminSiteContentManager } from './AdminSiteContentManager';
 
 /**
  * Phase 2.3.1 Decluttered Sidebar Navigation (4–5 Focused Views per Role):
@@ -50,9 +58,9 @@ const ROLE_MODULES = {
   [ROLES.ADMIN]: [
     {
       tab: 'matrix',
-      label: 'Overview & 7-Branch Matrix',
+      label: 'Overview & Branch Matrix',
       icon: Building2,
-      subtitle: 'Network KPIs, daily sales & 7-branch drill-down',
+      subtitle: 'Network KPIs, daily sales & multi-branch drill-down',
     },
     {
       tab: 'inventory',
@@ -76,7 +84,7 @@ const ROLE_MODULES = {
       tab: 'settings',
       label: 'Settings',
       icon: Settings,
-      subtitle: 'Theme, profile credentials & alert preferences',
+      subtitle: 'Site CMS, branches, theme & profile preferences',
     },
   ],
   [ROLES.DOCTOR]: [
@@ -140,6 +148,8 @@ function WorkspaceSettingsView({
   isDark,
   updatePreferences,
   notificationPrefs,
+  clinicalMode,
+  onChangeClinicalMode,
 }) {
   const [fullName, setFullName] = useState(profile?.full_name || '');
   const [prcNumber, setPrcNumber] = useState(profile?.prc_license_number || '');
@@ -250,6 +260,59 @@ function WorkspaceSettingsView({
           All preferences persist directly to your Supabase profile and local workspace session.
         </p>
       </div>
+
+      {/* Unified Clinical Staff Mode Toggle (Nurse Mode Default <-> Doctor Mode) */}
+      {(role === ROLES.NURSE || role === ROLES.DOCTOR) && (
+        <section
+          data-testid="clinical-mode-toggle-section"
+          className="rounded-3xl border-2 border-[#118AB2]/40 bg-white p-6 shadow-xs"
+        >
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="space-y-1">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#118AB2]/15 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#118AB2]">
+                <Stethoscope className="h-3.5 w-3.5" />
+                <span>Unified Clinical Workspace Mode</span>
+              </span>
+              <h2 className="text-base font-extrabold">
+                Clinical Workspace Mode ({clinicalMode === 'doctor' ? 'Doctor Mode Active' : 'Nurse Mode — Default'})
+              </h2>
+              <p className="text-xs opacity-75">
+                {clinicalMode === 'doctor'
+                  ? 'Showing Doctor Clinical Decision Support tools (AI Triage Queue, Patient Dosing & PRC Sign-Off, High-Risk & AEFI). Strictly locked to '
+                  : 'Showing default Nurse Workspace tools (Triage & Boosters, Open-Vial & FEFO, Cold-Chain & Defaulters). Strictly locked to '}
+                <strong>{branchLabel}</strong>.
+              </p>
+            </div>
+
+            <div className="inline-flex shrink-0 rounded-2xl border border-[#DDDCD4] bg-[#F2F2ED] p-1">
+              <button
+                type="button"
+                data-testid="mode-nurse-btn"
+                onClick={() => onChangeClinicalMode('nurse')}
+                className={`rounded-xl px-4 py-2 text-xs font-extrabold transition ${
+                  clinicalMode !== 'doctor'
+                    ? 'bg-[#118AB2] text-white shadow-xs'
+                    : 'opacity-75 hover:opacity-100'
+                }`}
+              >
+                Nurse Mode (Default)
+              </button>
+              <button
+                type="button"
+                data-testid="mode-doctor-btn"
+                onClick={() => onChangeClinicalMode('doctor')}
+                className={`rounded-xl px-4 py-2 text-xs font-extrabold transition ${
+                  clinicalMode === 'doctor'
+                    ? 'bg-[#464B71] text-[#7CD5C7] shadow-xs'
+                    : 'opacity-75 hover:opacity-100'
+                }`}
+              >
+                Doctor Mode
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* 1. Theme & Notification Preferences */}
@@ -463,6 +526,9 @@ function WorkspaceSettingsView({
           </section>
         </div>
       </div>
+
+      {/* Admin-Only Dynamic Public Site CMS (Master Edit Toggle OFF by default) */}
+      {role === ROLES.ADMIN && <AdminSiteContentManager isDark={isDark} />}
     </div>
   );
 }
@@ -480,10 +546,36 @@ export function DashboardLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { branches } = useBranch();
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [moduleTransitionMsg, setModuleTransitionMsg] = useState(null);
+
+  // Unified Clinical Dashboard Mode: defaults to 'nurse' on fresh login, persisted in localStorage
+  const [clinicalMode, setClinicalModeState] = useState(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = window.localStorage.getItem(CLINICAL_MODE_STORAGE_KEY);
+        if (saved === 'doctor' || saved === 'nurse') return saved;
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    return 'nurse';
+  });
+
+  const handleChangeClinicalMode = useCallback((nextMode) => {
+    const normalized = nextMode === 'doctor' ? 'doctor' : 'nurse';
+    setClinicalModeState(normalized);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(CLINICAL_MODE_STORAGE_KEY, normalized);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }, []);
 
   // Live Notifications state
   const [notifOpen, setNotifOpen] = useState(false);
@@ -503,23 +595,30 @@ export function DashboardLayout() {
   const notifRef = useRef(null);
 
   const assignedBranch = profile?.branch_id
-    ? getBranchBySlug(profile.branch_id)
+    ? getBranchBySlug(profile.branch_id, branches)
     : null;
   const branchLabel =
     role === ROLES.ADMIN
-      ? 'All 7 Official Branches'
+      ? `All ${branches.length} Official Branches`
       : assignedBranch
         ? formatBranchLabel(assignedBranch)
-        : 'Santa Maria Branch';
+        : 'Sta. Maria Branch';
+
+  const isClinicalRole = role === ROLES.NURSE || role === ROLES.DOCTOR;
+  const effectiveRoleKey = isClinicalRole
+    ? clinicalMode === 'doctor'
+      ? ROLES.DOCTOR
+      : ROLES.NURSE
+    : role;
 
   const lockedPortalBadgeText =
     role === ROLES.ADMIN
-      ? 'Owner Command Center • All 7 Branches'
-      : role === ROLES.DOCTOR
-        ? `Doctor Portal • ${branchLabel}`
-        : `Nurse Portal • ${branchLabel}`;
+      ? `Owner Command Center • All ${branches.length} Branches`
+      : clinicalMode === 'doctor'
+        ? `Clinical Portal (Doctor Mode) • ${branchLabel}`
+        : `Clinical Portal (Nurse Mode) • ${branchLabel}`;
 
-  const modules = ROLE_MODULES[role] || [];
+  const modules = ROLE_MODULES[effectiveRoleKey] || [];
   const defaultTab = modules[0]?.tab || 'matrix';
   const rawTab = searchParams.get('tab');
   const activeTab =
@@ -645,9 +744,9 @@ export function DashboardLayout() {
                   <p className="truncate text-[11px] font-bold text-[#7CD5C7]">
                     {role === ROLES.ADMIN
                       ? 'Owner Command Center'
-                      : role === ROLES.DOCTOR
-                        ? 'Physician Workspace'
-                        : 'Clinical Nurse Portal'}
+                      : clinicalMode === 'doctor'
+                        ? 'Clinical • Doctor Mode'
+                        : 'Clinical • Nurse Mode'}
                   </p>
                 </div>
               )}
@@ -975,9 +1074,19 @@ export function DashboardLayout() {
               isDark={isDark}
               updatePreferences={updatePreferences}
               notificationPrefs={notificationPrefs}
+              clinicalMode={clinicalMode}
+              onChangeClinicalMode={handleChangeClinicalMode}
             />
           ) : (
-            <Outlet context={{ isDark, activeTab, setSearchParams }} />
+            <Outlet
+              context={{
+                isDark,
+                activeTab,
+                setSearchParams,
+                clinicalMode,
+                setClinicalMode: handleChangeClinicalMode,
+              }}
+            />
           )}
         </main>
       </div>

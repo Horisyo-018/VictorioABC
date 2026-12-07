@@ -5,7 +5,9 @@ import {
   ShieldCheck,
   ArrowRight,
   PhoneCall,
+  ExternalLink,
 } from 'lucide-react';
+import { useSiteContent } from '../context/SiteContentContext';
 
 // 6 intentionally blank placeholder partner slots (zero fake company names or fake logos)
 const BLANK_PARTNER_SLOTS = [1, 2, 3, 4, 5, 6];
@@ -32,6 +34,8 @@ const PARTNERSHIP_PILLARS = [
 ];
 
 export function PartnersPage() {
+  const { partners } = useSiteContent();
+
   return (
     <div className="mx-auto max-w-7xl space-y-10 px-4 py-10 sm:px-6 lg:px-8">
       {/* Header Banner */}
@@ -60,7 +64,7 @@ export function PartnersPage() {
         </div>
       </div>
 
-      {/* 6 Intentionally Blank Placeholder Partner Logo Cards */}
+      {/* Live Partners Grid or 6 Intentionally Blank Placeholder Partner Logo Cards */}
       <section className="rounded-3xl border border-[#DDDCD4] bg-white p-6 shadow-sm sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -73,24 +77,74 @@ export function PartnersPage() {
           </div>
 
           <p className="text-xs font-bold italic text-[#464B71]/70">
-            Official partner logos coming soon
+            {partners.length > 0
+              ? `${partners.length} active partner${partners.length === 1 ? '' : 's'}`
+              : 'Official partner showcase coming soon'}
           </p>
         </div>
 
-        <div
-          data-testid="blank-partners-grid"
-          className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6"
-        >
-          {BLANK_PARTNER_SLOTS.map((slotNumber) => (
-            <div
-              key={slotNumber}
-              aria-label={`Partner Showcase Slot ${slotNumber}`}
-              className="flex h-28 items-center justify-center rounded-2xl border-2 border-dashed border-[#DDDCD4] bg-[#F2F2ED]/45 p-4 transition hover:border-[#118AB2]/40"
-            >
-              <div className="h-7 w-24 rounded-md border border-dashed border-[#464B71]/20 bg-white/60" />
-            </div>
-          ))}
-        </div>
+        {partners.length === 0 ? (
+          <div
+            data-testid="blank-partners-grid"
+            className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6"
+          >
+            {BLANK_PARTNER_SLOTS.map((slotNumber) => (
+              <div
+                key={slotNumber}
+                aria-label={`Partner Showcase Slot ${slotNumber}`}
+                className="flex h-28 items-center justify-center rounded-2xl border-2 border-dashed border-[#DDDCD4] bg-[#F2F2ED]/45 p-4 transition hover:border-[#118AB2]/40"
+              >
+                <div className="h-7 w-24 rounded-md border border-dashed border-[#464B71]/20 bg-white/60" />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div
+            data-testid="live-partners-grid"
+            className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+          >
+            {partners.map((partner) => (
+              <div
+                key={partner.id}
+                className="flex flex-col justify-between gap-3 rounded-2xl border border-[#DDDCD4] bg-[#F2F2ED]/45 p-5 transition hover:border-[#118AB2]"
+              >
+                <div className="flex items-center gap-3.5">
+                  {partner.logo_url ? (
+                    <img
+                      src={partner.logo_url}
+                      alt={`${partner.name} logo`}
+                      className="h-12 w-12 shrink-0 rounded-xl border border-[#DDDCD4] bg-white object-contain p-1"
+                    />
+                  ) : (
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#118AB2]/15 text-[#118AB2]">
+                      <Building2 className="h-6 w-6" />
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-extrabold text-[#464B71]">
+                      {partner.name}
+                    </p>
+                    <span className="inline-block rounded-full bg-white px-2.5 py-0.5 text-[10px] font-bold text-[#118AB2]">
+                      {partner.category || 'Healthcare Partner'}
+                    </span>
+                  </div>
+                </div>
+
+                {partner.website_url && (
+                  <a
+                    href={partner.website_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-extrabold text-[#118AB2] hover:underline"
+                  >
+                    <span>Visit Partner Website</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Prospective HMO / LGU / Corporate Partnership Note */}
