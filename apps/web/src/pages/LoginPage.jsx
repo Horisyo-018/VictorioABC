@@ -37,8 +37,8 @@ const TRUST_HIGHLIGHTS = [
   },
   {
     icon: Building2,
-    title: '7 Bulacan & Caloocan Official Clinics',
-    detail: 'Strict branch-locked clinical access across Baliwag, Santa Maria, Pandi, DRT, Meycauayan & Caloocan.',
+    title: '10 Official Clinic Branches',
+    detail: 'Strict branch-locked clinical access across our multi-branch Animal Bite Treatment Center network.',
   },
 ];
 
@@ -368,10 +368,17 @@ export function LoginPage() {
                   role="alert"
                   aria-live="assertive"
                   data-testid="login-error-alert"
-                  className="flex items-start gap-2.5 rounded-xl border-2 border-red-400 bg-red-50 px-4 py-3 text-xs font-extrabold text-red-800 shadow-xs sm:text-sm"
+                  className="flex items-start gap-3 rounded-xl border-2 border-red-500 bg-red-50 px-4 py-3.5 text-red-900 shadow-xs"
                 >
                   <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
-                  <span>{visibleError}</span>
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-xs font-extrabold uppercase tracking-wide text-red-700">
+                      Sign-In Failed
+                    </p>
+                    <p className="text-xs font-bold leading-snug text-red-900 sm:text-sm">
+                      {visibleError}
+                    </p>
+                  </div>
                 </div>
               )}
 

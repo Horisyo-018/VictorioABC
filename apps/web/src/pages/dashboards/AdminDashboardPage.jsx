@@ -6,6 +6,8 @@ import {
   CheckCircle2,
   Download,
   Edit3,
+  Eye,
+  EyeOff,
   Plus,
   RefreshCw,
   Save,
@@ -124,9 +126,11 @@ export function AdminDashboardPage() {
   const [staffModalOpen, setStaffModalOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState(null);
   const [staffSaving, setStaffSaving] = useState(false);
+  const [showTempPassword, setShowTempPassword] = useState(false);
   const [staffForm, setStaffForm] = useState({
     full_name: '',
     email: '',
+    password: '',
     role: 'nurse',
     branch_id: 'sta-maria',
     prc_license_number: '',
@@ -554,9 +558,11 @@ export function AdminDashboardPage() {
       dispatchFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     } else if (activeTab === 'staff') {
       setEditingStaff(null);
+      setShowTempPassword(false);
       setStaffForm({
         full_name: '',
         email: '',
+        password: '',
         role: 'nurse',
         branch_id: branches[0]?.id || 'sta-maria',
         prc_license_number: '',
@@ -620,21 +626,34 @@ export function AdminDashboardPage() {
     }
   };
 
-  // Staff Reassign / Manage save handler (persists directly to Supabase profiles)
+  // Staff Create (POST /api/v1/admin/staff) & Reassign / Manage (Supabase profiles)
   const handleSaveStaff = async (e) => {
     e.preventDefault();
-    setStaffSaving(true);
     setError(null);
     setNotice(null);
+
+    if (!editingStaff) {
+      if (!staffForm.password || staffForm.password.length < 8) {
+        setError('Temporary password must be at least 8 characters long.');
+        return;
+      }
+      if (staffForm.role !== 'admin' && !staffForm.branch_id) {
+        setError('Please select an assigned branch for Nurse or Doctor accounts.');
+        return;
+      }
+    }
+
+    setStaffSaving(true);
     try {
+      const resolvedBranchId = staffForm.role === 'admin' ? null : staffForm.branch_id;
       if (editingStaff?.id) {
         const { error: dbErr } = await supabase
           .from('profiles')
           .update({
             full_name: staffForm.full_name.trim(),
             role: staffForm.role,
-            branch_id: staffForm.branch_id,
-            prc_license_number: staffForm.prc_license_number.trim(),
+            branch_id: resolvedBranchId,
+            prc_license_number: staffForm.prc_license_number.trim() || null,
             prc_expiry_date: staffForm.prc_expiry_date || null,
             is_active: staffForm.is_active !== false,
           })
@@ -642,8 +661,18 @@ export function AdminDashboardPage() {
         if (dbErr) throw dbErr;
         setNotice(`Updated staff assignment for ${staffForm.full_name}.`);
       } else {
-        await api.post('/admin/staff', staffForm);
-        setNotice(`Added staff member ${staffForm.full_name}.`);
+        await api.post('/admin/staff', {
+          full_name: staffForm.full_name.trim(),
+          email: staffForm.email.trim(),
+          password: staffForm.password,
+          role: staffForm.role,
+          branch_id: resolvedBranchId,
+          prc_license_number: staffForm.prc_license_number.trim() || null,
+          prc_expiry_date: staffForm.prc_expiry_date || null,
+        });
+        setNotice(
+          `Created staff account for ${staffForm.full_name.trim()} (${staffForm.email.trim()}). They can sign in at /staff-login immediately.`
+        );
       }
       setStaffModalOpen(false);
       setEditingStaff(null);
@@ -1404,14 +1433,26 @@ export function AdminDashboardPage() {
               </select>
               <button
                 type="button"
+                data-testid="add-staff-member-btn"
                 onClick={() => {
                   setEditingStaff(null);
+                  setShowTempPassword(false);
+                  setStaffForm({
+                    full_name: '',
+                    email: '',
+                    password: '',
+                    role: 'nurse',
+                    branch_id: branches[0]?.id || 'sta-maria',
+                    prc_license_number: '',
+                    prc_expiry_date: '2028-06-30',
+                    is_active: true,
+                  });
                   setStaffModalOpen(true);
                 }}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#00142F] px-3 py-1.5 text-xs font-bold text-white"
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>Add staff</span>
+                <span>Add staff member</span>
               </button>
             </div>
           </div>
@@ -1950,43 +1991,98 @@ export function AdminDashboardPage() {
                 />
               </div>
               {!editingStaff && (
-                <div>
-                  <label className="mb-1 block text-xs font-bold">Email</label>
-                  <input
-                    type="email"
-                    required
-                    value={staffForm.email}
-                    onChange={(e) => setStaffForm((p) => ({ ...p, email: e.target.value }))}
-                    className={inputClass}
-                  />
-                </div>
+                <>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold">Email Address</label>
+                    <input
+                      type="email"
+                      required
+                      placeholder="staff@victorioabc.ph"
+                      value={staffForm.email}
+                      onChange={(e) => setStaffForm((p) => ({ ...p, email: e.target.value }))}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold">
+                      Temporary Password (min 8 chars)
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showTempPassword ? 'text' : 'password'}
+                        required
+                        minLength={8}
+                        placeholder="Minimum 8 characters"
+                        value={staffForm.password}
+                        onChange={(e) =>
+                          setStaffForm((p) => ({ ...p, password: e.target.value }))
+                        }
+                        className={`${inputClass} pr-10`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowTempPassword((v) => !v)}
+                        aria-label={showTempPassword ? 'Hide password' : 'Show password'}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 opacity-70 hover:opacity-100"
+                      >
+                        {showTempPassword ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </>
               )}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="mb-1 block text-xs font-bold">Role</label>
                   <select
                     value={staffForm.role}
-                    onChange={(e) => setStaffForm((p) => ({ ...p, role: e.target.value }))}
+                    onChange={(e) => {
+                      const nextRole = e.target.value;
+                      setStaffForm((p) => ({
+                        ...p,
+                        role: nextRole,
+                        branch_id:
+                          nextRole === 'admin'
+                            ? null
+                            : p.branch_id || branches[0]?.id || 'sta-maria',
+                      }));
+                    }}
                     className={inputClass}
                   >
-                    <option value="nurse">PEP Nurse</option>
-                    <option value="doctor">Clinic Physician</option>
-                    <option value="admin">Administrator</option>
+                    <option value="nurse">PEP Nurse (nurse)</option>
+                    <option value="doctor">Clinic Physician (doctor)</option>
+                    <option value="admin">Administrator (admin)</option>
                   </select>
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-bold">Assigned Branch</label>
-                  <select
-                    value={staffForm.branch_id}
-                    onChange={(e) => setStaffForm((p) => ({ ...p, branch_id: e.target.value }))}
-                    className={inputClass}
-                  >
-                    {branches.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.shortName}
-                      </option>
-                    ))}
-                  </select>
+                  {staffForm.role === 'admin' ? (
+                    <input
+                      type="text"
+                      disabled
+                      value="All Branches (Global)"
+                      className={`${inputClass} opacity-70`}
+                    />
+                  ) : (
+                    <select
+                      required
+                      value={staffForm.branch_id || ''}
+                      onChange={(e) =>
+                        setStaffForm((p) => ({ ...p, branch_id: e.target.value }))
+                      }
+                      className={inputClass}
+                    >
+                      {branches.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.shortName}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">

@@ -19,7 +19,7 @@ export const STAFF_ROLES = [ROLES.NURSE, ROLES.DOCTOR, ROLES.ADMIN];
 export const ROLE_HOME_PATHS = Object.freeze({
   [ROLES.ADMIN]: '/dashboard/admin',
   [ROLES.NURSE]: '/dashboard/nurse',
-  [ROLES.DOCTOR]: '/dashboard/doctor',
+  [ROLES.DOCTOR]: '/dashboard/nurse',
 });
 
 export const THEME_STORAGE_KEY = 'victorio_abc_dashboard_theme';
@@ -265,19 +265,21 @@ export function AuthProvider({ children }) {
   }, [queryUserProfile, syncProfilePreferencesToState]);
 
   /**
-   * Staff-Only Atomic Sign-In:
-   * - Rejects any account that is not `admin`, `doctor`, or `nurse`, immediately calling
-   *   `supabase.auth.signOut()` and surfacing `PATIENT_PORTAL_DENIED_MESSAGE`.
-   * - Enforces assigned branch lock for `doctor` and `nurse` accounts.
+   * Staff-Only Atomic Sign-In (Phase 2.5.1):
+   * - Keeps full-screen BufferLoader COMPLETELY HIDDEN while validating credentials & profile.
+   * - On failure (wrong credentials, inactive profile, patient/non-staff, branch mismatch,
+   *   or RLS/network error), signs out any partial session and returns a clear error without
+   *   ever mounting BufferLoader.
+   * - Only triggers BufferLoader ("Signing in to Victorio ABC Workspace...") AFTER valid
+   *   credentials and staff authorization succeed.
    */
   const signIn = useCallback(
     async (email, password, activeBranchArg) => {
       validatingRef.current = true;
       setAuthError(null);
-      setBufferMessage('Verifying clinic staff credentials...');
+      setBufferMessage(null);
 
       try {
-        const startMs = Date.now();
         const activeBranchObj =
           typeof activeBranchArg === 'string'
             ? getBranchBySlug(activeBranchArg)
@@ -295,17 +297,23 @@ export function AuthProvider({ children }) {
         });
 
         if (error || !data?.user) {
-          const msg = 'Invalid email or password.';
+          const msg =
+            error?.message && !/invalid login credentials/i.test(error.message)
+              ? error.message
+              : 'Invalid email or password. Please verify your staff credentials and try again.';
           setAuthError(msg);
           return { ok: false, error: msg };
         }
 
         const loadedProfile = await queryUserProfile(data.user);
         if (!loadedProfile || loadedProfile.is_active === false) {
-          await supabase.auth.signOut();
+          await supabase.auth.signOut().catch(() => {});
           setSession(null);
           setProfile(null);
-          const msg = 'Account profile is inactive or not configured.';
+          const msg =
+            loadedProfile?.is_active === false
+              ? 'This staff account is currently deactivated. Contact your clinic administrator.'
+              : 'Staff profile is not configured in public.profiles. Contact your clinic administrator.';
           setAuthError(msg);
           return { ok: false, error: msg };
         }
@@ -314,7 +322,7 @@ export function AuthProvider({ children }) {
 
         // Reject patient or non-staff accounts immediately on /staff-login
         if (!STAFF_ROLES.includes(resolvedRole)) {
-          await supabase.auth.signOut();
+          await supabase.auth.signOut().catch(() => {});
           setSession(null);
           setProfile(null);
           setAuthError(PATIENT_PORTAL_DENIED_MESSAGE);
@@ -324,12 +332,16 @@ export function AuthProvider({ children }) {
           };
         }
 
-        // Strict branch check for doctor and nurse before setting authenticated state
+        // Strict branch check for doctor and nurse (normalized so legacy slugs match cleanly)
+        const normalizedAssignedBranch = loadedProfile.branch_id
+          ? getBranchBySlug(loadedProfile.branch_id).slug
+          : null;
         if (
           (resolvedRole === ROLES.DOCTOR || resolvedRole === ROLES.NURSE) &&
-          loadedProfile.branch_id !== activeBranchId
+          normalizedAssignedBranch &&
+          normalizedAssignedBranch !== activeBranchId
         ) {
-          await supabase.auth.signOut();
+          await supabase.auth.signOut().catch(() => {});
           setSession(null);
           setProfile(null);
           setAuthError(CROSS_BRANCH_DENIED_MESSAGE);
@@ -339,10 +351,9 @@ export function AuthProvider({ children }) {
           };
         }
 
-        const elapsed = Date.now() - startMs;
-        if (elapsed < 550) {
-          await new Promise((r) => setTimeout(r, 550 - elapsed));
-        }
+        // Credentials + profile + role + branch lock verified -> show full-screen BufferLoader
+        setBufferMessage('Signing in to Victorio ABC Workspace...');
+        await new Promise((r) => setTimeout(r, 450));
 
         syncProfilePreferencesToState(loadedProfile);
         setSession(data.session);
@@ -354,6 +365,15 @@ export function AuthProvider({ children }) {
           session: data.session,
           user: data.user,
         };
+      } catch (err) {
+        await supabase.auth.signOut().catch(() => {});
+        setSession(null);
+        setProfile(null);
+        const msg =
+          err?.message ||
+          'Unable to reach Supabase authentication. Check your network and try again.';
+        setAuthError(msg);
+        return { ok: false, error: msg };
       } finally {
         setBufferMessage(null);
         validatingRef.current = false;
