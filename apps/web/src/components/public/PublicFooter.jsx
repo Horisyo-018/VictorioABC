@@ -90,11 +90,13 @@ export function PublicFooter() {
                     Our Branches
                   </Link>
                 </li>
-                <li>
-                  <Link to="/partners" className="hover:text-[#7CD5C7] hover:underline">
-                    Partners
-                  </Link>
-                </li>
+                {siteSettings?.show_partners && (
+                  <li>
+                    <Link to="/partners" className="hover:text-[#7CD5C7] hover:underline">
+                      Partners
+                    </Link>
+                  </li>
+                )}
                 <li>
                   <Link to="/triage-guide" className="hover:text-[#7CD5C7] hover:underline">
                     Triage Guide
@@ -110,11 +112,13 @@ export function PublicFooter() {
                     Protocols
                   </Link>
                 </li>
-                <li>
-                  <Link to="/faq" className="hover:text-[#7CD5C7] hover:underline">
-                    FAQ
-                  </Link>
-                </li>
+                {siteSettings?.show_faq && (
+                  <li>
+                    <Link to="/faq" className="hover:text-[#7CD5C7] hover:underline">
+                      FAQ
+                    </Link>
+                  </li>
+                )}
                 <li>
                   <Link to="/about" className="hover:text-[#7CD5C7] hover:underline">
                     About Us

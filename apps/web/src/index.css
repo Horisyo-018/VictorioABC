@@ -24,6 +24,42 @@
   }
 }
 
+/* Victorio Clinical Operations Design System Typography & Numeric Utilities */
+.vco-ops {
+  font-family: 'Lato', ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+.vco-display {
+  font-family: 'Archivo', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.025em;
+}
+
+.vco-mono {
+  font-family: 'Source Code Pro', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.vco-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.vco-transition {
+  transition-duration: 120ms;
+  transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
+}
+
+.vco-drawer {
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vco-transition,
+  .vco-drawer {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}
+
 /* High-Contrast Slate-Navy Executive Dark Mode for Dashboard Workspace */
 .dashboard-dark .bg-white,
 .dashboard-dark .bg-white\/95,
@@ -32,6 +68,8 @@
   color: #F1F5F9 !important;
 }
 
+.dashboard-dark .bg-\[\#FAF9FC\],
+.dashboard-dark .bg-\[\#F5F3F6\],
 .dashboard-dark .bg-\[\#F2F2ED\],
 .dashboard-dark .bg-\[\#F2F2ED\]\/70,
 .dashboard-dark .bg-\[\#F2F2ED\]\/60,
@@ -40,10 +78,12 @@
   color: #E2E8F0 !important;
 }
 
+.dashboard-dark .border-\[\#C4C6CF\],
 .dashboard-dark .border-\[\#DDDCD4\] {
   border-color: #334155 !important;
 }
 
+.dashboard-dark .text-\[\#00142F\],
 .dashboard-dark .text-\[\#464B71\] {
   color: #F1F5F9 !important;
 }

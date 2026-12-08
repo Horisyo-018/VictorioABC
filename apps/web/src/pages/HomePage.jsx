@@ -307,7 +307,9 @@ export function HomePage() {
         </div>
 
         <div className="grid gap-5 md:grid-cols-2">
-          {OVERVIEW_PREVIEW_CARDS.map(
+          {OVERVIEW_PREVIEW_CARDS.filter(
+            (card) => card.to !== '/partners' || Boolean(siteSettings?.show_partners)
+          ).map(
             ({ to, badge, title, summary, cta, icon: Icon, accent, iconBg }) => (
               <Link
                 key={to}

@@ -58,33 +58,38 @@ const ROLE_MODULES = {
   [ROLES.ADMIN]: [
     {
       tab: 'matrix',
-      label: 'Overview & Branch Matrix',
-      icon: Building2,
-      subtitle: 'Network KPIs, daily sales & multi-branch drill-down',
+      label: 'Revenue Overview',
+      icon: TrendingUp,
+      subtitle: 'Multi-branch revenue, operating margins & service mix',
+      primaryAction: 'Export CSV report',
     },
     {
       tab: 'inventory',
-      label: 'Inventory & Transfers',
-      icon: TrendingUp,
-      subtitle: '14-day stockout rebalance & multi-dose vial yield',
+      label: 'Vaccine & Stock',
+      icon: Syringe,
+      subtitle: 'Cold-chain inventory, 14-day burn rate & transfers',
+      primaryAction: 'Dispatch transfer',
     },
     {
       tab: 'staff',
-      label: 'Staff & PRC',
-      icon: ShieldCheck,
-      subtitle: 'Branch assignments & PRC credential expiration',
+      label: 'Staff & Roles',
+      icon: Users,
+      subtitle: 'Branch directory, shift coverage & PRC compliance',
+      primaryAction: 'Add staff member',
+    },
+    {
+      tab: 'branch_settings',
+      label: 'Branch Settings',
+      icon: Settings,
+      subtitle: 'Clinic hours, pricing, POS/HMO & Public Site CMS',
+      primaryAction: 'Save branch settings',
     },
     {
       tab: 'audit',
       label: 'Audit Log',
       icon: FileCheck2,
-      subtitle: 'Immutable ledger of clinical & stock actions',
-    },
-    {
-      tab: 'settings',
-      label: 'Settings',
-      icon: Settings,
-      subtitle: 'Site CMS, branches, theme & profile preferences',
+      subtitle: 'Immutable ledger of clinical, stock & cold-chain events',
+      primaryAction: null,
     },
   ],
   [ROLES.DOCTOR]: [
@@ -551,6 +556,9 @@ export function DashboardLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [moduleTransitionMsg, setModuleTransitionMsg] = useState(null);
+  const [lowStockAlertCount, setLowStockAlertCount] = useState(0);
+  const [headerActionTick, setHeaderActionTick] = useState(0);
+  const [adminScopeLabel, setAdminScopeLabel] = useState('');
 
   // Unified Clinical Dashboard Mode: defaults to 'nurse' on fresh login, persisted in localStorage
   const [clinicalMode, setClinicalModeState] = useState(() => {
@@ -622,11 +630,13 @@ export function DashboardLayout() {
   const defaultTab = modules[0]?.tab || 'matrix';
   const rawTab = searchParams.get('tab');
   const activeTab =
-    location.pathname.endsWith('/settings')
+    location.pathname.endsWith('/settings') || rawTab === 'settings'
       ? 'settings'
       : modules.some((m) => m.tab === rawTab)
         ? rawTab
         : defaultTab;
+  const activeModuleMeta = modules.find((m) => m.tab === activeTab) || modules[0];
+  const isAdminOps = role === ROLES.ADMIN;
 
   const fetchNotifications = useCallback(async () => {
     setNotifLoading(true);
@@ -700,10 +710,12 @@ export function DashboardLayout() {
   return (
     <div
       data-testid="dashboard-shell"
-      className={`flex min-h-screen overflow-x-clip transition-colors duration-200 ${
+      className={`vco-ops flex min-h-screen overflow-x-clip vco-transition ${
         isDark
           ? 'dashboard-dark bg-[#0F172A] text-slate-100'
-          : 'bg-[#F2F2ED] text-[#464B71]'
+          : isAdminOps
+            ? 'bg-[#FAF9FC] text-[#00142F]'
+            : 'bg-[#F2F2ED] text-[#464B71]'
       }`}
     >
       {sidebarOpen && (
@@ -714,15 +726,17 @@ export function DashboardLayout() {
         />
       )}
 
-      {/* Decluttered Clinical Sidebar (4–5 Focused Views, Zero Branch Switcher) */}
+      {/* Persistent 240px Left Navigation Rail for Owner Console / Clinical Sidebar */}
       <aside
         aria-label="Clinical Workspace Sidebar"
-        className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r transition-all duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
-          sidebarCollapsed ? 'w-20' : 'w-72 max-w-[86vw]'
+        className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r vco-drawer lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+          sidebarCollapsed ? 'w-20' : isAdminOps ? 'w-[240px]' : 'w-72 max-w-[86vw]'
         } ${
           isDark
-            ? 'border-slate-800 bg-[#131C31] text-slate-100'
-            : 'border-[#343857] bg-[#464B71] text-white'
+            ? 'border-slate-800 bg-[#0B1324] text-slate-100'
+            : isAdminOps
+              ? 'border-[#0F294A] bg-[#00142F] text-white'
+              : 'border-[#343857] bg-[#464B71] text-white'
         } ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}
       >
         <div className="flex shrink-0 flex-col border-b border-white/10 px-4 py-4">
@@ -741,9 +755,9 @@ export function DashboardLayout() {
                   <p className="truncate text-sm font-extrabold tracking-tight text-white">
                     Victorio ABC
                   </p>
-                  <p className="truncate text-[11px] font-bold text-[#7CD5C7]">
+                  <p className="truncate text-[11px] font-bold text-[#A3EFCD]">
                     {role === ROLES.ADMIN
-                      ? 'Owner Command Center'
+                      ? 'Owner Console'
                       : clinicalMode === 'doctor'
                         ? 'Clinical • Doctor Mode'
                         : 'Clinical • Nurse Mode'}
@@ -795,25 +809,40 @@ export function DashboardLayout() {
           )}
           {modules.map(({ tab, label, subtitle, icon: Icon }) => {
             const isActive = activeTab === tab;
+            const showStockBadge = isAdminOps && tab === 'inventory' && lowStockAlertCount > 0;
             return (
               <button
                 key={tab}
                 type="button"
                 onClick={() => handleSelectModule(tab, label)}
                 title={sidebarCollapsed ? label : undefined}
-                className={`flex min-h-[50px] w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition ${
+                className={`flex min-h-[46px] w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left vco-transition ${
                   isActive
-                    ? 'bg-[#118AB2] text-white shadow-md ring-1 ring-[#7CD5C7]/50'
-                    : 'text-white/85 hover:bg-white/10 hover:text-white'
+                    ? isAdminOps
+                      ? 'bg-[#0F294A] text-white ring-1 ring-[#A3EFCD]/40'
+                      : 'bg-[#118AB2] text-white shadow-md ring-1 ring-[#7CD5C7]/50'
+                    : 'text-white/80 hover:bg-white/10 hover:text-white'
                 }`}
               >
-                <Icon className="h-5 w-5 shrink-0 text-[#7CD5C7]" />
+                <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-[#A3EFCD]' : 'text-[#7CD5C7]'}`} />
                 {!sidebarCollapsed && (
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-extrabold">{label}</p>
-                    <p className="truncate text-[10px] font-medium text-white/70">
-                      {subtitle}
-                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="truncate text-xs font-bold">{label}</p>
+                      {showStockBadge && (
+                        <span
+                          data-testid="vaccine-stock-alert-badge"
+                          className="vco-num inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#BA1A1A] px-1.5 text-[10px] font-bold text-white"
+                        >
+                          {lowStockAlertCount}
+                        </span>
+                      )}
+                    </div>
+                    {!isAdminOps && (
+                      <p className="truncate text-[10px] font-medium text-white/70">
+                        {subtitle}
+                      </p>
+                    )}
                   </div>
                 )}
               </button>
@@ -821,21 +850,41 @@ export function DashboardLayout() {
           })}
         </nav>
 
-        {/* Verified PRC Credential Footer */}
+        {/* Owner Profile Footer (Admin) / Verified PRC Credential Footer (Clinical) */}
         <div className="border-t border-white/10 p-3">
-          {!sidebarCollapsed && (
-            <div className="rounded-xl bg-white/5 px-3 py-2.5 text-[11px]">
-              <div className="flex items-center justify-between text-white/75">
-                <span className="font-bold">PRC Credential</span>
-                <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
-                  VERIFIED
-                </span>
+          {!sidebarCollapsed &&
+            (isAdminOps ? (
+              <div className="space-y-2.5 rounded-lg bg-[#0F294A]/90 px-3 py-2.5 text-xs">
+                <div className="min-w-0">
+                  <p className="truncate font-bold text-white">
+                    {profile?.full_name || 'Clinic Owner'}
+                  </p>
+                  <p className="truncate text-[11px] text-[#A3EFCD]">
+                    Clinic Owner • Admin
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[11px] font-bold text-white/90 vco-transition hover:bg-white/15"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span>Log out</span>
+                </button>
               </div>
-              <p className="mt-0.5 font-mono text-xs font-extrabold text-[#7CD5C7]">
-                {profile?.prc_license_number || 'PRC-VERIFIED'}
-              </p>
-            </div>
-          )}
+            ) : (
+              <div className="rounded-xl bg-white/5 px-3 py-2.5 text-[11px]">
+                <div className="flex items-center justify-between text-white/75">
+                  <span className="font-bold">PRC Credential</span>
+                  <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
+                    VERIFIED
+                  </span>
+                </div>
+                <p className="mt-0.5 font-mono text-xs font-extrabold text-[#7CD5C7]">
+                  {profile?.prc_license_number || 'PRC-VERIFIED'}
+                </p>
+              </div>
+            ))}
         </div>
       </aside>
 
@@ -863,20 +912,41 @@ export function DashboardLayout() {
               <Menu className="h-5 w-5" />
             </button>
 
-            <div
-              data-testid="top-locked-role-branch-badge"
-              className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-extrabold sm:text-sm ${
-                isDark
-                  ? 'border-slate-700 bg-slate-800/90 text-[#7CD5C7]'
-                  : 'border-[#118AB2]/30 bg-[#118AB2]/10 text-[#464B71]'
-              }`}
-            >
-              <Lock className="h-3.5 w-3.5 shrink-0 text-[#118AB2]" />
-              <span className="truncate">{lockedPortalBadgeText}</span>
-            </div>
+            {isAdminOps ? (
+              <div className="min-w-0">
+                <h1 className="vco-display truncate text-lg font-bold leading-tight sm:text-[22px]">
+                  {activeTab === 'settings' ? 'Account & Preferences' : activeModuleMeta?.label || 'Revenue Overview'}
+                </h1>
+                <p className="truncate text-xs opacity-70">
+                  {adminScopeLabel || `All ${branches.length} Branches`} • Victorio Clinical Operations
+                </p>
+              </div>
+            ) : (
+              <div
+                data-testid="top-locked-role-branch-badge"
+                className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-extrabold sm:text-sm ${
+                  isDark
+                    ? 'border-slate-700 bg-slate-800/90 text-[#7CD5C7]'
+                    : 'border-[#118AB2]/30 bg-[#118AB2]/10 text-[#464B71]'
+                }`}
+              >
+                <Lock className="h-3.5 w-3.5 shrink-0 text-[#118AB2]" />
+                <span className="truncate">{lockedPortalBadgeText}</span>
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-2 sm:gap-2.5">
+            {isAdminOps && activeModuleMeta?.primaryAction && activeTab !== 'settings' && (
+              <button
+                type="button"
+                data-testid="admin-primary-header-action"
+                onClick={() => setHeaderActionTick((t) => t + 1)}
+                className="hidden min-h-[40px] items-center gap-2 rounded-lg bg-[#00142F] px-4 py-2 text-xs font-bold text-white vco-transition hover:bg-[#0F294A] sm:inline-flex"
+              >
+                <span>{activeModuleMeta.primaryAction}</span>
+              </button>
+            )}
             {/* Real-Time Notification Bell */}
             <div className="relative" ref={notifRef}>
               <button
@@ -1085,6 +1155,9 @@ export function DashboardLayout() {
                 setSearchParams,
                 clinicalMode,
                 setClinicalMode: handleChangeClinicalMode,
+                setLowStockAlertCount,
+                setAdminScopeLabel,
+                headerActionTick,
               }}
             />
           )}

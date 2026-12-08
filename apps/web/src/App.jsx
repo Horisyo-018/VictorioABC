@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ROLES, STAFF_ROLES } from './context/AuthContext';
+import { useSiteContent } from './context/SiteContentContext';
 import { DashboardLayout } from './components/dashboard/DashboardLayout';
 import { PublicLayout } from './components/public/PublicLayout';
 import { ProtectedRoute, DashboardRedirect } from './components/routing/ProtectedRoute';
@@ -37,6 +38,16 @@ function ScrollToTop() {
   return null;
 }
 
+function GatedPartnersRoute() {
+  const { siteSettings } = useSiteContent();
+  return siteSettings?.show_partners ? <PartnersPage /> : <Navigate to="/" replace />;
+}
+
+function GatedFaqRoute() {
+  const { siteSettings } = useSiteContent();
+  return siteSettings?.show_faq ? <FaqPage /> : <Navigate to="/" replace />;
+}
+
 export default function App() {
   return (
     <>
@@ -48,8 +59,8 @@ export default function App() {
           <Route path="/services" element={<ServicesPage />} />
           <Route path="/mobile-app" element={<MobileAppGuidePage />} />
           <Route path="/branches" element={<BranchesPage />} />
-          <Route path="/partners" element={<PartnersPage />} />
-          <Route path="/faq" element={<FaqPage />} />
+          <Route path="/partners" element={<GatedPartnersRoute />} />
+          <Route path="/faq" element={<GatedFaqRoute />} />
           <Route path="/contact" element={<Navigate to="/branches" replace />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/roadmap" element={<RoadmapPage />} />

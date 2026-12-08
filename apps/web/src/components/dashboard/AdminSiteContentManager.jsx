@@ -74,12 +74,15 @@ export function AdminSiteContentManager({ isDark = false }) {
   const [dbPartners, setDbPartners] = useState([]);
   const [dbFaqs, setDbFaqs] = useState([]);
   const [settingsForm, setSettingsForm] = useState({
+    show_partners: false,
+    show_faq: false,
     emergency_hotline: DEFAULT_SITE_SETTINGS.emergency_hotline,
     contact_email: DEFAULT_SITE_SETTINGS.contact_email,
     announcement_banner: DEFAULT_SITE_SETTINGS.announcement_banner,
     hero_subheadline: DEFAULT_SITE_SETTINGS.hero_subheadline,
     service_highlights_text: DEFAULT_SITE_SETTINGS.service_highlights.join('\n'),
   });
+  const [visibilityError, setVisibilityError] = useState('');
 
   // Form states
   const [branchForm, setBranchForm] = useState(EMPTY_BRANCH_FORM);
@@ -131,7 +134,7 @@ export function AdminSiteContentManager({ isDark = false }) {
           .order('created_at', { ascending: true }),
         supabase
           .from('site_settings')
-          .select('id, emergency_hotline, contact_email, announcement_banner, hero_subheadline, service_highlights')
+          .select('id, show_partners, show_faq, emergency_hotline, contact_email, announcement_banner, hero_subheadline, service_highlights')
           .eq('id', 'default')
           .maybeSingle(),
       ]);
@@ -148,6 +151,8 @@ export function AdminSiteContentManager({ isDark = false }) {
       if (!sRes.error && sRes.data) {
         const s = sRes.data;
         setSettingsForm({
+          show_partners: Boolean(s.show_partners),
+          show_faq: Boolean(s.show_faq),
           emergency_hotline: s.emergency_hotline ?? DEFAULT_SITE_SETTINGS.emergency_hotline,
           contact_email: s.contact_email ?? DEFAULT_SITE_SETTINGS.contact_email,
           announcement_banner: s.announcement_banner ?? '',
@@ -350,13 +355,48 @@ export function AdminSiteContentManager({ isDark = false }) {
     }
   };
 
-  // ---------------- SITE SETTINGS SAVE ----------------
+  // ---------------- SITE SETTINGS & VISIBILITY GATES SAVE ----------------
   const handleSaveSettings = async (e) => {
-    e.preventDefault();
+    if (e?.preventDefault) e.preventDefault();
     if (!editEnabled) return;
+    setVisibilityError('');
+    setStatusMsg(null);
+
+    // Mandatory Validation: Partners Visibility requires >= 1 active partner with name & category
+    if (settingsForm.show_partners) {
+      const hasValidPartner = dbPartners.some(
+        (p) =>
+          p.is_active !== false &&
+          String(p.name || '').trim().length > 0 &&
+          String(p.category || '').trim().length > 0
+      );
+      if (!hasValidPartner) {
+        const msg =
+          'Add at least one partner with a name and category before enabling Partners on the public site.';
+        setVisibilityError(msg);
+        showNotice('error', msg);
+        return;
+      }
+    }
+
+    // Mandatory Validation: FAQ Visibility requires >= 1 active FAQ with question & answer
+    if (settingsForm.show_faq) {
+      const hasValidFaq = dbFaqs.some(
+        (f) =>
+          f.is_active !== false &&
+          String(f.question || '').trim().length > 0 &&
+          String(f.answer || '').trim().length > 0
+      );
+      if (!hasValidFaq) {
+        const msg =
+          'Add at least one complete FAQ question and answer before enabling FAQ on the public site.';
+        setVisibilityError(msg);
+        showNotice('error', msg);
+        return;
+      }
+    }
 
     setSaving(true);
-    setStatusMsg(null);
     try {
       const highlights = settingsForm.service_highlights_text
         .split('\n')
@@ -365,6 +405,8 @@ export function AdminSiteContentManager({ isDark = false }) {
 
       const payload = {
         id: 'default',
+        show_partners: Boolean(settingsForm.show_partners),
+        show_faq: Boolean(settingsForm.show_faq),
         emergency_hotline: settingsForm.emergency_hotline.trim(),
         contact_email: settingsForm.contact_email.trim(),
         announcement_banner: settingsForm.announcement_banner.trim(),
@@ -380,7 +422,7 @@ export function AdminSiteContentManager({ isDark = false }) {
       if (error) throw error;
 
       await refreshSiteContent();
-      showNotice('success', 'Public site info & service highlights updated live.');
+      showNotice('success', 'Public site settings & visibility rules published live.');
     } catch (err) {
       showNotice('error', err?.message || 'Failed to save site settings.');
     } finally {
@@ -488,6 +530,112 @@ export function AdminSiteContentManager({ isDark = false }) {
           </button>
         </div>
       )}
+
+      {/* Gated Public Section Visibility Toggles (Partners & FAQ — Both OFF by Default) */}
+      <div className="rounded-xl border border-[#C4C6CF] bg-[#F5F3F6] p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-[#00142F]">
+              Public Page Visibility Gates
+            </p>
+            <p className="text-[11px] opacity-75">
+              Partners and FAQ remain hidden from public visitors until required entries exist and you click Save.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={!editEnabled || saving}
+            onClick={handleSaveSettings}
+            data-testid="save-public-site-settings-btn"
+            className="inline-flex min-h-[38px] items-center gap-2 rounded-lg bg-[#00142F] px-4 py-2 text-xs font-bold text-white vco-transition hover:bg-[#0F294A] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {saving ? (
+              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Save className="h-3.5 w-3.5" />
+            )}
+            <span>{saving ? 'Saving...' : 'Save public site settings'}</span>
+          </button>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settingsForm.show_partners}
+            disabled={!editEnabled}
+            data-testid="toggle-partners-visibility"
+            onClick={() => {
+              setVisibilityError('');
+              setSettingsForm((p) => ({ ...p, show_partners: !p.show_partners }));
+            }}
+            className={`flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-left vco-transition disabled:cursor-not-allowed disabled:opacity-55 ${
+              settingsForm.show_partners
+                ? 'border-[#1B6B50] bg-[#A3EFCD]/25 text-[#00142F]'
+                : 'border-[#C4C6CF] bg-white text-[#00142F]'
+            }`}
+          >
+            <div>
+              <p className="text-xs font-bold">Partners Visibility</p>
+              <p className="text-[11px] opacity-75">
+                {dbPartners.length} partner{dbPartners.length === 1 ? '' : 's'} configured
+              </p>
+            </div>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                settingsForm.show_partners
+                  ? 'bg-[#006D30] text-white'
+                  : 'bg-[#C4C6CF]/50 text-[#00142F]'
+              }`}
+            >
+              {settingsForm.show_partners ? 'ON' : 'OFF'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settingsForm.show_faq}
+            disabled={!editEnabled}
+            data-testid="toggle-faq-visibility"
+            onClick={() => {
+              setVisibilityError('');
+              setSettingsForm((p) => ({ ...p, show_faq: !p.show_faq }));
+            }}
+            className={`flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-left vco-transition disabled:cursor-not-allowed disabled:opacity-55 ${
+              settingsForm.show_faq
+                ? 'border-[#1B6B50] bg-[#A3EFCD]/25 text-[#00142F]'
+                : 'border-[#C4C6CF] bg-white text-[#00142F]'
+            }`}
+          >
+            <div>
+              <p className="text-xs font-bold">FAQ Visibility</p>
+              <p className="text-[11px] opacity-75">
+                {dbFaqs.length} FAQ{dbFaqs.length === 1 ? '' : 's'} configured
+              </p>
+            </div>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                settingsForm.show_faq
+                  ? 'bg-[#006D30] text-white'
+                  : 'bg-[#C4C6CF]/50 text-[#00142F]'
+              }`}
+            >
+              {settingsForm.show_faq ? 'ON' : 'OFF'}
+            </span>
+          </button>
+        </div>
+
+        {visibilityError && (
+          <div
+            data-testid="cms-visibility-validation-error"
+            className="flex items-center gap-2 rounded-lg border border-[#BA1A1A]/40 bg-[#BA1A1A]/10 px-3 py-2 text-xs font-bold text-[#BA1A1A]"
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>{visibilityError}</span>
+          </div>
+        )}
+      </div>
 
       {/* CMS Section Tabs */}
       <div className="flex flex-wrap gap-2">
@@ -936,10 +1084,10 @@ export function AdminSiteContentManager({ isDark = false }) {
             <button
               type="submit"
               disabled={!editEnabled || saving}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#118AB2] px-5 py-2 text-xs font-extrabold text-white hover:bg-[#0D6E8E] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#00142F] px-5 py-2 text-xs font-bold text-white vco-transition hover:bg-[#0F294A] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Save className="h-4 w-4" />
-              <span>{saving ? 'Saving...' : 'Save Public Site Settings'}</span>
+              {saving ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              <span>{saving ? 'Saving...' : 'Save public site settings'}</span>
             </button>
           </div>
         </form>

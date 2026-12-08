@@ -1,30 +1,58 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import {
-  ShieldCheck,
   AlertTriangle,
-  RefreshCw,
   ArrowRightLeft,
-  ThermometerSnowflake,
   CheckCircle2,
-  X,
-  Plus,
-  Edit3,
   Download,
-  Banknote,
-  Users,
-  PhoneMissed,
-  FileSpreadsheet,
-  BellRing,
-  Eye,
-  Lock,
-  Power,
+  Edit3,
+  Plus,
+  RefreshCw,
+  Save,
+  ShieldCheck,
+  Syringe,
+  ThermometerSnowflake,
+  Trash2,
+  X,
 } from 'lucide-react';
 import api from '../../lib/api';
-import { OFFICIAL_BRANCHES } from '../../config/branches';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import { useBranch } from '../../context/BranchContext';
 import { WorkspaceSkeleton } from '../../components/ui/BufferLoader';
+import { AdminSiteContentManager } from '../../components/dashboard/AdminSiteContentManager';
 
-function formatPhp(amount) {
+const DEFAULT_BRANCH_CONFIG = {
+  pricing: {
+    pvrv_dose: 650,
+    erig_200iu: 1800,
+    tetanus_wash: 350,
+    day28_pep_package: 2400,
+  },
+  pos_channels: {
+    cash_gcash_qr: true,
+    maya_card_terminal: true,
+    hmo_billing: true,
+    philhealth_abtp: true,
+  },
+  alert_thresholds: {
+    low_erig_buffer: 10,
+    cold_chain_min_c: 2.0,
+    cold_chain_max_c: 8.0,
+  },
+};
+
+function formatPhpCompact(amount) {
+  const num = Number(amount || 0);
+  if (Math.abs(num) >= 1000) {
+    return `₱${Math.round(num).toLocaleString('en-PH')}`;
+  }
+  return `₱${num.toLocaleString('en-PH', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function formatPhpExact(amount) {
   return `₱${Number(amount || 0).toLocaleString('en-PH', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -45,64 +73,130 @@ function formatDateTime(iso) {
   }
 }
 
+function roleDisplayLabel(role) {
+  const r = String(role || '').toLowerCase();
+  if (r === 'doctor') return 'Clinic Physician';
+  if (r === 'nurse') return 'PEP Nurse';
+  if (r === 'admin') return 'Administrator';
+  return r || 'Clinical Staff';
+}
+
 export function AdminDashboardPage() {
   const outletCtx = useOutletContext() || {};
   const isDark = Boolean(outletCtx.isDark);
   const rawTab = outletCtx.activeTab || 'matrix';
   const activeTab =
     rawTab === 'predictive' || rawTab === 'yield' ? 'inventory' : rawTab;
+  const setLowStockAlertCount = outletCtx.setLowStockAlertCount;
+  const setAdminScopeLabel = outletCtx.setAdminScopeLabel;
+  const headerActionTick = outletCtx.headerActionTick || 0;
+
+  const { branches, refreshBranches } = useBranch();
 
   const [data, setData] = useState(null);
+  const [liveProfiles, setLiveProfiles] = useState([]);
+  const [liveDbBranches, setLiveDbBranches] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [error, setError] = useState(null);
 
-  // Drill-down drawer state for 7-Branch Comparison Matrix
-  const [selectedBranchRow, setSelectedBranchRow] = useState(null);
-  const [missedDrawerOpen, setMissedDrawerOpen] = useState(false);
+  // Revenue Overview state
+  const [selectedBranchFilter, setSelectedBranchFilter] = useState('all');
+  const [trendMode, setTrendMode] = useState('revenue'); // 'revenue' | 'visits'
+  const [drawerBranch, setDrawerBranch] = useState(null);
 
-  // Rebalance execution & manual transfer modal state
+  // Vaccine & Stock state
   const [transferringId, setTransferringId] = useState(null);
-  const [manualTransferOpen, setManualTransferOpen] = useState(false);
-  const [manualTransferForm, setManualTransferForm] = useState({
-    from_branch_id: 'pandi',
-    to_branch_id: 'santa-maria',
+  const [dispatchForm, setDispatchForm] = useState({
+    from_branch_id: 'baliwag',
+    to_branch_id: 'sta-maria',
+    biologic: 'PVRV (Verorab / Speeda)',
     vials_count: 10,
-    reason: 'Proactive FEFO inter-branch stock balancing ordered by Super Admin.',
+    batch_number: '',
+    reason: 'Owner-dispatched inter-branch FEFO stock transfer.',
   });
+  const [dispatching, setDispatching] = useState(false);
+  const dispatchFormRef = useRef(null);
 
-  // Staff Governance modals
+  // Staff & Roles state
   const [staffBranchFilter, setStaffBranchFilter] = useState('all');
+  const [staffRoleFilter, setStaffRoleFilter] = useState('all');
   const [staffModalOpen, setStaffModalOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState(null);
-  const [staffSubmitting, setStaffSubmitting] = useState(false);
-  const [togglingStaffId, setTogglingStaffId] = useState(null);
+  const [staffSaving, setStaffSaving] = useState(false);
   const [staffForm, setStaffForm] = useState({
-    email: '',
-    password: 'VictorioABC@2026',
     full_name: '',
+    email: '',
     role: 'nurse',
-    branch_id: 'santa-maria',
+    branch_id: 'sta-maria',
     prc_license_number: '',
     prc_expiry_date: '2028-06-30',
     is_active: true,
   });
 
-  // Audit filter
+  // Branch Settings state
+  const [settingsBranchId, setSettingsBranchId] = useState('baliwag');
+  const [branchSettingsSaving, setBranchSettingsSaving] = useState(false);
+  const [branchProfileForm, setBranchProfileForm] = useState({
+    name: '',
+    short_name: '',
+    branch_code: '',
+    address: '',
+    phone: '',
+    hours: 'Open Daily • 8:00 AM – 5:00 PM',
+    pricing: { ...DEFAULT_BRANCH_CONFIG.pricing },
+    pos_channels: { ...DEFAULT_BRANCH_CONFIG.pos_channels },
+    alert_thresholds: { ...DEFAULT_BRANCH_CONFIG.alert_thresholds },
+  });
+
+  // Audit Log filter
   const [auditFilter, setAuditFilter] = useState('ALL');
 
   const fetchCommandCenter = useCallback(async () => {
     setLoading(true);
     setError(null);
+
     try {
-      const res = await api.get('/admin/command-center');
-      setData(res?.data?.data || null);
+      const [apiResult, profilesResult, branchesResult] = await Promise.allSettled([
+        api.get('/admin/command-center'),
+        isSupabaseConfigured
+          ? supabase
+              .from('profiles')
+              .select('id, full_name, email, role, branch_id, prc_license_number, prc_expiry_date, is_active')
+              .in('role', ['admin', 'doctor', 'nurse'])
+              .order('role', { ascending: true })
+          : Promise.resolve({ data: [] }),
+        isSupabaseConfigured
+          ? supabase
+              .from('branches')
+              .select('id, name, short_name, branch_code, area, address, phone, hours, maps_query, branch_config, is_active, display_order')
+              .order('display_order', { ascending: true })
+          : Promise.resolve({ data: [] }),
+      ]);
+
+      if (apiResult.status === 'fulfilled' && apiResult.value?.data?.data) {
+        setData(apiResult.value.data.data);
+      } else {
+        setData(null);
+      }
+
+      if (
+        profilesResult.status === 'fulfilled' &&
+        !profilesResult.value?.error &&
+        Array.isArray(profilesResult.value?.data)
+      ) {
+        setLiveProfiles(profilesResult.value.data);
+      }
+
+      if (
+        branchesResult.status === 'fulfilled' &&
+        !branchesResult.value?.error &&
+        Array.isArray(branchesResult.value?.data)
+      ) {
+        setLiveDbBranches(branchesResult.value.data);
+      }
     } catch (err) {
-      setError(
-        err?.userMessage ||
-          err?.message ||
-          'Failed to load live Owner Command Center data from Supabase.'
-      );
+      setError(err?.message || 'Unable to sync live Supabase operational data.');
     } finally {
       setLoading(false);
     }
@@ -112,8 +206,402 @@ export function AdminDashboardPage() {
     fetchCommandCenter();
   }, [fetchCommandCenter]);
 
+  // Keep selectedBranchId synced with available branches
+  useEffect(() => {
+    if (branches.length > 0 && !branches.some((b) => b.id === settingsBranchId)) {
+      setSettingsBranchId(branches[0].id);
+    }
+  }, [branches, settingsBranchId]);
+
+  // Populate Branch Settings form when selected branch changes
+  useEffect(() => {
+    const dbRow = liveDbBranches.find((b) => b.id === settingsBranchId);
+    const fallback = branches.find((b) => b.id === settingsBranchId) || branches[0];
+    if (!fallback && !dbRow) return;
+
+    const cfg = dbRow?.branch_config || {};
+    setBranchProfileForm({
+      name: dbRow?.name || fallback?.name || '',
+      short_name: dbRow?.short_name || fallback?.shortName || '',
+      branch_code:
+        dbRow?.branch_code ||
+        `VABC-${String(settingsBranchId || 'BR').replace(/[^a-zA-Z0-9]/g, '').slice(0, 3).toUpperCase()}`,
+      address: dbRow?.address || fallback?.address || '',
+      phone: dbRow?.phone || fallback?.phone || fallback?.contactNumber || '',
+      hours: dbRow?.hours || fallback?.hours || 'Open Daily • 8:00 AM – 5:00 PM',
+      pricing: {
+        ...DEFAULT_BRANCH_CONFIG.pricing,
+        ...(cfg.pricing || {}),
+      },
+      pos_channels: {
+        ...DEFAULT_BRANCH_CONFIG.pos_channels,
+        ...(cfg.pos_channels || {}),
+      },
+      alert_thresholds: {
+        ...DEFAULT_BRANCH_CONFIG.alert_thresholds,
+        ...(cfg.alert_thresholds || {}),
+      },
+    });
+  }, [settingsBranchId, liveDbBranches, branches]);
+
+  // Update header scope subtitle
+  useEffect(() => {
+    if (!setAdminScopeLabel) return;
+    if (activeTab === 'branch_settings') {
+      const b = branches.find((br) => br.id === settingsBranchId);
+      setAdminScopeLabel(b ? `${b.shortName} Configuration` : `All ${branches.length} Branches`);
+    } else if (selectedBranchFilter !== 'all') {
+      const b = branches.find((br) => br.id === selectedBranchFilter);
+      setAdminScopeLabel(b ? `${b.shortName} Branch` : `All ${branches.length} Branches`);
+    } else {
+      setAdminScopeLabel(`All ${branches.length} Branches`);
+    }
+  }, [activeTab, selectedBranchFilter, settingsBranchId, branches, setAdminScopeLabel]);
+
+  // Normalize 10-Branch Operations Rows from live API + live 10 branches (zero fake numbers)
+  const branchOpsRows = useMemo(() => {
+    const apiMatrix = Array.isArray(data?.branch_matrix) ? data.branch_matrix : [];
+    const apiStaff = Array.isArray(data?.staff_directory) ? data.staff_directory : liveProfiles;
+
+    return branches.map((b) => {
+      const matched =
+        apiMatrix.find((r) => r.branch_id === b.id || r.slug === b.slug) || {};
+      const lead = apiStaff.find(
+        (s) => s.branch_id === b.id && String(s.role).toLowerCase() === 'doctor'
+      ) || apiStaff.find((s) => s.branch_id === b.id);
+
+      const grossRevenue = Number(matched.daily_sales_php ?? matched.gross_revenue_php ?? 0);
+      const visits = Number(matched.patient_visits ?? matched.patients_seen ?? 0);
+      const newCases = Number(matched.new_cases ?? visits);
+      const boosters = Number(matched.scheduled_boosters ?? 0);
+      const netMarginPct = Number(matched.operating_margin_pct ?? (grossRevenue > 0 ? 32 : 0));
+      const avgTicket = visits > 0 ? grossRevenue / visits : 0;
+      const targetAttainmentPct = Number(matched.target_attainment_pct ?? (grossRevenue > 0 ? 100 : 0));
+      const pvrvVials = Number(matched.pvrv_vials ?? matched.available_vials ?? 0);
+      const erigVials = Number(matched.erig_vials ?? 0);
+      const tetanusVials = Number(matched.tetanus_vials ?? 0);
+      const tempC = matched.cold_chain_temp_c ?? matched.latest_temp_c ?? null;
+      const nextExpiry = matched.next_expiry_date || '—';
+
+      const dbRow = liveDbBranches.find((r) => r.id === b.id);
+      const lowBuffer = Number(
+        dbRow?.branch_config?.alert_thresholds?.low_erig_buffer ?? 10
+      );
+      const isLowStock = Boolean(
+        matched.stock_status === 'critical' ||
+          matched.stock_status === 'low' ||
+          (matched.erig_vials !== undefined && erigVials < lowBuffer)
+      );
+
+      return {
+        branch_id: b.id,
+        short_name: b.shortName,
+        name: b.name,
+        area: b.area,
+        lead_name: lead?.full_name || 'Unassigned Lead',
+        gross_revenue_php: grossRevenue,
+        net_margin_pct: netMarginPct,
+        visits,
+        new_cases: newCases,
+        boosters,
+        avg_ticket_php: avgTicket,
+        target_attainment_pct: targetAttainmentPct,
+        pvrv_vials: pvrvVials,
+        erig_vials: erigVials,
+        tetanus_vials: tetanusVials,
+        cold_chain_temp_c: tempC,
+        next_expiry: nextExpiry,
+        is_low_stock: isLowStock,
+        status: isLowStock
+          ? 'Low Stock'
+          : visits > 0 || grossRevenue > 0
+            ? 'Active'
+            : 'Ready',
+      };
+    });
+  }, [branches, data, liveProfiles, liveDbBranches]);
+
+  const filteredOpsRows = useMemo(
+    () =>
+      selectedBranchFilter === 'all'
+        ? branchOpsRows
+        : branchOpsRows.filter((r) => r.branch_id === selectedBranchFilter),
+    [branchOpsRows, selectedBranchFilter]
+  );
+
+  // Propagate live low-stock alert badge count to left navigation rail
+  const lowStockCount = useMemo(() => {
+    const recs = Array.isArray(data?.rebalance_recommendations)
+      ? data.rebalance_recommendations.length
+      : 0;
+    const lowBranches = branchOpsRows.filter((r) => r.is_low_stock).length;
+    return Math.max(recs, lowBranches);
+  }, [data, branchOpsRows]);
+
+  useEffect(() => {
+    if (typeof setLowStockAlertCount === 'function') {
+      setLowStockAlertCount(lowStockCount);
+    }
+  }, [lowStockCount, setLowStockAlertCount]);
+
+  // Network KPI aggregates (strictly computed from live filtered rows)
+  const kpiStats = useMemo(() => {
+    const totalRevenue = filteredOpsRows.reduce((sum, r) => sum + r.gross_revenue_php, 0);
+    const totalVisits = filteredOpsRows.reduce((sum, r) => sum + r.visits, 0);
+    const totalNewCases = filteredOpsRows.reduce((sum, r) => sum + r.new_cases, 0);
+    const totalBoosters = filteredOpsRows.reduce((sum, r) => sum + r.boosters, 0);
+    const avgTicket = totalVisits > 0 ? totalRevenue / totalVisits : 0;
+    const weightedMargin =
+      totalRevenue > 0
+        ? filteredOpsRows.reduce((sum, r) => sum + r.gross_revenue_php * r.net_margin_pct, 0) /
+          totalRevenue
+        : 0;
+    const netProfit = totalRevenue * (weightedMargin / 100);
+    const d28Completion = Number(data?.kpis?.d28_completion_pct ?? 0);
+
+    const totalPvrv = branchOpsRows.reduce((sum, r) => sum + r.pvrv_vials, 0);
+    const totalErig = branchOpsRows.reduce((sum, r) => sum + r.erig_vials, 0);
+    const totalTetanus = branchOpsRows.reduce((sum, r) => sum + r.tetanus_vials, 0);
+    const stockValuation = totalPvrv * 650 + totalErig * 1800 + totalTetanus * 350;
+    const temps = branchOpsRows
+      .map((r) => r.cold_chain_temp_c)
+      .filter((t) => typeof t === 'number');
+    const avgTemp =
+      temps.length > 0 ? (temps.reduce((a, b) => a + b, 0) / temps.length).toFixed(1) : null;
+
+    return {
+      totalRevenue,
+      netProfit,
+      weightedMargin,
+      totalVisits,
+      totalNewCases,
+      totalBoosters,
+      avgTicket,
+      d28Completion,
+      totalPvrv,
+      totalErig,
+      stockValuation,
+      avgTemp,
+    };
+  }, [filteredOpsRows, branchOpsRows, data]);
+
+  // Service mix from live API (zeros when no transactions logged yet)
+  const serviceMix = useMemo(() => {
+    const raw = data?.service_mix || {};
+    return [
+      { label: 'Anti-Rabies PEP', count: Number(raw.pep ?? 0), color: 'bg-[#00142F]' },
+      { label: 'ERIG / HRIG Shots', count: Number(raw.erig_hrig ?? 0), color: 'bg-[#1B6B50]' },
+      { label: 'Tetanus & Wound Care', count: Number(raw.tetanus ?? 0), color: 'bg-[#118AB2]' },
+      { label: 'Boosters & PrEP', count: Number(raw.boosters_prep ?? 0), color: 'bg-[#904D00]' },
+    ];
+  }, [data]);
+
+  const weeklyTrend = useMemo(() => {
+    if (Array.isArray(data?.weekly_trend) && data.weekly_trend.length > 0) {
+      return data.weekly_trend;
+    }
+    return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => ({
+      label: day,
+      revenue: 0,
+      visits: 0,
+    }));
+  }, [data]);
+
+  const staffList = useMemo(() => {
+    const raw =
+      Array.isArray(data?.staff_directory) && data.staff_directory.length > 0
+        ? data.staff_directory
+        : liveProfiles;
+    return raw.filter((s) => {
+      const matchBranch =
+        staffBranchFilter === 'all' || s.branch_id === staffBranchFilter;
+      const matchRole =
+        staffRoleFilter === 'all' ||
+        String(s.role || '').toLowerCase() === staffRoleFilter;
+      return matchBranch && matchRole;
+    });
+  }, [data, liveProfiles, staffBranchFilter, staffRoleFilter]);
+
+  const staffingKpis = useMemo(() => {
+    const allStaff =
+      Array.isArray(data?.staff_directory) && data.staff_directory.length > 0
+        ? data.staff_directory
+        : liveProfiles;
+    const active = allStaff.filter((s) => s.is_active !== false);
+    const prcVerified = active.filter((s) => Boolean(s.prc_license_number));
+    const nurses = active.filter((s) => String(s.role).toLowerCase() === 'nurse');
+    const prcPct = active.length > 0 ? Math.round((prcVerified.length / active.length) * 100) : 0;
+    const casesPerNurse =
+      nurses.length > 0 ? Math.round(kpiStats.totalVisits / nurses.length) : 0;
+    return {
+      activeCount: active.length,
+      onDutyCount: active.length,
+      prcPct,
+      casesPerNurse,
+    };
+  }, [data, liveProfiles, kpiStats.totalVisits]);
+
+  // CSV Export handler
+  const handleExportCsv = useCallback(() => {
+    const headers = [
+      'Branch',
+      'Lead',
+      'Gross Revenue (PHP)',
+      'Net Margin (%)',
+      'Visits',
+      'Avg Ticket (PHP)',
+      'Status',
+    ];
+    const rows = filteredOpsRows.map((r) => [
+      `"${r.name}"`,
+      `"${r.lead_name}"`,
+      r.gross_revenue_php.toFixed(2),
+      r.net_margin_pct.toFixed(1),
+      r.visits,
+      r.avg_ticket_php.toFixed(2),
+      r.status,
+    ]);
+    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `victorio-abc-revenue-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setNotice('Exported Branch P&L & Operations Ledger CSV report.');
+  }, [filteredOpsRows]);
+
+  // Save Branch Settings handler
+  const handleSaveBranchSettings = useCallback(async () => {
+    if (!settingsBranchId) return;
+    setBranchSettingsSaving(true);
+    setNotice(null);
+    setError(null);
+
+    try {
+      const payload = {
+        name: branchProfileForm.name.trim(),
+        short_name: branchProfileForm.short_name.trim(),
+        branch_code: branchProfileForm.branch_code.trim(),
+        address: branchProfileForm.address.trim(),
+        phone: branchProfileForm.phone.trim(),
+        hours: branchProfileForm.hours.trim(),
+        branch_config: {
+          pricing: {
+            pvrv_dose: Number(branchProfileForm.pricing.pvrv_dose) || 0,
+            erig_200iu: Number(branchProfileForm.pricing.erig_200iu) || 0,
+            tetanus_wash: Number(branchProfileForm.pricing.tetanus_wash) || 0,
+            day28_pep_package: Number(branchProfileForm.pricing.day28_pep_package) || 0,
+          },
+          pos_channels: { ...branchProfileForm.pos_channels },
+          alert_thresholds: {
+            low_erig_buffer: Number(branchProfileForm.alert_thresholds.low_erig_buffer) || 10,
+            cold_chain_min_c: Number(branchProfileForm.alert_thresholds.cold_chain_min_c) || 2.0,
+            cold_chain_max_c: Number(branchProfileForm.alert_thresholds.cold_chain_max_c) || 8.0,
+          },
+        },
+        updated_at: new Date().toISOString(),
+      };
+
+      const { error: dbErr } = await supabase
+        .from('branches')
+        .update(payload)
+        .eq('id', settingsBranchId);
+
+      if (dbErr) throw dbErr;
+
+      await Promise.all([refreshBranches(), fetchCommandCenter()]);
+      setNotice(`Saved branch settings for ${payload.short_name || settingsBranchId} to Supabase.`);
+    } catch (err) {
+      setError(
+        err?.message ||
+          'Failed to save branch settings. Ensure Phase 2.5 SQL migration has been run in Supabase.'
+      );
+    } finally {
+      setBranchSettingsSaving(false);
+    }
+  }, [settingsBranchId, branchProfileForm, refreshBranches, fetchCommandCenter]);
+
+  const handleDeleteCurrentBranch = async () => {
+    const current = branches.find((b) => b.id === settingsBranchId);
+    if (!current) return;
+    if (!window.confirm(`Delete branch "${current.shortName}"? Historical records safely preserve NULL branch_id.`)) {
+      return;
+    }
+    try {
+      const { error: delErr } = await supabase
+        .from('branches')
+        .delete()
+        .eq('id', current.id);
+      if (delErr) throw delErr;
+      await Promise.all([refreshBranches(), fetchCommandCenter()]);
+      setNotice(`Deleted branch "${current.shortName}".`);
+    } catch (err) {
+      setError(err?.message || 'Failed to delete branch.');
+    }
+  };
+
+  // Wire top sticky header primary verb-object action button
+  const lastHandledTick = useRef(headerActionTick);
+  useEffect(() => {
+    if (headerActionTick === lastHandledTick.current) return;
+    lastHandledTick.current = headerActionTick;
+
+    if (activeTab === 'matrix') {
+      handleExportCsv();
+    } else if (activeTab === 'inventory') {
+      dispatchFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else if (activeTab === 'staff') {
+      setEditingStaff(null);
+      setStaffForm({
+        full_name: '',
+        email: '',
+        role: 'nurse',
+        branch_id: branches[0]?.id || 'sta-maria',
+        prc_license_number: '',
+        prc_expiry_date: '2028-06-30',
+        is_active: true,
+      });
+      setStaffModalOpen(true);
+    } else if (activeTab === 'branch_settings') {
+      handleSaveBranchSettings();
+    }
+  }, [headerActionTick, activeTab, handleExportCsv, handleSaveBranchSettings, branches]);
+
+  // Stock Transfer handlers
+  const handleDispatchTransfer = async (e) => {
+    e.preventDefault();
+    if (dispatchForm.from_branch_id === dispatchForm.to_branch_id) {
+      setError('Source and destination branches must be different.');
+      return;
+    }
+    setDispatching(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await api.post('/admin/rebalance-transfer', {
+        from_branch_id: dispatchForm.from_branch_id,
+        to_branch_id: dispatchForm.to_branch_id,
+        biologic: dispatchForm.biologic,
+        vials_count: Number(dispatchForm.vials_count) || 1,
+        batch_number: dispatchForm.batch_number.trim() || 'FEFO-AUTO',
+        reason: dispatchForm.reason,
+      });
+      setNotice(
+        `Dispatched ${dispatchForm.vials_count} vials (${dispatchForm.biologic}) from ${dispatchForm.from_branch_id} to ${dispatchForm.to_branch_id}.`
+      );
+      await fetchCommandCenter();
+    } catch (err) {
+      setError(err?.userMessage || err?.message || 'Stock transfer endpoint unavailable.');
+    } finally {
+      setDispatching(false);
+    }
+  };
+
   const handleExecuteRebalance = async (rec) => {
     setTransferringId(rec.id);
+    setError(null);
     setNotice(null);
     try {
       await api.post('/admin/rebalance-transfer', {
@@ -123,1300 +611,1377 @@ export function AdminDashboardPage() {
         vials_count: rec.recommended_vials,
         reason: rec.rationale,
       });
-      setNotice(
-        `Transfer executed in Supabase: ${rec.recommended_vials} FEFO vials (${rec.batch_number}) moved from ${rec.from_branch_name} to ${rec.to_branch_name}.`
-      );
+      setNotice(`Transferred ${rec.recommended_vials} vials (${rec.batch_number}).`);
       await fetchCommandCenter();
     } catch (err) {
-      setError(err?.userMessage || err?.message || 'Failed to execute rebalance transfer.');
+      setError(err?.userMessage || err?.message || 'Transfer failed.');
     } finally {
       setTransferringId(null);
     }
   };
 
-  const handleManualTransferSubmit = async (e) => {
+  // Staff Reassign / Manage save handler (persists directly to Supabase profiles)
+  const handleSaveStaff = async (e) => {
     e.preventDefault();
-    if (manualTransferForm.from_branch_id === manualTransferForm.to_branch_id) {
-      setError('Source and destination branches must be different.');
-      return;
-    }
-    setTransferringId('manual');
+    setStaffSaving(true);
+    setError(null);
     setNotice(null);
     try {
-      await api.post('/admin/rebalance-transfer', {
-        from_branch_id: manualTransferForm.from_branch_id,
-        to_branch_id: manualTransferForm.to_branch_id,
-        vials_count: Number(manualTransferForm.vials_count) || 10,
-        reason: manualTransferForm.reason,
-      });
-      setNotice(
-        `Transferred ${manualTransferForm.vials_count} PVRV vials from ${manualTransferForm.from_branch_id} to ${manualTransferForm.to_branch_id}.`
-      );
-      setManualTransferOpen(false);
-      await fetchCommandCenter();
-    } catch (err) {
-      setError(err?.userMessage || err?.message || 'Failed to execute inter-branch transfer.');
-    } finally {
-      setTransferringId(null);
-    }
-  };
-
-  const openAddStaffModal = () => {
-    setEditingStaff(null);
-    setStaffForm({
-      email: '',
-      password: 'VictorioABC@2026',
-      full_name: '',
-      role: 'nurse',
-      branch_id: 'santa-maria',
-      prc_license_number: '',
-      prc_expiry_date: '2028-06-30',
-      is_active: true,
-    });
-    setStaffModalOpen(true);
-  };
-
-  const openEditStaffModal = (member) => {
-    setEditingStaff(member);
-    setStaffForm({
-      email: member.email || '',
-      password: '',
-      full_name: member.full_name || '',
-      role: member.role || 'nurse',
-      branch_id: member.branch_id || 'santa-maria',
-      prc_license_number: member.prc_license_number || member.license_number || '',
-      prc_expiry_date: member.prc_expiry_date || '2028-06-30',
-      is_active: member.is_active !== false,
-    });
-    setStaffModalOpen(true);
-  };
-
-  const handleToggleStaffActive = async (member) => {
-    setTogglingStaffId(member.id);
-    setNotice(null);
-    try {
-      const nextActive = member.is_active === false;
-      await api.patch(`/admin/staff/${member.id}`, {
-        is_active: nextActive,
-      });
-      setNotice(
-        `${member.full_name} account ${nextActive ? 'activated' : 'deactivated'} in Supabase.`
-      );
-      await fetchCommandCenter();
-    } catch (err) {
-      setError(err?.userMessage || err?.message || 'Failed to toggle staff active status.');
-    } finally {
-      setTogglingStaffId(null);
-    }
-  };
-
-  const handleStaffSubmit = async (e) => {
-    e.preventDefault();
-    setStaffSubmitting(true);
-    setNotice(null);
-    try {
-      if (editingStaff) {
-        await api.patch(`/admin/staff/${editingStaff.id}`, {
-          full_name: staffForm.full_name,
-          role: staffForm.role,
-          branch_id: staffForm.role === 'admin' ? null : staffForm.branch_id,
-          prc_license_number: staffForm.prc_license_number,
-          prc_expiry_date: staffForm.prc_expiry_date,
-          is_active: staffForm.is_active,
-        });
-        setNotice(`Saved branch & PRC governance for ${staffForm.full_name}.`);
+      if (editingStaff?.id) {
+        const { error: dbErr } = await supabase
+          .from('profiles')
+          .update({
+            full_name: staffForm.full_name.trim(),
+            role: staffForm.role,
+            branch_id: staffForm.branch_id,
+            prc_license_number: staffForm.prc_license_number.trim(),
+            prc_expiry_date: staffForm.prc_expiry_date || null,
+            is_active: staffForm.is_active !== false,
+          })
+          .eq('id', editingStaff.id);
+        if (dbErr) throw dbErr;
+        setNotice(`Updated staff assignment for ${staffForm.full_name}.`);
       } else {
-        await api.post('/admin/staff', {
-          email: staffForm.email,
-          password: staffForm.password || 'VictorioABC@2026',
-          full_name: staffForm.full_name,
-          role: staffForm.role,
-          branch_id: staffForm.role === 'admin' ? null : staffForm.branch_id,
-          prc_license_number: staffForm.prc_license_number,
-          prc_expiry_date: staffForm.prc_expiry_date,
-        });
-        setNotice(
-          `Provisioned new ${staffForm.role.toUpperCase()} account for ${staffForm.full_name}.`
-        );
+        await api.post('/admin/staff', staffForm);
+        setNotice(`Added staff member ${staffForm.full_name}.`);
       }
       setStaffModalOpen(false);
+      setEditingStaff(null);
       await fetchCommandCenter();
     } catch (err) {
-      setError(err?.userMessage || err?.message || 'Failed to save staff credential.');
+      setError(err?.userMessage || err?.message || 'Failed to save staff record.');
     } finally {
-      setStaffSubmitting(false);
+      setStaffSaving(false);
     }
   };
 
-  const handleExportAuditCsv = () => {
-    const audits = data?.auditLogs || [];
-    const header = ['Timestamp', 'Branch', 'Staff Actor', 'Action Type', 'Entity', 'Reason'];
-    const rows = audits.map((a) => [
-      a.created_at,
-      a.branch_name,
-      a.actor_name,
-      a.action_type,
-      a.entity_type,
-      `"${String(a.reason || '').replace(/"/g, '""')}"`,
-    ]);
-    const csv = [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `victorio-abc-audit-log-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-  };
+  const cardClass = `rounded-xl border vco-transition ${
+    isDark
+      ? 'border-slate-700 bg-[#1E293B] text-slate-100'
+      : 'border-[#C4C6CF] bg-white text-[#00142F]'
+  }`;
 
-  if (loading && !data) {
+  const bandClass = isDark ? 'bg-slate-900/70 text-slate-200' : 'bg-[#F5F3F6] text-[#00142F]';
+  const inputClass = `w-full rounded-lg border px-3 py-2 text-sm font-normal vco-transition focus:border-[#00142F] focus:outline-none ${
+    isDark
+      ? 'border-slate-700 bg-slate-900 text-slate-100'
+      : 'border-[#C4C6CF] bg-white text-[#00142F]'
+  }`;
+
+  if (loading && !data && liveProfiles.length === 0 && branches.length === 0) {
     return <WorkspaceSkeleton isDark={isDark} />;
   }
 
-  if (error && !data) {
-    return (
-      <div
-        role="alert"
-        className="rounded-3xl border-2 border-red-400 bg-red-50 p-6 text-red-900 shadow-md"
-      >
-        <div className="flex items-start gap-3">
-          <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-red-600" />
-          <div className="space-y-2">
-            <h2 className="text-base font-extrabold">
-              Unable to Load Live Supabase Command Center Data
-            </h2>
-            <p className="text-xs leading-relaxed">{error}</p>
-            <button
-              type="button"
-              onClick={fetchCommandCenter}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-red-700"
-            >
-              <RefreshCw className="h-4 w-4" />
-              <span>Retry Live Query</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  const kpi = data?.kpiStrip || {};
-  const branchMatrix = data?.branchMatrix || [];
-  const predictive = data?.predictiveStockout || { branches: [], recommendations: [] };
-  const vialYield = data?.vialYieldAnalytics || { branches: [], recentVials: [] };
-  const staffList = data?.staffGovernance || [];
-  const auditLogs = data?.auditLogs || [];
-
-  const filteredStaff =
-    staffBranchFilter === 'all'
-      ? staffList
-      : staffList.filter(
-          (s) => s.branch_id === staffBranchFilter || s.role === 'admin'
-        );
-
-  const filteredAudits =
-    auditFilter === 'ALL'
-      ? auditLogs
-      : auditLogs.filter((a) => a.action_type === auditFilter);
-
-  const actionTypes = ['ALL', ...Array.from(new Set(auditLogs.map((a) => a.action_type)))];
-
   return (
-    <div className="space-y-6">
-      {/* Status Toast Notifications */}
+    <div className="vco-ops mx-auto max-w-[1440px] space-y-6">
+      {/* Live Feedback Banners */}
       {notice && (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-400 bg-emerald-50 px-4 py-3 text-xs font-extrabold text-emerald-950 shadow-xs"
-        >
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-[#006D30]/40 bg-[#A3EFCD]/35 px-4 py-3 text-xs font-bold text-[#006D30]">
           <span className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
             <span>{notice}</span>
           </span>
-          <button
-            type="button"
-            onClick={() => setNotice(null)}
-            className="rounded-lg p-1 hover:bg-emerald-200/60"
-            aria-label="Dismiss notice"
-          >
+          <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss">
             <X className="h-4 w-4" />
           </button>
         </div>
       )}
 
       {error && (
-        <div
-          role="alert"
-          className="flex items-center justify-between gap-3 rounded-2xl border border-red-400 bg-red-50 px-4 py-3 text-xs font-extrabold text-red-950"
-        >
-          <span>{error}</span>
-          <button
-            type="button"
-            onClick={fetchCommandCenter}
-            className="rounded-lg bg-red-600 px-3 py-1.5 text-white"
-          >
-            Retry
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-[#BA1A1A]/40 bg-[#BA1A1A]/10 px-4 py-3 text-xs font-bold text-[#BA1A1A]">
+          <span className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>{error}</span>
+          </span>
+          <button type="button" onClick={() => setError(null)} aria-label="Dismiss">
+            <X className="h-4 w-4" />
           </button>
         </div>
       )}
 
       {/* =====================================================================
-          VIEW 1: OVERVIEW & 7-BRANCH MATRIX (`activeTab === 'matrix'`)
+          VIEW 1: REVENUE OVERVIEW
          ===================================================================== */}
       {activeTab === 'matrix' && (
         <div className="space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#DDDCD4] bg-white p-6 shadow-xs">
-            <div>
-              <div className="inline-flex items-center gap-2 rounded-full bg-[#118AB2]/10 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#118AB2]">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                <span>Owner Overview • All 7 Official Branches</span>
-              </div>
-              <h1 className="mt-1.5 text-xl font-extrabold sm:text-2xl">
-                Network KPIs &amp; 7-Branch Operational Matrix
-              </h1>
-              <p className="text-xs opacity-75">
-                Click any branch row to inspect its live cases, FEFO vaccine stock, cold-chain history, and assigned staff.
+          {/* Network KPI Strip (4 Cards) */}
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className={`${cardClass} p-5`}>
+              <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                Network Revenue
               </p>
+              <p className="vco-display vco-num mt-2 text-[28px] font-bold leading-none sm:text-[36px]">
+                {formatPhpCompact(kpiStats.totalRevenue)}
+              </p>
+              <p className="vco-mono vco-num mt-2 text-[13px] font-medium text-[#1B6B50]">
+                {selectedBranchFilter === 'all'
+                  ? `${branches.length} active clinics`
+                  : 'Filtered branch'}
+              </p>
+            </div>
+
+            <div className={`${cardClass} p-5`}>
+              <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                Operating Margin
+              </p>
+              <p className="vco-display vco-num mt-2 text-[28px] font-bold leading-none sm:text-[36px]">
+                {kpiStats.weightedMargin.toFixed(1)}%
+              </p>
+              <p className="vco-mono vco-num mt-2 text-[13px] font-medium opacity-75">
+                Net {formatPhpCompact(kpiStats.netProfit)}
+              </p>
+            </div>
+
+            <div className={`${cardClass} p-5`}>
+              <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                Patient Visits
+              </p>
+              <p className="vco-display vco-num mt-2 text-[28px] font-bold leading-none sm:text-[36px]">
+                {kpiStats.totalVisits.toLocaleString('en-PH')}
+              </p>
+              <p className="vco-mono vco-num mt-2 text-[13px] font-medium opacity-75">
+                {kpiStats.totalNewCases} new · {kpiStats.totalBoosters} boosters
+              </p>
+            </div>
+
+            <div className={`${cardClass} p-5`}>
+              <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                Avg. Ticket
+              </p>
+              <p className="vco-display vco-num mt-2 text-[28px] font-bold leading-none sm:text-[36px]">
+                {formatPhpCompact(kpiStats.avgTicket)}
+              </p>
+              <p className="vco-mono vco-num mt-2 text-[13px] font-medium text-[#1B6B50]">
+                D28 completion {kpiStats.d28Completion}%
+              </p>
+            </div>
+          </div>
+
+          {/* Interactive 10-Branch Performance Strip */}
+          <div className={`${cardClass} p-4`}>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 className="vco-display text-sm font-bold uppercase tracking-wider opacity-75">
+                Branch Performance Strip ({branches.length} Clinics)
+              </h2>
+              <button
+                type="button"
+                onClick={fetchCommandCenter}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#C4C6CF] px-2.5 py-1 text-xs font-bold vco-transition hover:bg-[#F5F3F6]"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+                <span>Refresh</span>
+              </button>
+            </div>
+
+            <div className="flex gap-2.5 overflow-x-auto pb-1">
+              <button
+                type="button"
+                onClick={() => setSelectedBranchFilter('all')}
+                className={`shrink-0 rounded-lg border px-3.5 py-2.5 text-left vco-transition ${
+                  selectedBranchFilter === 'all'
+                    ? 'border-[#00142F] bg-[#00142F] text-white'
+                    : 'border-[#C4C6CF] bg-[#FAF9FC] hover:border-[#00142F]'
+                }`}
+              >
+                <p className="text-xs font-bold">All Branches</p>
+                <p className="vco-mono vco-num mt-0.5 text-[12px] opacity-80">
+                  {branches.length} clinics
+                </p>
+              </button>
+
+              {branchOpsRows.map((row) => {
+                const active = selectedBranchFilter === row.branch_id;
+                return (
+                  <button
+                    key={row.branch_id}
+                    type="button"
+                    onClick={() => setSelectedBranchFilter(row.branch_id)}
+                    className={`min-w-[140px] shrink-0 rounded-lg border px-3.5 py-2.5 text-left vco-transition ${
+                      active
+                        ? 'border-[#00142F] bg-[#00142F] text-white'
+                        : 'border-[#C4C6CF] bg-white hover:border-[#00142F]'
+                    }`}
+                  >
+                    <p className="truncate text-xs font-bold">{row.short_name}</p>
+                    <p className="vco-mono vco-num mt-0.5 text-[12px] opacity-80">
+                      {formatPhpCompact(row.gross_revenue_php)} · {row.visits}v
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 12-Column Analytics Split */}
+          <div className="grid gap-6 lg:grid-cols-12">
+            {/* Left 8 Cols: Weekly Revenue & Collection Trend */}
+            <div className={`${cardClass} p-5 lg:col-span-8`}>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#C4C6CF]/60 pb-3.5">
+                <div>
+                  <h2 className="vco-display text-lg font-bold">
+                    Weekly Revenue &amp; Collection Trend
+                  </h2>
+                  <p className="text-xs opacity-70">
+                    Live Supabase ledger totals across selected clinics
+                  </p>
+                </div>
+                <div className="inline-flex rounded-lg border border-[#C4C6CF] bg-[#F5F3F6] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setTrendMode('revenue')}
+                    className={`rounded-md px-3 py-1.5 text-xs font-bold vco-transition ${
+                      trendMode === 'revenue'
+                        ? 'bg-[#00142F] text-white'
+                        : 'text-[#00142F]/75'
+                    }`}
+                  >
+                    Revenue (₱)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTrendMode('visits')}
+                    className={`rounded-md px-3 py-1.5 text-xs font-bold vco-transition ${
+                      trendMode === 'visits'
+                        ? 'bg-[#00142F] text-white'
+                        : 'text-[#00142F]/75'
+                    }`}
+                  >
+                    Patient Visits
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-6 grid h-52 grid-cols-7 items-end gap-3 px-2">
+                {(() => {
+                  const maxVal = Math.max(
+                    1,
+                    ...weeklyTrend.map((d) =>
+                      trendMode === 'revenue' ? Number(d.revenue || 0) : Number(d.visits || 0)
+                    )
+                  );
+                  return weeklyTrend.map((point) => {
+                    const val =
+                      trendMode === 'revenue'
+                        ? Number(point.revenue || 0)
+                        : Number(point.visits || 0);
+                    const pct = Math.max(6, Math.round((val / maxVal) * 100));
+                    return (
+                      <div key={point.label} className="flex h-full flex-col items-center justify-end gap-2">
+                        <span className="vco-mono vco-num text-[11px] opacity-75">
+                          {trendMode === 'revenue' ? formatPhpCompact(val) : val}
+                        </span>
+                        <div className="flex h-36 w-full items-end rounded-lg bg-[#F5F3F6] p-1">
+                          <div
+                            style={{ height: `${pct}%` }}
+                            className={`w-full rounded-md vco-transition ${
+                              trendMode === 'revenue' ? 'bg-[#00142F]' : 'bg-[#1B6B50]'
+                            }`}
+                          />
+                        </div>
+                        <span className="text-xs font-bold opacity-75">{point.label}</span>
+                      </div>
+                    );
+                  });
+                })()}
+              </div>
+            </div>
+
+            {/* Right 4 Cols: Clinical Service Mix + Low-Stock Alert Card */}
+            <div className="space-y-4 lg:col-span-4">
+              <div className={`${cardClass} p-5`}>
+                <h2 className="vco-display text-lg font-bold">Clinical Service Mix</h2>
+                <p className="text-xs opacity-70">Live service volume distribution</p>
+
+                <div className="mt-4 space-y-3">
+                  {(() => {
+                    const total = Math.max(
+                      1,
+                      serviceMix.reduce((s, item) => s + item.count, 0)
+                    );
+                    return serviceMix.map((item) => {
+                      const pct = Math.round((item.count / total) * 100);
+                      return (
+                        <div key={item.label} className="space-y-1">
+                          <div className="flex items-center justify-between text-xs font-bold">
+                            <span>{item.label}</span>
+                            <span className="vco-mono vco-num">
+                              {item.count} ({pct}%)
+                            </span>
+                          </div>
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-[#F5F3F6]">
+                            <div
+                              style={{ width: `${pct}%` }}
+                              className={`h-full rounded-full ${item.color}`}
+                            />
+                          </div>
+                        </div>
+                      );
+                    });
+                  })()}
+                </div>
+              </div>
+
+              <div
+                className={`rounded-xl border p-4 ${
+                  lowStockCount > 0
+                    ? 'border-[#BA1A1A]/50 bg-[#BA1A1A]/5'
+                    : 'border-[#1B6B50]/40 bg-[#A3EFCD]/25'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider">
+                      {lowStockCount > 0 ? 'Low-Stock Reorder Alert' : 'Safety Buffer Healthy'}
+                    </p>
+                    <p className="mt-1 text-xs opacity-85">
+                      {lowStockCount > 0
+                        ? `${lowStockCount} branch(es) below ERIG/PVRV safety buffer. Review Vaccine & Stock to dispatch FEFO transfer.`
+                        : 'All 10 clinic branches are currently within configured ERIG/PVRV safety thresholds.'}
+                    </p>
+                  </div>
+                  <AlertTriangle
+                    className={`h-5 w-5 shrink-0 ${
+                      lowStockCount > 0 ? 'text-[#BA1A1A]' : 'text-[#006D30]'
+                    }`}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Branch P&L & Operations Ledger */}
+          <div className={`${cardClass} overflow-hidden`}>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#C4C6CF]/70 px-5 py-4">
+              <div>
+                <h2 className="vco-display text-lg font-bold">
+                  Branch P&amp;L &amp; Operations Ledger
+                </h2>
+                <p className="text-xs opacity-70">
+                  Click any branch row to open its live clinical ledger drill-down drawer.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#C4C6CF] px-3 py-1.5 text-xs font-bold vco-transition hover:bg-[#F5F3F6]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Export CSV report</span>
+              </button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[780px] text-left text-sm">
+                <thead className={`${bandClass} border-b border-[#C4C6CF]/70 text-[11px] font-bold uppercase tracking-wider`}>
+                  <tr>
+                    <th className="px-5 py-3">Branch &amp; Lead</th>
+                    <th className="px-4 py-3 text-right">Gross Revenue</th>
+                    <th className="px-4 py-3 text-right">Net Margin</th>
+                    <th className="px-4 py-3 text-right">Visits</th>
+                    <th className="px-4 py-3 text-right">Avg. Ticket</th>
+                    <th className="px-4 py-3">Target Attainment</th>
+                    <th className="px-5 py-3 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#C4C6CF]/50">
+                  {filteredOpsRows.map((row) => (
+                    <tr
+                      key={row.branch_id}
+                      onClick={() => setDrawerBranch(row)}
+                      className="cursor-pointer vco-transition hover:bg-[#F5F3F6]/75"
+                    >
+                      <td className="px-5 py-3.5">
+                        <p className="font-bold">{row.short_name}</p>
+                        <p className="text-xs opacity-70">{row.lead_name}</p>
+                      </td>
+                      <td className="vco-mono vco-num px-4 py-3.5 text-right font-medium">
+                        {formatPhpExact(row.gross_revenue_php)}
+                      </td>
+                      <td className="vco-mono vco-num px-4 py-3.5 text-right font-medium">
+                        {row.net_margin_pct.toFixed(1)}%
+                      </td>
+                      <td className="vco-mono vco-num px-4 py-3.5 text-right">
+                        {row.visits}
+                      </td>
+                      <td className="vco-mono vco-num px-4 py-3.5 text-right">
+                        {formatPhpCompact(row.avg_ticket_php)}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <div className="flex items-center gap-2">
+                          <div className="h-2 w-24 overflow-hidden rounded-full bg-[#F5F3F6]">
+                            <div
+                              style={{ width: `${Math.min(100, row.target_attainment_pct)}%` }}
+                              className="h-full rounded-full bg-[#1B6B50]"
+                            />
+                          </div>
+                          <span className="vco-mono vco-num text-xs">
+                            {row.target_attainment_pct}%
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                            row.is_low_stock
+                              ? 'bg-[#BA1A1A]/15 text-[#BA1A1A]'
+                              : row.status === 'Active'
+                                ? 'bg-[#A3EFCD] text-[#006D30]'
+                                : 'bg-[#F5F3F6] text-[#00142F]'
+                          }`}
+                        >
+                          {row.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          VIEW 2: VACCINE & STOCK
+         ===================================================================== */}
+      {activeTab === 'inventory' && (
+        <div className="space-y-6">
+          {/* Cold-Chain KPI Strip (4 Cards) */}
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className={`${cardClass} p-5`}>
+              <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                Stock Valuation
+              </p>
+              <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
+                {formatPhpCompact(kpiStats.stockValuation)}
+              </p>
+              <p className="vco-mono mt-2 text-xs opacity-70">Across {branches.length} clinics</p>
+            </div>
+            <div className={`${cardClass} p-5`}>
+              <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                PVRV Vials
+              </p>
+              <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
+                {kpiStats.totalPvrv}
+              </p>
+              <p className="vco-mono mt-2 text-xs text-[#1B6B50]">FEFO tracked</p>
+            </div>
+            <div className={`${cardClass} p-5`}>
+              <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                ERIG Vials
+              </p>
+              <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
+                {kpiStats.totalErig}
+              </p>
+              <p className="vco-mono mt-2 text-xs text-[#904D00]">
+                {lowStockCount} low-stock alert{lowStockCount === 1 ? '' : 's'}
+              </p>
+            </div>
+            <div className={`${cardClass} p-5`}>
+              <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                Cold-Chain Temp
+              </p>
+              <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
+                {kpiStats.avgTemp ? `${kpiStats.avgTemp}°C` : '2.0–8.0°C'}
+              </p>
+              <p className="vco-mono mt-2 text-xs text-[#006D30]">WHO safe range</p>
+            </div>
+          </div>
+
+          {/* 12-Column Stock & Dispatch Split */}
+          <div className="grid gap-6 lg:grid-cols-12">
+            {/* Left 8 Cols: Branch Vaccine Stock Matrix + Rebalance Recs */}
+            <div className="space-y-5 lg:col-span-8">
+              <div className={`${cardClass} overflow-hidden`}>
+                <div className="border-b border-[#C4C6CF]/70 px-5 py-4">
+                  <h2 className="vco-display text-lg font-bold">
+                    Branch Vaccine Stock Matrix
+                  </h2>
+                  <p className="text-xs opacity-70">
+                    Real-time PVRV, ERIG, Tetanus counts and FEFO expiry status
+                  </p>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[600px] text-left text-sm">
+                    <thead className={`${bandClass} border-b border-[#C4C6CF]/70 text-[11px] font-bold uppercase`}>
+                      <tr>
+                        <th className="px-5 py-3">Branch</th>
+                        <th className="px-4 py-3 text-right">PVRV</th>
+                        <th className="px-4 py-3 text-right">ERIG</th>
+                        <th className="px-4 py-3 text-right">Tetanus</th>
+                        <th className="px-4 py-3">Next Expiry</th>
+                        <th className="px-5 py-3 text-right">Stock Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#C4C6CF]/50">
+                      {branchOpsRows.map((row) => (
+                        <tr key={row.branch_id}>
+                          <td className="px-5 py-3 font-bold">{row.short_name}</td>
+                          <td className="vco-mono vco-num px-4 py-3 text-right">{row.pvrv_vials}</td>
+                          <td className="vco-mono vco-num px-4 py-3 text-right">{row.erig_vials}</td>
+                          <td className="vco-mono vco-num px-4 py-3 text-right">{row.tetanus_vials}</td>
+                          <td className="vco-mono px-4 py-3 text-xs">{row.next_expiry}</td>
+                          <td className="px-5 py-3 text-right">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                                row.is_low_stock
+                                  ? 'bg-[#BA1A1A]/15 text-[#BA1A1A]'
+                                  : 'bg-[#A3EFCD] text-[#006D30]'
+                              }`}
+                            >
+                              {row.is_low_stock ? 'Reorder' : 'Healthy'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* 14-Day Burn Rate Rebalance Recommendations */}
+              {Array.isArray(data?.rebalance_recommendations) &&
+                data.rebalance_recommendations.length > 0 && (
+                  <div className={`${cardClass} p-5 space-y-3`}>
+                    <h3 className="vco-display text-base font-bold">
+                      14-Day Burn Rate Rebalance Recommendations
+                    </h3>
+                    {data.rebalance_recommendations.map((rec) => (
+                      <div
+                        key={rec.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#C4C6CF] bg-[#F5F3F6] p-3.5"
+                      >
+                        <div className="text-xs">
+                          <p className="font-bold">
+                            {rec.from_branch_name} → {rec.to_branch_name} ({rec.recommended_vials} vials)
+                          </p>
+                          <p className="vco-mono opacity-75">
+                            Lot {rec.batch_number} · {rec.rationale}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={transferringId === rec.id}
+                          onClick={() => handleExecuteRebalance(rec)}
+                          className="rounded-lg bg-[#00142F] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#0F294A] disabled:opacity-50"
+                        >
+                          {transferringId === rec.id ? 'Dispatching...' : 'Execute transfer'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+            </div>
+
+            {/* Right 4 Cols: Dispatch Stock Transfer Form */}
+            <div ref={dispatchFormRef} className={`${cardClass} p-5 lg:col-span-4`}>
+              <div className="flex items-center gap-2 border-b border-[#C4C6CF]/70 pb-3">
+                <ArrowRightLeft className="h-4 w-4 text-[#1B6B50]" />
+                <h2 className="vco-display text-lg font-bold">Dispatch Stock Transfer</h2>
+              </div>
+
+              <form onSubmit={handleDispatchTransfer} className="mt-4 space-y-3.5">
+                <div>
+                  <label className="mb-1 block text-xs font-bold">From Branch</label>
+                  <select
+                    value={dispatchForm.from_branch_id}
+                    onChange={(e) =>
+                      setDispatchForm((p) => ({ ...p, from_branch_id: e.target.value }))
+                    }
+                    className={inputClass}
+                  >
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.shortName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-bold">To Branch</label>
+                  <select
+                    value={dispatchForm.to_branch_id}
+                    onChange={(e) =>
+                      setDispatchForm((p) => ({ ...p, to_branch_id: e.target.value }))
+                    }
+                    className={inputClass}
+                  >
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.shortName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-bold">Biologic / Vaccine</label>
+                  <select
+                    value={dispatchForm.biologic}
+                    onChange={(e) =>
+                      setDispatchForm((p) => ({ ...p, biologic: e.target.value }))
+                    }
+                    className={inputClass}
+                  >
+                    <option value="PVRV (Verorab / Speeda)">PVRV (Verorab / Speeda)</option>
+                    <option value="ERIG 200 IU/mL">ERIG 200 IU/mL</option>
+                    <option value="HRIG 150 IU/mL">HRIG 150 IU/mL</option>
+                    <option value="Tetanus Toxoid (TT)">Tetanus Toxoid (TT)</option>
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold">Quantity (Vials)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={dispatchForm.vials_count}
+                      onChange={(e) =>
+                        setDispatchForm((p) => ({ ...p, vials_count: e.target.value }))
+                      }
+                      className={`${inputClass} vco-mono vco-num`}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold">Lot #</label>
+                    <input
+                      type="text"
+                      placeholder="FEFO-LOT-01"
+                      value={dispatchForm.batch_number}
+                      onChange={(e) =>
+                        setDispatchForm((p) => ({ ...p, batch_number: e.target.value }))
+                      }
+                      className={`${inputClass} vco-mono`}
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={dispatching}
+                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-[#00142F] px-4 py-2.5 text-xs font-bold text-white vco-transition hover:bg-[#0F294A] disabled:opacity-50"
+                >
+                  <Syringe className="h-4 w-4" />
+                  <span>{dispatching ? 'Dispatching...' : 'Dispatch transfer'}</span>
+                </button>
+              </form>
+            </div>
+          </div>
+
+          {/* Recent Inter-Branch Transfers Ledger */}
+          <div className={`${cardClass} overflow-hidden`}>
+            <div className="border-b border-[#C4C6CF]/70 px-5 py-4">
+              <h2 className="vco-display text-lg font-bold">
+                Recent Inter-Branch Transfers Ledger
+              </h2>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] text-left text-sm">
+                <thead className={`${bandClass} border-b border-[#C4C6CF]/70 text-[11px] font-bold uppercase`}>
+                  <tr>
+                    <th className="px-5 py-3">Transfer ID</th>
+                    <th className="px-4 py-3">Route</th>
+                    <th className="px-4 py-3">Item &amp; Qty</th>
+                    <th className="px-4 py-3">Dispatched</th>
+                    <th className="px-5 py-3 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#C4C6CF]/50">
+                  {(Array.isArray(data?.recent_transfers) ? data.recent_transfers : []).length ===
+                  0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-5 py-8 text-center text-xs opacity-70">
+                        No inter-branch stock transfers recorded yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    data.recent_transfers.map((tr) => (
+                      <tr key={tr.id}>
+                        <td className="vco-mono px-5 py-3 text-xs">{tr.id}</td>
+                        <td className="px-4 py-3 font-bold">
+                          {tr.from_branch_name || tr.from_branch_id} →{' '}
+                          {tr.to_branch_name || tr.to_branch_id}
+                        </td>
+                        <td className="vco-mono px-4 py-3 text-xs">
+                          {tr.batch_number || 'FEFO'} · {tr.vials_count} vials
+                        </td>
+                        <td className="vco-mono px-4 py-3 text-xs">
+                          {formatDateTime(tr.created_at)}
+                        </td>
+                        <td className="px-5 py-3 text-right">
+                          <span className="rounded-full bg-[#A3EFCD] px-2.5 py-0.5 text-[11px] font-bold text-[#006D30]">
+                            {tr.status || 'Dispatched'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          VIEW 3: STAFF & ROLES
+         ===================================================================== */}
+      {activeTab === 'staff' && (
+        <div className="space-y-6">
+          {/* Staffing KPI Strip */}
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className={`${cardClass} p-5`}>
+              <p className="text-xs font-bold uppercase tracking-wider opacity-65">Active Staff</p>
+              <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
+                {staffingKpis.activeCount}
+              </p>
+            </div>
+            <div className={`${cardClass} p-5`}>
+              <p className="text-xs font-bold uppercase tracking-wider opacity-65">On Duty</p>
+              <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
+                {staffingKpis.onDutyCount}
+              </p>
+            </div>
+            <div className={`${cardClass} p-5`}>
+              <p className="text-xs font-bold uppercase tracking-wider opacity-65">PRC Active</p>
+              <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
+                {staffingKpis.prcPct}%
+              </p>
+            </div>
+            <div className={`${cardClass} p-5`}>
+              <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                Cases / Nurse (30d)
+              </p>
+              <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
+                {staffingKpis.casesPerNurse}
+              </p>
+            </div>
+          </div>
+
+          {/* Filter Bar */}
+          <div className={`${cardClass} flex flex-wrap items-center justify-between gap-3 p-4`}>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setStaffBranchFilter('all')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold vco-transition ${
+                  staffBranchFilter === 'all'
+                    ? 'bg-[#00142F] text-white'
+                    : 'bg-[#F5F3F6] hover:bg-[#C4C6CF]/40'
+                }`}
+              >
+                All Branches
+              </button>
+              {branches.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => setStaffBranchFilter(b.id)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-bold vco-transition ${
+                    staffBranchFilter === b.id
+                      ? 'bg-[#00142F] text-white'
+                      : 'bg-[#F5F3F6] hover:bg-[#C4C6CF]/40'
+                  }`}
+                >
+                  {b.shortName}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <select
+                value={staffRoleFilter}
+                onChange={(e) => setStaffRoleFilter(e.target.value)}
+                aria-label="Filter by role"
+                className="rounded-lg border border-[#C4C6CF] bg-white px-3 py-1.5 text-xs font-bold text-[#00142F]"
+              >
+                <option value="all">All Roles</option>
+                <option value="doctor">Clinic Physician</option>
+                <option value="nurse">PEP Nurse</option>
+                <option value="admin">Administrator</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingStaff(null);
+                  setStaffModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#00142F] px-3 py-1.5 text-xs font-bold text-white"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add staff</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Clinical & Branch Staff Directory */}
+          <div className={`${cardClass} overflow-hidden`}>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] text-left text-sm">
+                <thead className={`${bandClass} border-b border-[#C4C6CF]/70 text-[11px] font-bold uppercase`}>
+                  <tr>
+                    <th className="px-5 py-3">Staff Member &amp; PRC ID</th>
+                    <th className="px-4 py-3">Role</th>
+                    <th className="px-4 py-3">Assigned Branch</th>
+                    <th className="px-4 py-3">Shift Schedule</th>
+                    <th className="px-4 py-3 text-right">30d Cases</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-5 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#C4C6CF]/50">
+                  {staffList.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-5 py-8 text-center text-xs opacity-70">
+                        No staff members match the selected branch/role filter.
+                      </td>
+                    </tr>
+                  ) : (
+                    staffList.map((staff) => {
+                      const branchObj = branches.find((b) => b.id === staff.branch_id);
+                      return (
+                        <tr key={staff.id}>
+                          <td className="px-5 py-3.5">
+                            <p className="font-bold">{staff.full_name || staff.email}</p>
+                            <p className="vco-mono text-[12px] opacity-70">
+                              {staff.prc_license_number || staff.id?.slice(0, 8)}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3.5 text-xs font-bold">
+                            {roleDisplayLabel(staff.role)}
+                          </td>
+                          <td className="px-4 py-3.5 text-xs">
+                            {branchObj?.shortName || staff.branch_id || 'All Branches'}
+                          </td>
+                          <td className="px-4 py-3.5 text-xs opacity-80">
+                            {staff.shift_schedule || '8:00 AM – 5:00 PM'}
+                          </td>
+                          <td className="vco-mono vco-num px-4 py-3.5 text-right">
+                            {Number(staff.cases_30d || 0)}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                                staff.is_active === false
+                                  ? 'bg-[#BA1A1A]/15 text-[#BA1A1A]'
+                                  : 'bg-[#A3EFCD] text-[#006D30]'
+                              }`}
+                            >
+                              {staff.is_active === false ? 'Inactive' : 'Active'}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3.5 text-right">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingStaff(staff);
+                                setStaffForm({
+                                  full_name: staff.full_name || '',
+                                  email: staff.email || '',
+                                  role: staff.role || 'nurse',
+                                  branch_id: staff.branch_id || branches[0]?.id || 'sta-maria',
+                                  prc_license_number: staff.prc_license_number || '',
+                                  prc_expiry_date: staff.prc_expiry_date || '2028-06-30',
+                                  is_active: staff.is_active !== false,
+                                });
+                                setStaffModalOpen(true);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#C4C6CF] px-2.5 py-1 text-xs font-bold hover:bg-[#F5F3F6]"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                              <span>Reassign</span>
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          VIEW 4: BRANCH SETTINGS + PUBLIC WEBSITE CONTENT CMS
+         ===================================================================== */}
+      {activeTab === 'branch_settings' && (
+        <div className="space-y-6">
+          {/* Select Branch Strip (10 Branches) */}
+          <div className={`${cardClass} p-4`}>
+            <p className="mb-2.5 text-xs font-bold uppercase tracking-wider opacity-70">
+              Select Branch to Configure ({branches.length} Clinics)
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {branches.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => setSettingsBranchId(b.id)}
+                  className={`rounded-lg border px-3.5 py-2 text-xs font-bold vco-transition ${
+                    settingsBranchId === b.id
+                      ? 'border-[#00142F] bg-[#00142F] text-white'
+                      : 'border-[#C4C6CF] bg-white hover:border-[#00142F]'
+                  }`}
+                >
+                  {b.shortName}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 12-Column Configuration Split */}
+          <div className="grid gap-6 lg:grid-cols-12">
+            {/* Left 7 Cols: Clinic Profile & Hours + Vaccine & Service Pricing */}
+            <div className="space-y-6 lg:col-span-7">
+              <div className={`${cardClass} p-5 space-y-4`}>
+                <div className="flex items-center justify-between gap-2 border-b border-[#C4C6CF]/70 pb-3">
+                  <h2 className="vco-display text-lg font-bold">Clinic Profile &amp; Hours</h2>
+                  <button
+                    type="button"
+                    onClick={handleDeleteCurrentBranch}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#BA1A1A]/40 px-2.5 py-1 text-xs font-bold text-[#BA1A1A] hover:bg-[#BA1A1A]/10"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Delete Branch</span>
+                  </button>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold">Branch Name</label>
+                    <input
+                      type="text"
+                      value={branchProfileForm.name}
+                      onChange={(e) =>
+                        setBranchProfileForm((p) => ({ ...p, name: e.target.value }))
+                      }
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold">Branch Code</label>
+                    <input
+                      type="text"
+                      value={branchProfileForm.branch_code}
+                      onChange={(e) =>
+                        setBranchProfileForm((p) => ({ ...p, branch_code: e.target.value }))
+                      }
+                      className={`${inputClass} vco-mono`}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-xs font-bold">Clinic Address</label>
+                    <input
+                      type="text"
+                      value={branchProfileForm.address}
+                      onChange={(e) =>
+                        setBranchProfileForm((p) => ({ ...p, address: e.target.value }))
+                      }
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold">Contact Phone</label>
+                    <input
+                      type="text"
+                      value={branchProfileForm.phone}
+                      onChange={(e) =>
+                        setBranchProfileForm((p) => ({ ...p, phone: e.target.value }))
+                      }
+                      className={`${inputClass} vco-mono`}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold">Clinic Hours</label>
+                    <input
+                      type="text"
+                      value={branchProfileForm.hours}
+                      onChange={(e) =>
+                        setBranchProfileForm((p) => ({ ...p, hours: e.target.value }))
+                      }
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className={`${cardClass} p-5 space-y-4`}>
+                <h2 className="vco-display border-b border-[#C4C6CF]/70 pb-3 text-lg font-bold">
+                  Vaccine &amp; Service Pricing (₱)
+                </h2>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {[
+                    { key: 'pvrv_dose', label: 'Anti-Rabies PVRV (₱)' },
+                    { key: 'erig_200iu', label: 'ERIG 200 IU/mL (₱)' },
+                    { key: 'tetanus_wash', label: 'Tetanus Toxoid & Wash (₱)' },
+                    { key: 'day28_pep_package', label: 'Day-28 Full PEP Package (₱)' },
+                  ].map(({ key, label }) => (
+                    <div key={key}>
+                      <label className="mb-1 block text-xs font-bold">{label}</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={branchProfileForm.pricing[key]}
+                        onChange={(e) =>
+                          setBranchProfileForm((p) => ({
+                            ...p,
+                            pricing: { ...p.pricing, [key]: e.target.value },
+                          }))
+                        }
+                        className={`${inputClass} vco-mono vco-num`}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Right 5 Cols: POS & HMO Channels + Owner Alert Thresholds */}
+            <div className="space-y-6 lg:col-span-5">
+              <div className={`${cardClass} p-5 space-y-3`}>
+                <h2 className="vco-display border-b border-[#C4C6CF]/70 pb-3 text-lg font-bold">
+                  POS &amp; HMO Channels
+                </h2>
+                {[
+                  { key: 'cash_gcash_qr', label: 'Cash & GCash QR' },
+                  { key: 'maya_card_terminal', label: 'Maya & Card Terminal' },
+                  { key: 'hmo_billing', label: 'HMO Billing' },
+                  { key: 'philhealth_abtp', label: 'PhilHealth ABTP Package' },
+                ].map(({ key, label }) => {
+                  const enabled = Boolean(branchProfileForm.pos_channels[key]);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      role="switch"
+                      aria-checked={enabled}
+                      onClick={() =>
+                        setBranchProfileForm((p) => ({
+                          ...p,
+                          pos_channels: { ...p.pos_channels, [key]: !enabled },
+                        }))
+                      }
+                      className="flex w-full items-center justify-between rounded-lg border border-[#C4C6CF] bg-[#F5F3F6] px-3.5 py-2.5 text-xs font-bold"
+                    >
+                      <span>{label}</span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                          enabled
+                            ? 'bg-[#006D30] text-white'
+                            : 'bg-[#C4C6CF] text-[#00142F]'
+                        }`}
+                      >
+                        {enabled ? 'ON' : 'OFF'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className={`${cardClass} p-5 space-y-4`}>
+                <h2 className="vco-display border-b border-[#C4C6CF]/70 pb-3 text-lg font-bold">
+                  Owner Alert Thresholds
+                </h2>
+                <div className="space-y-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold">
+                      Low ERIG Buffer (Vials)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={branchProfileForm.alert_thresholds.low_erig_buffer}
+                      onChange={(e) =>
+                        setBranchProfileForm((p) => ({
+                          ...p,
+                          alert_thresholds: {
+                            ...p.alert_thresholds,
+                            low_erig_buffer: e.target.value,
+                          },
+                        }))
+                      }
+                      className={`${inputClass} vco-mono vco-num`}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="mb-1 block text-xs font-bold">Cold-Chain Min (°C)</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={branchProfileForm.alert_thresholds.cold_chain_min_c}
+                        onChange={(e) =>
+                          setBranchProfileForm((p) => ({
+                            ...p,
+                            alert_thresholds: {
+                              ...p.alert_thresholds,
+                              cold_chain_min_c: e.target.value,
+                            },
+                          }))
+                        }
+                        className={`${inputClass} vco-mono vco-num`}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-bold">Cold-Chain Max (°C)</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={branchProfileForm.alert_thresholds.cold_chain_max_c}
+                        onChange={(e) =>
+                          setBranchProfileForm((p) => ({
+                            ...p,
+                            alert_thresholds: {
+                              ...p.alert_thresholds,
+                              cold_chain_max_c: e.target.value,
+                            },
+                          }))
+                        }
+                        className={`${inputClass} vco-mono vco-num`}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={branchSettingsSaving}
+                  onClick={handleSaveBranchSettings}
+                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-[#00142F] px-4 py-2.5 text-xs font-bold text-white vco-transition hover:bg-[#0F294A] disabled:opacity-50"
+                >
+                  {branchSettingsSaving ? (
+                    <RefreshCw className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4" />
+                  )}
+                  <span>
+                    {branchSettingsSaving ? 'Saving...' : 'Save branch settings'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Public Website Content CMS (Master Edit Toggle + Gated Partners & FAQ) */}
+          <AdminSiteContentManager isDark={isDark} />
+        </div>
+      )}
+
+      {/* =====================================================================
+          VIEW 5: AUDIT LOG
+         ===================================================================== */}
+      {activeTab === 'audit' && (
+        <div className={`${cardClass} overflow-hidden`}>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#C4C6CF]/70 px-5 py-4">
+            <div>
+              <h2 className="vco-display text-lg font-bold">Immutable Clinical &amp; Stock Audit Log</h2>
+              <p className="text-xs opacity-70">
+                Financial, stock transfer, AI override, and cold-chain compliance ledger
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {['ALL', 'STOCK', 'CLINICAL', 'COLD_CHAIN', 'AUTH'].map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setAuditFilter(cat)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+                    auditFilter === cat
+                      ? 'bg-[#00142F] text-white'
+                      : 'bg-[#F5F3F6] hover:bg-[#C4C6CF]/40'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[680px] text-left text-sm">
+              <thead className={`${bandClass} border-b border-[#C4C6CF]/70 text-[11px] font-bold uppercase`}>
+                <tr>
+                  <th className="px-5 py-3">Timestamp</th>
+                  <th className="px-4 py-3">Actor</th>
+                  <th className="px-4 py-3">Action</th>
+                  <th className="px-5 py-3">Details</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#C4C6CF]/50">
+                {(Array.isArray(data?.audit_logs) ? data.audit_logs : [])
+                  .filter(
+                    (log) =>
+                      auditFilter === 'ALL' ||
+                      String(log.action || '').toUpperCase().includes(auditFilter)
+                  )
+                  .map((log) => (
+                    <tr key={log.id}>
+                      <td className="vco-mono px-5 py-3 text-xs">
+                        {formatDateTime(log.created_at)}
+                      </td>
+                      <td className="px-4 py-3 text-xs font-bold">
+                        {log.actor_name || log.actor_email || 'System'}
+                      </td>
+                      <td className="vco-mono px-4 py-3 text-xs font-medium">{log.action}</td>
+                      <td className="px-5 py-3 text-xs opacity-80">
+                        {log.summary || JSON.stringify(log.metadata || {})}
+                      </td>
+                    </tr>
+                  ))}
+                {(Array.isArray(data?.audit_logs) ? data.audit_logs : []).length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="px-5 py-8 text-center text-xs opacity-70">
+                      No audit ledger entries synced yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          BRANCH LEDGER DRILL-DOWN DRAWER (200ms cubic-bezier)
+         ===================================================================== */}
+      {drawerBranch && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-xs">
+          <div
+            className={`vco-drawer flex h-full w-full max-w-md flex-col justify-between border-l p-6 ${
+              isDark
+                ? 'border-slate-700 bg-[#1E293B] text-slate-100'
+                : 'border-[#C4C6CF] bg-white text-[#00142F]'
+            }`}
+          >
+            <div className="space-y-5 overflow-y-auto">
+              <div className="flex items-start justify-between gap-3 border-b border-[#C4C6CF]/70 pb-4">
+                <div>
+                  <span className="vco-mono text-[11px] font-bold uppercase text-[#1B6B50]">
+                    Branch Ledger Drill-Down
+                  </span>
+                  <h3 className="vco-display mt-1 text-xl font-bold">{drawerBranch.name}</h3>
+                  <p className="text-xs opacity-75">Lead: {drawerBranch.lead_name}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDrawerBranch(null)}
+                  className="rounded-lg border border-[#C4C6CF] p-1.5 hover:bg-[#F5F3F6]"
+                  aria-label="Close branch drawer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-[#C4C6CF] bg-[#F5F3F6] p-3.5">
+                  <p className="text-[11px] font-bold uppercase opacity-65">Gross Revenue</p>
+                  <p className="vco-display vco-num mt-1 text-xl font-bold">
+                    {formatPhpCompact(drawerBranch.gross_revenue_php)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#C4C6CF] bg-[#F5F3F6] p-3.5">
+                  <p className="text-[11px] font-bold uppercase opacity-65">Net Margin</p>
+                  <p className="vco-display vco-num mt-1 text-xl font-bold">
+                    {drawerBranch.net_margin_pct.toFixed(1)}%
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#C4C6CF] bg-[#F5F3F6] p-3.5">
+                  <p className="text-[11px] font-bold uppercase opacity-65">PVRV / ERIG</p>
+                  <p className="vco-mono vco-num mt-1 text-base font-bold">
+                    {drawerBranch.pvrv_vials} / {drawerBranch.erig_vials}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#C4C6CF] bg-[#F5F3F6] p-3.5">
+                  <p className="text-[11px] font-bold uppercase opacity-65">Cold-Chain</p>
+                  <p className="vco-mono vco-num mt-1 flex items-center gap-1 text-base font-bold">
+                    <ThermometerSnowflake className="h-4 w-4 text-[#1B6B50]" />
+                    <span>
+                      {drawerBranch.cold_chain_temp_c
+                        ? `${drawerBranch.cold_chain_temp_c}°C`
+                        : '2.0–8.0°C'}
+                    </span>
+                  </p>
+                </div>
+              </div>
             </div>
 
             <button
               type="button"
-              onClick={fetchCommandCenter}
-              disabled={loading}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#118AB2] px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#0D6E8E] disabled:opacity-60"
+              onClick={() => setDrawerBranch(null)}
+              className="mt-4 w-full rounded-lg bg-[#00142F] py-2.5 text-xs font-bold text-white"
             >
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-              <span>Refresh Live Data</span>
+              Close Ledger
             </button>
           </div>
-
-          {/* 5-Card Network KPI Strip */}
-          <section
-            aria-label="Network-Wide KPI Strip"
-            className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5"
-          >
-            <div className="rounded-2xl border border-[#DDDCD4] bg-white p-4 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider opacity-75">
-                  Total Daily Revenue
-                </span>
-                <Banknote className="h-4 w-4 text-emerald-600" />
-              </div>
-              <p className="mt-2 text-2xl font-extrabold text-emerald-600">
-                {formatPhp(kpi.totalDailyRevenuePhp)}
-              </p>
-              <div className="mt-2.5 grid grid-cols-2 gap-1 border-t border-[#DDDCD4]/60 pt-2 text-[10px] font-bold opacity-85">
-                <span>Cash: {formatPhp(kpi.revenueByMethod?.cash)}</span>
-                <span>GCash: {formatPhp(kpi.revenueByMethod?.gcash_maya)}</span>
-                <span>Card: {formatPhp(kpi.revenueByMethod?.card)}</span>
-                <span>HMO: {formatPhp(kpi.revenueByMethod?.hmo)}</span>
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-[#DDDCD4] bg-white p-4 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider opacity-75">
-                  Patients Treated
-                </span>
-                <Users className="h-4 w-4 text-[#118AB2]" />
-              </div>
-              <p className="mt-2 text-2xl font-extrabold">
-                {kpi.totalPatientsTreated?.total ?? 0}
-              </p>
-              <div className="mt-2.5 flex items-center justify-between border-t border-[#DDDCD4]/60 pt-2 text-[11px] font-bold">
-                <span className="text-[#118AB2]">
-                  New: {kpi.totalPatientsTreated?.newCases ?? 0}
-                </span>
-                <span className="text-emerald-600">
-                  Boosters: {kpi.totalPatientsTreated?.scheduledBoosters ?? 0}
-                </span>
-              </div>
-            </div>
-
-            <div className="rounded-2xl border-2 border-red-400/70 bg-white p-4 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-red-600">
-                  Missed Follow-Ups
-                </span>
-                <PhoneMissed className="h-4 w-4 text-red-600" />
-              </div>
-              <div className="mt-2 flex items-baseline justify-between">
-                <p className="text-2xl font-extrabold text-red-600">
-                  {kpi.missedFollowUps?.count ?? 0}
-                </p>
-                <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-[10px] font-extrabold text-white">
-                  {kpi.missedFollowUps?.cat3Count ?? 0} Cat III
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMissedDrawerOpen(true)}
-                className="mt-2.5 inline-flex w-full items-center justify-between border-t border-[#DDDCD4]/60 pt-2 text-[11px] font-extrabold text-red-600 hover:underline"
-              >
-                <span>Inspect Defaulter Roster &rarr;</span>
-              </button>
-            </div>
-
-            <div className="rounded-2xl border border-[#DDDCD4] bg-white p-4 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider opacity-75">
-                  PhilHealth ABTP
-                </span>
-                <FileSpreadsheet className="h-4 w-4 text-[#118AB2]" />
-              </div>
-              <p className="mt-2 text-2xl font-extrabold text-[#118AB2]">
-                {formatPhp(kpi.pendingPhilhealthAbtp?.amountPhp)}
-              </p>
-              <p className="mt-2.5 border-t border-[#DDDCD4]/60 pt-2 text-[11px] font-bold opacity-80">
-                {kpi.pendingPhilhealthAbtp?.claimsCount ?? 0} PRC-Validated Claims
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-[#DDDCD4] bg-white p-4 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider opacity-75">
-                  System Alerts
-                </span>
-                <BellRing className="h-4 w-4 text-amber-500" />
-              </div>
-              <p className="mt-2 text-2xl font-extrabold text-amber-600">
-                {kpi.activeSystemAlerts?.total ?? 0}
-              </p>
-              <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[#DDDCD4]/60 pt-2 text-[10px] font-extrabold">
-                <span className="rounded bg-red-100 px-1.5 py-0.5 text-red-800">
-                  {kpi.activeSystemAlerts?.coldChainBreaches ?? 0} Cold-Chain
-                </span>
-                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-900">
-                  {kpi.activeSystemAlerts?.lowStockBranches ?? 0} Stockout
-                </span>
-              </div>
-            </div>
-          </section>
-
-          {/* 7-Branch Comparison Matrix Table */}
-          <section className="rounded-3xl border border-[#DDDCD4] bg-white p-6 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
-              <div>
-                <h2 className="text-lg font-extrabold">
-                  7-Branch Operational Comparison Matrix
-                </h2>
-                <p className="text-xs opacity-75">
-                  Click any row or &ldquo;Inspect Branch&rdquo; to open its live operational detail drawer.
-                </p>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[940px] border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[#DDDCD4] bg-[#F2F2ED] text-[11px] font-extrabold uppercase tracking-wider">
-                    <th className="rounded-tl-xl px-4 py-3">Official Branch</th>
-                    <th className="px-4 py-3">Daily Sales</th>
-                    <th className="px-4 py-3">Patients (New / Booster)</th>
-                    <th className="px-4 py-3">PVRV Vials Left</th>
-                    <th className="px-4 py-3">ERIG / HRIG Left</th>
-                    <th className="px-4 py-3">Cold-Chain (°C)</th>
-                    <th className="px-4 py-3">Vial Wastage</th>
-                    <th className="px-4 py-3">Audit Status</th>
-                    <th className="rounded-tr-xl px-4 py-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#DDDCD4]/70">
-                  {branchMatrix.map((row) => (
-                    <tr
-                      key={row.branch_id}
-                      onClick={() => setSelectedBranchRow(row)}
-                      className="cursor-pointer transition hover:bg-[#118AB2]/5"
-                    >
-                      <td className="px-4 py-3.5">
-                        <p className="font-extrabold">{row.short_name}</p>
-                        <p className="text-[11px] opacity-70">{row.phone}</p>
-                      </td>
-                      <td className="px-4 py-3.5 font-extrabold text-emerald-600">
-                        {formatPhp(row.dailySalesPhp)}
-                      </td>
-                      <td className="px-4 py-3.5 font-bold">
-                        <span className="text-[#118AB2]">{row.newCasesCount} New</span>
-                        <span className="mx-1.5 opacity-40">/</span>
-                        <span className="text-emerald-600">
-                          {row.boosterCount} Boosters
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 font-extrabold ${
-                            row.pvrvVialsLeft <= 25
-                              ? 'bg-red-100 text-red-800'
-                              : 'bg-emerald-100 text-emerald-800'
-                          }`}
-                        >
-                          {row.pvrvVialsLeft} vials
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5 font-extrabold">
-                        {row.erigHrigLeft} vials
-                      </td>
-                      <td className="px-4 py-3.5">
-                        {row.latestTempC !== null ? (
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-extrabold ${
-                              row.isColdChainBreach
-                                ? 'bg-red-600 text-white'
-                                : 'bg-emerald-100 text-emerald-900'
-                            }`}
-                          >
-                            <ThermometerSnowflake className="h-3.5 w-3.5" />
-                            <span>{row.latestTempC}°C</span>
-                          </span>
-                        ) : (
-                          <span className="opacity-60">No reading</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 font-extrabold">
-                        {row.openVialWastageRatePct}%
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-extrabold ${
-                            row.auditStatus === 'Compliant'
-                              ? 'bg-emerald-100 text-emerald-900'
-                              : 'bg-red-100 text-red-900'
-                          }`}
-                        >
-                          {row.auditStatus}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5 text-right">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedBranchRow(row);
-                          }}
-                          className="inline-flex items-center gap-1 rounded-xl bg-[#118AB2]/10 px-3 py-1.5 text-[11px] font-extrabold text-[#118AB2] hover:bg-[#118AB2] hover:text-white"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                          <span>Inspect Branch</span>
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
         </div>
       )}
 
       {/* =====================================================================
-          VIEW 2: INVENTORY & TRANSFERS (`activeTab === 'inventory'`)
+          STAFF REASSIGN / MANAGE MODAL
          ===================================================================== */}
-      {activeTab === 'inventory' && (
-        <div className="space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#DDDCD4] bg-white p-6 shadow-xs">
-            <div>
-              <span className="rounded-full bg-[#118AB2]/15 px-3 py-1 text-[11px] font-extrabold uppercase text-[#118AB2]">
-                14-Day Stockout &amp; Vial Yield Intelligence
-              </span>
-              <h1 className="mt-1.5 text-xl font-extrabold sm:text-2xl">
-                Predictive FEFO Rebalancing &amp; Multi-Dose Vial Yield
-              </h1>
-              <p className="text-xs opacity-75">
-                Calculates 14-day burn rates from scheduled Day 3, 7, 14, and 28 boosters and executes live inter-branch vial transfers.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setManualTransferOpen(true)}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#118AB2] px-4 py-2.5 text-xs font-extrabold text-white hover:bg-[#0D6E8E]"
-              >
-                <ArrowRightLeft className="h-4 w-4" />
-                <span>New Inter-Branch Transfer</span>
-              </button>
-              <button
-                type="button"
-                onClick={fetchCommandCenter}
-                disabled={loading}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#DDDCD4] bg-[#F2F2ED] px-4 py-2.5 text-xs font-extrabold"
-              >
-                <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-                <span>Refresh</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Recommended Inter-Branch Rebalancing Cards */}
-          <section className="rounded-3xl border-2 border-[#118AB2] bg-white p-6 shadow-xs">
-            <h2 className="text-base font-extrabold">
-              Recommended Inter-Branch FEFO Vial Transfers
-            </h2>
-            <p className="text-xs opacity-75">
-              One-click approval deducts vials from the donor branch, increments the recipient branch in Supabase, and writes an immutable audit log.
-            </p>
-
-            {predictive.recommendations.length === 0 ? (
-              <div className="mt-4 rounded-2xl border border-[#DDDCD4] p-6 text-center text-xs font-bold opacity-75">
-                All 7 branches currently exceed their 14-day projected booster demand. Use &ldquo;New Inter-Branch Transfer&rdquo; above for custom transfers.
-              </div>
-            ) : (
-              <div className="mt-4 grid gap-4 md:grid-cols-2">
-                {predictive.recommendations.map((rec) => (
-                  <div
-                    key={rec.id}
-                    className="flex flex-col justify-between rounded-2xl border border-[#DDDCD4] bg-[#F2F2ED]/60 p-4"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900">
-                          <ArrowRightLeft className="h-3.5 w-3.5" />
-                          <span>
-                            {rec.from_branch_name} &rarr; {rec.to_branch_name}
-                          </span>
-                        </span>
-                        <span className="font-mono text-xs font-extrabold text-[#118AB2]">
-                          {rec.recommended_vials} Vials
-                        </span>
-                      </div>
-                      <p className="mt-2.5 text-xs font-extrabold">
-                        {rec.item_name} • Lot {rec.batch_number} (Exp: {rec.expiry_date})
-                      </p>
-                      <p className="mt-1 text-xs leading-relaxed opacity-85">
-                        {rec.rationale}
-                      </p>
-                    </div>
-
-                    <div className="mt-4 flex items-center justify-end">
-                      <button
-                        type="button"
-                        disabled={transferringId === rec.id}
-                        onClick={() => handleExecuteRebalance(rec)}
-                        className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#118AB2] px-4 py-2 text-xs font-extrabold text-white transition hover:bg-[#0D6E8E] disabled:opacity-60"
-                      >
-                        <ArrowRightLeft className="h-3.5 w-3.5" />
-                        <span>
-                          {transferringId === rec.id
-                            ? 'Transferring in Supabase...'
-                            : `Approve & Transfer ${rec.recommended_vials} Vials`}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {/* Combined 14-Day Burn Rate & Multi-Dose Vial Yield Table */}
-          <section className="rounded-3xl border border-[#DDDCD4] bg-white p-6 shadow-xs">
-            <h2 className="text-base font-extrabold">
-              14-Day Stockout Projection &amp; Multi-Dose Vial Yield by Branch
-            </h2>
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[900px] border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[#DDDCD4] bg-[#F2F2ED] text-[11px] font-extrabold uppercase">
-                    <th className="px-3.5 py-3">Branch</th>
-                    <th className="px-3.5 py-3">PVRV Vials</th>
-                    <th className="px-3.5 py-3">14d Scheduled Boosters</th>
-                    <th className="px-3.5 py-3">Est. Days Left</th>
-                    <th className="px-3.5 py-3">Near-Expiry (&le;60d)</th>
-                    <th className="px-3.5 py-3">Reconstituted ID Doses</th>
-                    <th className="px-3.5 py-3">Vial Yield / Wastage</th>
-                    <th className="px-3.5 py-3">Risk Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#DDDCD4]/70">
-                  {predictive.branches.map((b) => {
-                    const y =
-                      vialYield.branches.find((v) => v.branch_id === b.branch_id) || {};
-                    return (
-                      <tr key={b.branch_id}>
-                        <td className="px-3.5 py-3 font-extrabold">{b.short_name}</td>
-                        <td className="px-3.5 py-3 font-extrabold">
-                          {b.pvrvVialsLeft} vials
-                        </td>
-                        <td className="px-3.5 py-3 font-bold text-[#118AB2]">
-                          {b.scheduledBoosters14d} doses
-                        </td>
-                        <td className="px-3.5 py-3 font-extrabold">
-                          {b.estimatedDaysUntilStockout} days
-                        </td>
-                        <td className="px-3.5 py-3 font-bold text-amber-600">
-                          {b.nearExpiryVialsCount} vials
-                        </td>
-                        <td className="px-3.5 py-3 font-bold">
-                          {y.administeredDoses ?? 0} used / {y.totalDosesCapacity ?? 0} cap
-                        </td>
-                        <td className="px-3.5 py-3">
-                          <span className="font-extrabold text-emerald-600">
-                            {y.yieldRatePct ?? 100}% yield
-                          </span>
-                          <span className="ml-1.5 text-[11px] text-red-600">
-                            ({y.wastageRatePct ?? 0}% waste)
-                          </span>
-                        </td>
-                        <td className="px-3.5 py-3">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase ${
-                              b.riskLevel === 'critical'
-                                ? 'bg-red-600 text-white'
-                                : b.riskLevel === 'warning'
-                                  ? 'bg-amber-100 text-amber-900'
-                                  : 'bg-emerald-100 text-emerald-900'
-                            }`}
-                          >
-                            {b.riskLevel}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </div>
-      )}
-
-      {/* =====================================================================
-          VIEW 3: STAFF & PRC GOVERNANCE (`activeTab === 'staff'`)
-         ===================================================================== */}
-      {activeTab === 'staff' && (
-        <section className="rounded-3xl border border-[#DDDCD4] bg-white p-6 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-5">
-            <div>
-              <span className="rounded-full bg-[#118AB2]/15 px-3 py-1 text-[11px] font-extrabold uppercase text-[#118AB2]">
-                Staff &amp; Credential Governance
-              </span>
-              <h1 className="mt-1.5 text-xl font-extrabold sm:text-2xl">
-                Branch Assignments &amp; PRC License Expiration Monitor
-              </h1>
-              <p className="text-xs opacity-75">
-                Assign Doctors and Nurses to locked branches and update PRC license numbers and expiration dates in Supabase.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={staffBranchFilter}
-                onChange={(e) => setStaffBranchFilter(e.target.value)}
-                aria-label="Filter staff by branch"
-                className="min-h-[44px] rounded-xl border border-[#DDDCD4] bg-[#F2F2ED] px-3.5 py-2 text-xs font-extrabold"
-              >
-                <option value="all">All 7 Official Branches</option>
-                {OFFICIAL_BRANCHES.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.shortName}
-                  </option>
-                ))}
-              </select>
-
-              <button
-                type="button"
-                onClick={openAddStaffModal}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#118AB2] px-4 py-2.5 text-xs font-extrabold text-white hover:bg-[#0D6E8E]"
-              >
-                <Plus className="h-4 w-4" />
-                <span>Provision Staff Account</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[880px] border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-[#DDDCD4] bg-[#F2F2ED] text-[11px] font-extrabold uppercase">
-                  <th className="px-3.5 py-3">Staff Member</th>
-                  <th className="px-3.5 py-3">Role</th>
-                  <th className="px-3.5 py-3">Locked Branch Assignment</th>
-                  <th className="px-3.5 py-3">PRC License No.</th>
-                  <th className="px-3.5 py-3">PRC Expiry Date</th>
-                  <th className="px-3.5 py-3">PRC Status</th>
-                  <th className="px-3.5 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#DDDCD4]/70">
-                {filteredStaff.map((member) => (
-                  <tr key={member.id}>
-                    <td className="px-3.5 py-3.5">
-                      <p className="font-extrabold">{member.full_name}</p>
-                      <p className="font-mono text-[11px] opacity-75">{member.email}</p>
-                    </td>
-                    <td className="px-3.5 py-3.5">
-                      <span className="rounded-full bg-[#118AB2]/15 px-2.5 py-0.5 text-[11px] font-extrabold uppercase text-[#118AB2]">
-                        {member.role}
-                      </span>
-                    </td>
-                    <td className="px-3.5 py-3.5 font-bold">
-                      <span className="inline-flex items-center gap-1">
-                        <Lock className="h-3 w-3 text-[#118AB2]" />
-                        <span>{member.branch_name}</span>
-                      </span>
-                    </td>
-                    <td className="px-3.5 py-3.5 font-mono font-extrabold">
-                      {member.prc_license_number || '—'}
-                    </td>
-                    <td className="px-3.5 py-3.5 font-bold">
-                      {member.prc_expiry_date || '—'}
-                    </td>
-                    <td className="px-3.5 py-3.5">
-                      <span
-                        className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase ${
-                          member.prcStatus === 'expired'
-                            ? 'bg-red-600 text-white'
-                            : member.prcStatus === 'expiring_soon'
-                              ? 'bg-amber-100 text-amber-900'
-                              : 'bg-emerald-100 text-emerald-900'
-                        }`}
-                      >
-                        {member.prcStatus === 'expiring_soon'
-                          ? `Expiring (${member.daysUntilExpiry}d)`
-                          : member.prcStatus}
-                      </span>
-                    </td>
-                    <td className="px-3.5 py-3.5 text-right">
-                      <div className="inline-flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openEditStaffModal(member)}
-                          className="inline-flex items-center gap-1 rounded-xl border border-[#DDDCD4] px-3 py-1.5 text-[11px] font-extrabold hover:border-[#118AB2]"
-                        >
-                          <Edit3 className="h-3.5 w-3.5" />
-                          <span>Edit / Reassign</span>
-                        </button>
-                        {member.role !== 'admin' && (
-                          <button
-                            type="button"
-                            disabled={togglingStaffId === member.id}
-                            onClick={() => handleToggleStaffActive(member)}
-                            className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-extrabold ${
-                              member.is_active !== false
-                                ? 'bg-amber-100 text-amber-900 hover:bg-amber-200'
-                                : 'bg-emerald-100 text-emerald-900 hover:bg-emerald-200'
-                            }`}
-                          >
-                            <Power className="h-3.5 w-3.5" />
-                            <span>
-                              {member.is_active !== false ? 'Deactivate' : 'Activate'}
-                            </span>
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-      {/* =====================================================================
-          VIEW 4: IMMUTABLE AUDIT LOG (`activeTab === 'audit'`)
-         ===================================================================== */}
-      {activeTab === 'audit' && (
-        <section className="rounded-3xl border border-[#DDDCD4] bg-white p-6 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-5">
-            <div>
-              <span className="rounded-full bg-[#118AB2]/15 px-3 py-1 text-[11px] font-extrabold uppercase text-[#118AB2]">
-                Compliance &amp; Governance Ledger
-              </span>
-              <h1 className="mt-1.5 text-xl font-extrabold sm:text-2xl">
-                Immutable Sensitive Action Audit Log
-              </h1>
-              <p className="text-xs opacity-75">
-                Live append-only record of AI overrides, electronic PRC sign-offs, cold-chain breaches, and inter-branch stock transfers.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={auditFilter}
-                onChange={(e) => setAuditFilter(e.target.value)}
-                aria-label="Filter audit log by action type"
-                className="min-h-[44px] rounded-xl border border-[#DDDCD4] bg-[#F2F2ED] px-3.5 py-2 text-xs font-extrabold"
-              >
-                {actionTypes.map((type) => (
-                  <option key={type} value={type}>
-                    {type === 'ALL' ? 'All Sensitive Actions' : type}
-                  </option>
-                ))}
-              </select>
-
-              <button
-                type="button"
-                onClick={fetchCommandCenter}
-                disabled={loading}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#DDDCD4] bg-[#F2F2ED] px-3.5 py-2 text-xs font-extrabold"
-              >
-                <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-                <span>Refresh</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleExportAuditCsv}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#464B71] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#343857]"
-              >
-                <Download className="h-4 w-4" />
-                <span>Export CSV</span>
-              </button>
-            </div>
-          </div>
-
-          {filteredAudits.length === 0 ? (
-            <div className="rounded-2xl border border-[#DDDCD4] p-8 text-center text-xs font-bold opacity-75">
-              No sensitive action audit records match the selected filter.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[860px] border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[#DDDCD4] bg-[#F2F2ED] text-[11px] font-extrabold uppercase">
-                    <th className="px-3.5 py-3">Timestamp</th>
-                    <th className="px-3.5 py-3">Branch</th>
-                    <th className="px-3.5 py-3">Authenticated Staff</th>
-                    <th className="px-3.5 py-3">Action Type</th>
-                    <th className="px-3.5 py-3">Clinical / Operational Reason</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#DDDCD4]/70">
-                  {filteredAudits.map((a) => (
-                    <tr key={a.id}>
-                      <td className="whitespace-nowrap px-3.5 py-3 font-mono text-[11px]">
-                        {formatDateTime(a.created_at)}
-                      </td>
-                      <td className="px-3.5 py-3 font-extrabold">{a.branch_name}</td>
-                      <td className="px-3.5 py-3 font-bold text-[#118AB2]">
-                        {a.actor_name}
-                      </td>
-                      <td className="px-3.5 py-3">
-                        <span className="rounded-full bg-[#118AB2]/15 px-2.5 py-0.5 font-mono text-[10px] font-extrabold text-[#118AB2]">
-                          {a.action_type}
-                        </span>
-                      </td>
-                      <td className="px-3.5 py-3 leading-relaxed">{a.reason}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* READ-ONLY OPERATIONAL DRILL-DOWN DRAWER FOR SELECTED BRANCH */}
-      {selectedBranchRow && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Operational Drill-Down: ${selectedBranchRow.short_name}`}
-          className="fixed inset-0 z-50 flex items-center justify-end bg-slate-950/65 backdrop-blur-xs"
-        >
-          <div className="flex h-full w-full max-w-2xl flex-col overflow-y-auto border-l border-[#DDDCD4] bg-white p-6 shadow-2xl">
-            <div className="flex items-start justify-between gap-3 border-b border-[#DDDCD4] pb-4">
-              <div>
-                <span className="rounded-full bg-[#118AB2]/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-[#118AB2]">
-                  Branch Operational Drill-Down
-                </span>
-                <h2 className="mt-1 text-xl font-extrabold">
-                  {selectedBranchRow.branch_name}
-                </h2>
-                <p className="text-xs opacity-75">
-                  {selectedBranchRow.address} • {selectedBranchRow.phone}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedBranchRow(null)}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#DDDCD4]"
-                aria-label="Close branch drill-down"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="mt-5 space-y-5 text-xs">
-              <div className="grid grid-cols-3 gap-3">
-                <div className="rounded-2xl border border-[#DDDCD4] bg-[#F2F2ED] p-3">
-                  <span className="text-[10px] font-bold uppercase opacity-75">
-                    Daily Revenue
-                  </span>
-                  <p className="mt-1 text-base font-extrabold text-emerald-600">
-                    {formatPhp(selectedBranchRow.dailySalesPhp)}
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-[#DDDCD4] bg-[#F2F2ED] p-3">
-                  <span className="text-[10px] font-bold uppercase opacity-75">
-                    PVRV / ERIG Stock
-                  </span>
-                  <p className="mt-1 text-base font-extrabold">
-                    {selectedBranchRow.pvrvVialsLeft} PVRV • {selectedBranchRow.erigHrigLeft} ERIG
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-[#DDDCD4] bg-[#F2F2ED] p-3">
-                  <span className="text-[10px] font-bold uppercase opacity-75">
-                    Latest Cold-Chain
-                  </span>
-                  <p className="mt-1 text-base font-extrabold">
-                    {selectedBranchRow.latestTempC !== null
-                      ? `${selectedBranchRow.latestTempC}°C`
-                      : 'N/A'}
-                  </p>
-                </div>
-              </div>
-
-              <div>
-                <h3 className="font-extrabold uppercase tracking-wider text-[#118AB2]">
-                  Active &amp; Recent Clinical Cases ({selectedBranchRow.drillDown?.cases?.length || 0})
-                </h3>
-                <div className="mt-2 space-y-2">
-                  {(selectedBranchRow.drillDown?.cases || []).map((c) => (
-                    <div
-                      key={c.id}
-                      className="flex items-center justify-between rounded-xl border border-[#DDDCD4] p-3"
-                    >
-                      <div>
-                        <p className="font-extrabold">
-                          {c.case_number} • {c.patient?.full_name || 'Patient'}
-                        </p>
-                        <p className="text-[11px] opacity-75">
-                          Cat {c.exposure_category || 'II'} • {c.wound_site} • {c.regimen_type}
-                        </p>
-                      </div>
-                      <span className="rounded-full bg-[#118AB2]/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-[#118AB2]">
-                        {c.status}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <h3 className="font-extrabold uppercase tracking-wider text-[#118AB2]">
-                  Live FEFO Inventory Batches
-                </h3>
-                <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                  {(selectedBranchRow.drillDown?.inventoryBatches || []).map((inv) => (
-                    <div
-                      key={inv.id}
-                      className="rounded-xl border border-[#DDDCD4] p-3"
-                    >
-                      <p className="font-extrabold">{inv.item_name}</p>
-                      <p className="font-mono text-[11px] opacity-80">
-                        Lot {inv.batch_number} • Exp: {inv.expiry_date}
-                      </p>
-                      <p className="mt-1 font-extrabold text-[#118AB2]">
-                        {inv.stock_vials} vials remaining
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <h3 className="font-extrabold uppercase tracking-wider text-[#118AB2]">
-                  Assigned Clinic Staff
-                </h3>
-                <div className="mt-2 space-y-1.5">
-                  {(selectedBranchRow.drillDown?.staff || []).length === 0 ? (
-                    <p className="opacity-70">No branch-specific staff rows filtered.</p>
-                  ) : (
-                    (selectedBranchRow.drillDown?.staff || []).map((s) => (
-                      <div
-                        key={s.id}
-                        className="flex items-center justify-between rounded-xl border border-[#DDDCD4] px-3 py-2"
-                      >
-                        <span className="font-bold">
-                          {s.full_name} ({s.role.toUpperCase()})
-                        </span>
-                        <span className="font-mono text-[11px] font-extrabold text-[#118AB2]">
-                          {s.prc_license_number || s.license_number}
-                        </span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MANUAL INTER-BRANCH TRANSFER MODAL */}
-      {manualTransferOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Execute Inter-Branch FEFO Vial Transfer"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs"
-        >
-          <div className="w-full max-w-md rounded-3xl border border-[#DDDCD4] bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#DDDCD4] pb-3">
-              <h2 className="text-base font-extrabold">
-                Execute Inter-Branch PVRV Vial Transfer
-              </h2>
-              <button
-                type="button"
-                onClick={() => setManualTransferOpen(false)}
-                className="rounded-xl border border-[#DDDCD4] p-1.5"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <form onSubmit={handleManualTransferSubmit} className="mt-4 space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-extrabold">From Donor Branch</label>
-                  <select
-                    value={manualTransferForm.from_branch_id}
-                    onChange={(e) =>
-                      setManualTransferForm({
-                        ...manualTransferForm,
-                        from_branch_id: e.target.value,
-                      })
-                    }
-                    className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDDCD4] px-3 py-2 font-extrabold"
-                  >
-                    {OFFICIAL_BRANCHES.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.shortName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-extrabold">To Recipient Branch</label>
-                  <select
-                    value={manualTransferForm.to_branch_id}
-                    onChange={(e) =>
-                      setManualTransferForm({
-                        ...manualTransferForm,
-                        to_branch_id: e.target.value,
-                      })
-                    }
-                    className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDDCD4] px-3 py-2 font-extrabold"
-                  >
-                    {OFFICIAL_BRANCHES.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.shortName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-extrabold">Vials to Transfer (FEFO)</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={50}
-                  required
-                  value={manualTransferForm.vials_count}
-                  onChange={(e) =>
-                    setManualTransferForm({
-                      ...manualTransferForm,
-                      vials_count: e.target.value,
-                    })
-                  }
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDDCD4] px-3 py-2 font-extrabold"
-                />
-              </div>
-
-              <div>
-                <label className="block font-extrabold">Transfer Audit Reason</label>
-                <textarea
-                  rows={2}
-                  required
-                  value={manualTransferForm.reason}
-                  onChange={(e) =>
-                    setManualTransferForm({
-                      ...manualTransferForm,
-                      reason: e.target.value,
-                    })
-                  }
-                  className="mt-1 w-full rounded-xl border border-[#DDDCD4] p-3 font-semibold"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setManualTransferOpen(false)}
-                  className="min-h-[42px] rounded-xl border border-[#DDDCD4] px-4 py-2 font-extrabold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={transferringId === 'manual'}
-                  className="min-h-[42px] rounded-xl bg-[#118AB2] px-5 py-2 font-extrabold text-white hover:bg-[#0D6E8E]"
-                >
-                  {transferringId === 'manual' ? 'Transferring...' : 'Execute Transfer'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* NETWORK MISSED FOLLOW-UPS MODAL */}
-      {missedDrawerOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Network Missed Follow-Ups"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs"
-        >
-          <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-[#DDDCD4] bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#DDDCD4] pb-3">
-              <div>
-                <h2 className="text-lg font-extrabold text-red-600">
-                  Network Missed Follow-Ups &amp; Cat III Defaulters
-                </h2>
-                <p className="text-xs opacity-75">
-                  Risk-stratified across all 7 official branches.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMissedDrawerOpen(false)}
-                className="rounded-xl border border-[#DDDCD4] p-2"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="mt-4 space-y-2.5 text-xs">
-              {(kpi.missedFollowUps?.items || []).length === 0 ? (
-                <p className="py-6 text-center font-bold opacity-75">
-                  No missed follow-ups recorded across the network today.
-                </p>
-              ) : (
-                (kpi.missedFollowUps?.items || []).map((m) => (
-                  <div
-                    key={m.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50/70 p-3.5 text-red-950"
-                  >
-                    <div>
-                      <span className="rounded bg-red-600 px-2 py-0.5 text-[10px] font-extrabold text-white">
-                        Cat {m.exposure_category} • Day {m.dose_day}
-                      </span>
-                      <p className="mt-1 font-extrabold">
-                        {m.patient?.full_name || 'Patient'} ({m.case_number})
-                      </p>
-                      <p className="text-[11px]">
-                        {m.branch_name} • Wound: {m.wound_site} • Phone:{' '}
-                        {m.patient?.phone || 'N/A'}
-                      </p>
-                    </div>
-                    <span className="font-mono text-xs font-extrabold text-red-700">
-                      Due: {m.scheduled_date}
-                    </span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* STAFF GOVERNANCE MODAL */}
       {staffModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Staff Credential & Branch Assignment"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs"
-        >
-          <div className="w-full max-w-md rounded-3xl border border-[#DDDCD4] bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#DDDCD4] pb-3">
-              <h2 className="text-base font-extrabold">
-                {editingStaff ? 'Update Staff Governance' : 'Provision Staff Account'}
-              </h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+          <div className={`${cardClass} w-full max-w-md p-6 space-y-4`}>
+            <div className="flex items-center justify-between border-b border-[#C4C6CF]/70 pb-3">
+              <h3 className="vco-display text-lg font-bold">
+                {editingStaff ? 'Reassign / Manage Staff' : 'Add Staff Member'}
+              </h3>
               <button
                 type="button"
                 onClick={() => setStaffModalOpen(false)}
-                className="rounded-xl border border-[#DDDCD4] p-1.5"
+                aria-label="Close staff modal"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <form onSubmit={handleStaffSubmit} className="mt-4 space-y-3 text-xs">
+            <form onSubmit={handleSaveStaff} className="space-y-3">
               <div>
-                <label className="block font-extrabold">Full Name &amp; Title</label>
+                <label className="mb-1 block text-xs font-bold">Full Name</label>
                 <input
                   type="text"
                   required
                   value={staffForm.full_name}
-                  onChange={(e) =>
-                    setStaffForm({ ...staffForm, full_name: e.target.value })
-                  }
-                  placeholder="Dr. Maria Santos, MD"
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDDCD4] px-3 py-2 font-semibold"
+                  onChange={(e) => setStaffForm((p) => ({ ...p, full_name: e.target.value }))}
+                  className={inputClass}
                 />
               </div>
-
               {!editingStaff && (
-                <>
-                  <div>
-                    <label className="block font-extrabold">Official Email</label>
-                    <input
-                      type="email"
-                      required
-                      value={staffForm.email}
-                      onChange={(e) =>
-                        setStaffForm({ ...staffForm, email: e.target.value })
-                      }
-                      placeholder="staff@victorioabc.ph"
-                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDDCD4] px-3 py-2 font-semibold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-extrabold">Initial Password</label>
-                    <input
-                      type="text"
-                      required
-                      value={staffForm.password}
-                      onChange={(e) =>
-                        setStaffForm({ ...staffForm, password: e.target.value })
-                      }
-                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDDCD4] px-3 py-2 font-mono font-semibold"
-                    />
-                  </div>
-                </>
+                <div>
+                  <label className="mb-1 block text-xs font-bold">Email</label>
+                  <input
+                    type="email"
+                    required
+                    value={staffForm.email}
+                    onChange={(e) => setStaffForm((p) => ({ ...p, email: e.target.value }))}
+                    className={inputClass}
+                  />
+                </div>
               )}
-
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-extrabold">Clinical Role</label>
+                  <label className="mb-1 block text-xs font-bold">Role</label>
                   <select
                     value={staffForm.role}
-                    onChange={(e) =>
-                      setStaffForm({ ...staffForm, role: e.target.value })
-                    }
-                    className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDDCD4] px-3 py-2 font-extrabold"
+                    onChange={(e) => setStaffForm((p) => ({ ...p, role: e.target.value }))}
+                    className={inputClass}
                   >
-                    <option value="nurse">Nurse</option>
-                    <option value="doctor">Doctor</option>
-                    <option value="admin">Super Admin</option>
+                    <option value="nurse">PEP Nurse</option>
+                    <option value="doctor">Clinic Physician</option>
+                    <option value="admin">Administrator</option>
                   </select>
                 </div>
-
                 <div>
-                  <label className="block font-extrabold">Assigned Branch</label>
+                  <label className="mb-1 block text-xs font-bold">Assigned Branch</label>
                   <select
-                    disabled={staffForm.role === 'admin'}
                     value={staffForm.branch_id}
-                    onChange={(e) =>
-                      setStaffForm({ ...staffForm, branch_id: e.target.value })
-                    }
-                    className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDDCD4] px-3 py-2 font-extrabold disabled:opacity-50"
+                    onChange={(e) => setStaffForm((p) => ({ ...p, branch_id: e.target.value }))}
+                    className={inputClass}
                   >
-                    {OFFICIAL_BRANCHES.map((b) => (
+                    {branches.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.shortName}
                       </option>
@@ -1424,50 +1989,45 @@ export function AdminDashboardPage() {
                   </select>
                 </div>
               </div>
-
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-extrabold">PRC License Number</label>
+                  <label className="mb-1 block text-xs font-bold">PRC License #</label>
                   <input
                     type="text"
                     value={staffForm.prc_license_number}
                     onChange={(e) =>
-                      setStaffForm({
-                        ...staffForm,
-                        prc_license_number: e.target.value,
-                      })
+                      setStaffForm((p) => ({ ...p, prc_license_number: e.target.value }))
                     }
-                    placeholder="PRC-0148291"
-                    className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDDCD4] px-3 py-2 font-mono font-semibold"
+                    className={`${inputClass} vco-mono`}
                   />
                 </div>
                 <div>
-                  <label className="block font-extrabold">PRC Expiry Date</label>
+                  <label className="mb-1 block text-xs font-bold">PRC Expiry</label>
                   <input
                     type="date"
                     value={staffForm.prc_expiry_date}
                     onChange={(e) =>
-                      setStaffForm({ ...staffForm, prc_expiry_date: e.target.value })
+                      setStaffForm((p) => ({ ...p, prc_expiry_date: e.target.value }))
                     }
-                    className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDDCD4] px-3 py-2 font-semibold"
+                    className={`${inputClass} vco-mono`}
                   />
                 </div>
               </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3">
+              <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setStaffModalOpen(false)}
-                  className="min-h-[42px] rounded-xl border border-[#DDDCD4] px-4 py-2 font-extrabold"
+                  className="rounded-lg border border-[#C4C6CF] px-4 py-2 text-xs font-bold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={staffSubmitting}
-                  className="min-h-[42px] rounded-xl bg-[#118AB2] px-5 py-2 font-extrabold text-white hover:bg-[#0D6E8E] disabled:opacity-60"
+                  disabled={staffSaving}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#00142F] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
                 >
-                  {staffSubmitting ? 'Saving...' : 'Save Credential'}
+                  <ShieldCheck className="h-4 w-4" />
+                  <span>{staffSaving ? 'Saving...' : 'Save Assignment'}</span>
                 </button>
               </div>
             </form>

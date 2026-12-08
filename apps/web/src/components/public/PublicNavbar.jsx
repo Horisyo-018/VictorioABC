@@ -12,6 +12,7 @@ import {
   LocateFixed,
 } from 'lucide-react';
 import { useBranch } from '../../context/BranchContext';
+import { useSiteContent } from '../../context/SiteContentContext';
 import { formatBranchLabel, formatPhoneDisplay } from '../../config/branches';
 
 const PRIMARY_NAV_LINKS = [
@@ -61,6 +62,13 @@ export function PublicNavbar() {
     geolocationStatus,
     detectNearestBranch,
   } = useBranch();
+  const { siteSettings } = useSiteContent();
+
+  const visibleNavLinks = PRIMARY_NAV_LINKS.filter((link) => {
+    if (link.to === '/partners') return Boolean(siteSettings?.show_partners);
+    if (link.to === '/faq') return Boolean(siteSettings?.show_faq);
+    return true;
+  });
 
   const [branchDropdownOpen, setBranchDropdownOpen] = useState(false);
   const [guidesDropdownOpen, setGuidesDropdownOpen] = useState(false);
@@ -219,7 +227,7 @@ export function PublicNavbar() {
           aria-label="Primary Public Navigation"
           className="hidden items-center gap-1 xl:gap-1.5 lg:flex"
         >
-          {PRIMARY_NAV_LINKS.map(({ to, label, end }) => (
+          {visibleNavLinks.map(({ to, label, end }) => (
             <NavLink key={to} to={to} end={end} className={navLinkClass}>
               {label}
             </NavLink>
@@ -317,7 +325,7 @@ export function PublicNavbar() {
       {mobileMenuOpen && (
         <div className="border-t border-white/15 bg-[#343857] px-4 pb-5 pt-3 lg:hidden">
           <nav className="flex flex-col space-y-1">
-            {PRIMARY_NAV_LINKS.map(({ to, label, end }) => (
+            {visibleNavLinks.map(({ to, label, end }) => (
               <NavLink
                 key={to}
                 to={to}

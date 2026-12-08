@@ -3,6 +3,8 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 export const DEFAULT_SITE_SETTINGS = {
   id: 'default',
+  show_partners: false,
+  show_faq: false,
   emergency_hotline: '0945 437 8284',
   contact_email: 'care@victorioabc.ph',
   announcement_banner: '',
@@ -49,7 +51,7 @@ export function SiteContentProvider({ children }) {
           .order('created_at', { ascending: true }),
         supabase
           .from('site_settings')
-          .select('id, emergency_hotline, contact_email, announcement_banner, hero_subheadline, service_highlights')
+          .select('id, show_partners, show_faq, emergency_hotline, contact_email, announcement_banner, hero_subheadline, service_highlights')
           .eq('id', 'default')
           .maybeSingle(),
       ]);
@@ -65,6 +67,8 @@ export function SiteContentProvider({ children }) {
         setSiteSettings({
           ...DEFAULT_SITE_SETTINGS,
           ...row,
+          show_partners: Boolean(row.show_partners),
+          show_faq: Boolean(row.show_faq),
           service_highlights: Array.isArray(row.service_highlights)
             ? row.service_highlights
             : DEFAULT_SITE_SETTINGS.service_highlights,
