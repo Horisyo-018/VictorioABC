@@ -1,7 +1,16 @@
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim();
-const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+// Public browser-safe fallback (publishable anon key only, protected by Supabase RLS).
+// Overridden automatically whenever VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY are set in Vercel or apps/web/.env.
+const PUBLIC_FALLBACK_SUPABASE_URL = 'https://sjhascvejmnqoovqcbui.supabase.co';
+const PUBLIC_FALLBACK_PUBLISHABLE_KEY = 'sb_publishable_hP-vs2uK9EfrZVM2_Crudg_htV3tpci';
+
+const supabaseUrl = (
+  import.meta.env.VITE_SUPABASE_URL || PUBLIC_FALLBACK_SUPABASE_URL
+).trim();
+const supabaseAnonKey = (
+  import.meta.env.VITE_SUPABASE_ANON_KEY || PUBLIC_FALLBACK_PUBLISHABLE_KEY
+).trim();
 
 const PLACEHOLDER_PATTERNS = ['your-project-ref', 'your-supabase-anon-key'];
 
