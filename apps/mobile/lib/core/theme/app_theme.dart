@@ -231,6 +231,23 @@ class VabcTheme {
           ),
         ),
       ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: p.ceruleanText,
+          minimumSize: const Size(44, 40),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          overlayColor: p.ceruleanSoft.withValues(alpha: p.isDark ? 0.35 : 0.75),
+          textStyle: const TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.1,
+            fontFamilyFallback: iosFontFallback,
+          ),
+        ),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: p.surfaceElevated,

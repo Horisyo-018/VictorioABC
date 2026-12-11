@@ -274,6 +274,77 @@ class VabcStrings {
   String unverifiedMeta(String date, int pct, String mode) =>
       t('unverifiedMeta', <String, String>{'date': date, 'pct': '$pct', 'mode': mode});
 
+  // Camera-First Scanner, Goal Gradient, Peak-End & Decluttered Hubs
+  String get scannerCat23Tab => t('scannerCat23Tab');
+  String get scannerCat1Tab => t('scannerCat1Tab');
+  String get cameraShutterLabel => t('cameraShutterLabel');
+  String get galleryShort => t('galleryShort');
+  String get scanDetailsLabel => t('scanDetailsLabel');
+  String get scanDetailsSheetTitle => t('scanDetailsSheetTitle');
+  String get scanDetailsSheetSubtitle => t('scanDetailsSheetSubtitle');
+  String get pastChecksBtn => t('pastChecksBtn');
+  String get cat1ModeSubtitle => t('cat1ModeSubtitle');
+  String get shortSafetyHint => t('shortSafetyHint');
+  String goalProgressCaption(int pct, int left) => t(
+        'goalProgressCaption',
+        <String, String>{'pct': '$pct', 'left': '$left'},
+      );
+  String get goalCompleteCaption => t('goalCompleteCaption');
+  String get bookingConfirmedTitle => t('bookingConfirmedTitle');
+  String bookingConfirmedSub(
+    String code,
+    String branch,
+    String date,
+    String slot,
+  ) =>
+      t('bookingConfirmedSub', <String, String>{
+        'code': code,
+        'branch': branch,
+        'date': date,
+        'slot': slot,
+      });
+  String get doneLabel => t('doneLabel');
+  String get medicalSavedTitle => t('medicalSavedTitle');
+  String get medicalSavedSub => t('medicalSavedSub');
+  String get triageLoggedTitle => t('triageLoggedTitle');
+  String get cat1CalmTitle => t('cat1CalmTitle');
+  String get cat1CalmSub => t('cat1CalmSub');
+  String get medicalProfileRowTitle => t('medicalProfileRowTitle');
+  String medicalProfileRowSub(String weight, String blood) => t(
+        'medicalProfileRowSub',
+        <String, String>{'weight': weight, 'blood': blood},
+      );
+  String get healthRecordsHeader => t('healthRecordsHeader');
+  String get appAccountHeader => t('appAccountHeader');
+  String get upcomingVisitsHeader => t('upcomingVisitsHeader');
+  String get pastVisitsHeader => t('pastVisitsHeader');
+  String get showQrNow => t('showQrNow');
+  String bookingStepOfFour(int step) =>
+      t('bookingStepOfFour', <String, String>{'step': '$step'});
+  String get bookingStepReason => t('bookingStepReason');
+  String get bookingStepClinic => t('bookingStepClinic');
+  String get bookingStepSchedule => t('bookingStepSchedule');
+  String get bookingStepReview => t('bookingStepReview');
+  String get visitPrepVaccine => t('visitPrepVaccine');
+  String get visitTetanusBooster => t('visitTetanusBooster');
+  String get visitFollowUpSub => t('visitFollowUpSub');
+  String get visitInitialSub => t('visitInitialSub');
+  String get visitPrepSub => t('visitPrepSub');
+  String get visitTetanusSub => t('visitTetanusSub');
+  String get visitingForHeader => t('visitingForHeader');
+  String get forMyself => t('forMyself');
+  String get forDependent => t('forDependent');
+  String get dependentNameHint => t('dependentNameHint');
+  String get searchBranchHint => t('searchBranchHint');
+  String get noBranchesMatch => t('noBranchesMatch');
+  String get morningSlots => t('morningSlots');
+  String get afternoonSlots => t('afternoonSlots');
+  String get changeBtn => t('changeBtn');
+  String get clinicNoteLabel => t('clinicNoteLabel');
+  String get clinicNoteHint => t('clinicNoteHint');
+  String get whatToBringTitle => t('whatToBringTitle');
+  String get whatToBringBody => t('whatToBringBody');
+
   // Visits, PEP & Appointments
   String get visitsEyebrow => t('visitsEyebrow');
   String get visitsTitle => t('visitsTitle');
@@ -534,6 +605,15 @@ class VabcStrings {
         t('visitInitialAssessment'),
       );
     }
+    if (visitType.startsWith('PrEP Vaccination')) {
+      return visitType.replaceFirst('PrEP Vaccination', t('visitPrepVaccine'));
+    }
+    if (visitType.startsWith('Anti-Tetanus / Booster')) {
+      return visitType.replaceFirst(
+        'Anti-Tetanus / Booster',
+        t('visitTetanusBooster'),
+      );
+    }
     return visitType;
   }
 
@@ -630,7 +710,7 @@ const Map<String, String> _en = <String, String>{
   'openCountLabel': '{count} Open',
   'urgentNoAccountSubtitle': 'Immediate care tools available with no account needed.',
   'victorioNearMe': 'Victorio Near Me',
-  'bulacanBranches': 'Bulacan branches',
+  'bulacanBranches': 'Victorio ABC branches',
   'firstAidGuest': 'First-Aid Guide (Guest)',
   'firstAidQuickSubtitle': '15-min wash · Cat I–III',
   'signUp': 'Sign Up',
@@ -665,7 +745,7 @@ const Map<String, String> _en = <String, String>{
   'barangayMunicipality': 'Barangay & Municipality',
   'barangayHint': 'e.g., Poblacion, Baliwag, Bulacan',
   'preferredHomeBranch': 'Preferred Home Branch',
-  'qrWorksAllBranches': 'Your Digital QR Pass works across all active Victorio ABC Bulacan branches.',
+  'qrWorksAllBranches': 'Your Digital QR Pass works across all active Victorio ABC branches.',
   'newPatient': 'New Patient',
   'homePrefix': 'Home',
   'agreeLegalLabel': 'I agree to the Victorio ABC Terms of Service and Privacy Policy (RA 10173).',
@@ -785,8 +865,8 @@ const Map<String, String> _en = <String, String>{
   'awaitingClinicianCheck': 'Awaiting clinician check',
   'confirmAppointment': 'Confirm Clinic Appointment',
   'visitBookedToast': 'Visit booked at {code} {branch} · {date} ({slot})',
-  'nearMeSubtitle': 'Nearest active Bulacan clinics from {area} (UI demo distances).',
-  'mapPreviewLabel': 'Bulacan Clinic Map Preview · {area}',
+  'nearMeSubtitle': 'Nearest active clinics from {area} (UI demo distances).',
+  'mapPreviewLabel': 'Clinic Map Preview · {area}',
   'mapLegendYou': 'You',
   'yourCurrentArea': 'Your Current Area (Demo)',
   'useGpsDemo': 'Use GPS (Demo)',
@@ -838,7 +918,7 @@ const Map<String, String> _en = <String, String>{
   'saveMedicalInfo': 'Save Medical Info',
   'medicalSavedToast': 'Medical info & allergies saved and updated in your scannable QR.',
   'clinicUtilitiesHeader': 'Clinic Utilities',
-  'activeBulacanClinics': '{count} active Bulacan clinics',
+  'activeBulacanClinics': '{count} active clinics',
   'dohGuideTitle': 'DOH Exposure & First-Aid Guide',
   'dohGuideSubtitle': 'Category I, II, III rules & 15-minute wound wash',
   'notifPrivacyTitle': 'Notification & Privacy Preferences',
@@ -891,7 +971,7 @@ const Map<String, String> _en = <String, String>{
   'allowPhotos': 'Allow Photo Library Access',
   'photosRationale': 'Victorio ABC accesses only the wound photo you select for pre-visit DOH category screening.',
   'allowLocation': 'Allow Location Access',
-  'locationRationale': 'Victorio ABC uses your location only to rank nearby open Bulacan clinics and estimate travel distance.',
+  'locationRationale': 'Victorio ABC uses your location only to rank nearby open clinics and estimate travel distance.',
   'notNow': 'Not Now',
   'settingsTitle': 'Settings',
   'settingsAppearanceHeader': 'Appearance & Language',
@@ -964,7 +1044,7 @@ const Map<String, String> _en = <String, String>{
   'stepWoundSub': 'Use the center scan button for Category I questions or wound preview.',
   'stepWoundAction': 'Open Scanner',
   'stepNearMeTitle': 'Explore Victorio Near Me',
-  'stepNearMeSub': 'Find the nearest active Victorio ABC clinic by Bulacan location.',
+  'stepNearMeSub': 'Find the nearest active Victorio ABC clinic by area.',
   'stepNearMeAction': 'Find Clinic',
   'stepMedInfoTitle': 'Save Patient Medical Info & Allergies',
   'stepMedInfoSub': 'Keep weight, allergies, and prior shots ready for nurse QR scanning.',
@@ -1013,6 +1093,57 @@ const Map<String, String> _en = <String, String>{
   'term3Body': 'Patients (or parents/guardians for minors under 18) must keep drug allergies, tetanus history, and weight accurate because Rabies Immunoglobulin (RIG) dosing depends on body weight.',
   'term4Title': '4. Local Demo Environment',
   'term4Body': 'This build runs offline in demo mode with synthetic patient records (Maria Santos · VABC-2026-00481) and no live medical record persistence or payment billing.',
+  'scannerCat23Tab': 'Category II / III',
+  'scannerCat1Tab': 'Category I',
+  'cameraShutterLabel': 'Capture & Preview',
+  'galleryShort': 'Gallery',
+  'scanDetailsLabel': 'Details',
+  'scanDetailsSheetTitle': 'Scan Details',
+  'scanDetailsSheetSubtitle': 'Select animal, bite site, and preview category before capturing.',
+  'pastChecksBtn': 'History',
+  'cat1ModeSubtitle': 'Intact skin with no visible wound or bleeding. Answer quick exposure checks.',
+  'shortSafetyHint': 'Preliminary AI guidance only — verified by a clinician on arrival.',
+  'goalProgressCaption': '{pct}% complete · {left} more to full protection',
+  'goalCompleteCaption': '100% complete · Full PEP series finished',
+  'bookingConfirmedTitle': 'Appointment Confirmed',
+  'bookingConfirmedSub': 'Your slot at {code} {branch} is reserved for {date} at {slot}.',
+  'doneLabel': 'Done',
+  'medicalSavedTitle': 'Medical QR Updated',
+  'medicalSavedSub': 'Clinic nurses will see your updated weight, allergies, and contact on scan.',
+  'triageLoggedTitle': 'Pre-Visit Check Ready',
+  'cat1CalmTitle': 'Low-Risk Check Logged',
+  'cat1CalmSub': 'No wound photo needed. Wash the area with soap and water for 15 minutes and confirm with a clinician if unsure.',
+  'medicalProfileRowTitle': 'Medical Intake & Identity',
+  'medicalProfileRowSub': '{weight} kg · Blood {blood} · Edit profile',
+  'healthRecordsHeader': 'Health & Clinic',
+  'appAccountHeader': 'App & Account',
+  'upcomingVisitsHeader': 'Upcoming',
+  'pastVisitsHeader': 'Past Visits',
+  'showQrNow': 'Show QR Pass',
+  'bookingStepOfFour': 'Step {step} of 4',
+  'bookingStepReason': 'Reason for Visit',
+  'bookingStepClinic': 'Choose Clinic',
+  'bookingStepSchedule': 'Date & Time',
+  'bookingStepReview': 'Review & Confirm',
+  'visitPrepVaccine': 'PrEP Vaccination',
+  'visitTetanusBooster': 'Anti-Tetanus / Booster',
+  'visitFollowUpSub': 'Scheduled Day 3, 7, or 28 anti-rabies shot',
+  'visitInitialSub': 'New bite or scratch check + vaccine',
+  'visitPrepSub': 'Pre-exposure protection for pet owners & riders',
+  'visitTetanusSub': 'Tetanus toxoid or post-bite booster dose',
+  'visitingForHeader': 'Who is this visit for?',
+  'forMyself': 'Myself',
+  'forDependent': 'Dependent',
+  'dependentNameHint': 'Dependent\'s full name',
+  'searchBranchHint': 'Search branch, city, or area...',
+  'noBranchesMatch': 'No matching branches found.',
+  'morningSlots': 'Morning',
+  'afternoonSlots': 'Afternoon',
+  'changeBtn': 'Change',
+  'clinicNoteLabel': 'Note for clinic team (optional)',
+  'clinicNoteHint': 'e.g., bite time, wound wash, or questions',
+  'whatToBringTitle': 'What to bring',
+  'whatToBringBody': 'Digital QR Pass · Valid ID · Past vaccine card (if any)',
 };
 
 const Map<String, String> _tl = <String, String>{
@@ -1034,7 +1165,7 @@ const Map<String, String> _tl = <String, String>{
   'openCountLabel': '{count} Bukas',
   'urgentNoAccountSubtitle': 'Agarang gabay at klinika kahit walang account.',
   'victorioNearMe': 'Victorio Malapit sa Akin',
-  'bulacanBranches': 'Mga sangay sa Bulacan',
+  'bulacanBranches': 'Mga sangay ng Victorio ABC',
   'firstAidGuest': 'Paunang Lunas (Bisita)',
   'firstAidQuickSubtitle': '15-min hugas · Cat I–III',
   'signUp': 'Mag-sign Up',
@@ -1069,7 +1200,7 @@ const Map<String, String> _tl = <String, String>{
   'barangayMunicipality': 'Barangay at Munisipalidad',
   'barangayHint': 'hal., Poblacion, Baliwag, Bulacan',
   'preferredHomeBranch': 'Napiling Pangunahing Sangay',
-  'qrWorksAllBranches': 'Gumagana ang iyong Digital QR Pass sa lahat ng bukas na sangay ng Victorio ABC sa Bulacan.',
+  'qrWorksAllBranches': 'Gumagana ang iyong Digital QR Pass sa lahat ng bukas na sangay ng Victorio ABC.',
   'newPatient': 'Bagong Pasyente',
   'homePrefix': 'Sangay',
   'agreeLegalLabel': 'Sumasang-ayon ako sa Terms of Service at Privacy Policy (RA 10173) ng Victorio ABC.',
@@ -1189,8 +1320,8 @@ const Map<String, String> _tl = <String, String>{
   'awaitingClinicianCheck': 'Naghihintay ng pagsusuri ng klinika',
   'confirmAppointment': 'Kumpirmahin ang Appointment',
   'visitBookedToast': 'Naka-book sa {code} {branch} · {date} ({slot})',
-  'nearMeSubtitle': 'Pinakamalapit na bukas na klinika sa Bulacan mula sa {area} (demo).',
-  'mapPreviewLabel': 'Mapa ng Klinika sa Bulacan · {area}',
+  'nearMeSubtitle': 'Pinakamalapit na bukas na klinika mula sa {area} (demo).',
+  'mapPreviewLabel': 'Mapa ng Klinika · {area}',
   'mapLegendYou': 'Ikaw',
   'yourCurrentArea': 'Kasalukuyang Lugar Mo (Demo)',
   'useGpsDemo': 'Gamitin ang GPS (Demo)',
@@ -1242,7 +1373,7 @@ const Map<String, String> _tl = <String, String>{
   'saveMedicalInfo': 'I-save ang Medical Info',
   'medicalSavedToast': 'Na-save ang medikal na impormasyon at allergy sa iyong QR.',
   'clinicUtilitiesHeader': 'Mga Kagamitan sa Klinika',
-  'activeBulacanClinics': '{count} bukas na klinika sa Bulacan',
+  'activeBulacanClinics': '{count} bukas na klinika',
   'dohGuideTitle': 'Gabay sa DOH Exposure at Paunang Lunas',
   'dohGuideSubtitle': 'Mga panuntunan ng Cat I, II, III at 15-minutong paghugas',
   'notifPrivacyTitle': 'Mga Paalala at Privacy',
@@ -1295,7 +1426,7 @@ const Map<String, String> _tl = <String, String>{
   'allowPhotos': 'Payagan ang Mga Larawan',
   'photosRationale': 'Tanging ang napiling larawan ng sugat ang babasahin para sa paunang pagsusuri.',
   'allowLocation': 'Payagan ang Lokasyon',
-  'locationRationale': 'Ginagamit ang lokasyon upang hanapin ang pinakamalapit na bukas na klinika sa Bulacan.',
+  'locationRationale': 'Ginagamit ang lokasyon upang hanapin ang pinakamalapit na bukas na klinika.',
   'notNow': 'Hindi Ngayon',
   'settingsTitle': 'Mga Setting',
   'settingsAppearanceHeader': 'Hitsura at Wika',
@@ -1368,7 +1499,7 @@ const Map<String, String> _tl = <String, String>{
   'stepWoundSub': 'Gamitin ang gitnang scan para sa mga tanong o preview ng sugat.',
   'stepWoundAction': 'Buksan ang Suri',
   'stepNearMeTitle': 'Hanapin ang Victorio Malapit sa Akin',
-  'stepNearMeSub': 'Tingnan ang pinakamalapit na bukas na klinika sa Bulacan.',
+  'stepNearMeSub': 'Tingnan ang pinakamalapit na bukas na klinika.',
   'stepNearMeAction': 'Hanapin',
   'stepMedInfoTitle': 'I-save ang Impormasyong Medikal at Allergy',
   'stepMedInfoSub': 'Panatilihing handa ang timbang at allergy para sa pag-scan ng nars.',
@@ -1417,6 +1548,57 @@ const Map<String, String> _tl = <String, String>{
   'term3Body': 'Panatilihing tama ang timbang at allergy dahil nakabatay rito ang tamang dosis ng RIG.',
   'term4Title': '4. Lokal na Demo Mode',
   'term4Body': 'Gumagana ang build na ito offline gamit ang halimbawang datos (Maria Santos · VABC-2026-00481) nang walang live server.',
+  'scannerCat23Tab': 'Category II / III',
+  'scannerCat1Tab': 'Category I',
+  'cameraShutterLabel': 'Kumuha at Silipin',
+  'galleryShort': 'Galeriya',
+  'scanDetailsLabel': 'Detalye',
+  'scanDetailsSheetTitle': 'Detalye ng Pag-scan',
+  'scanDetailsSheetSubtitle': 'Piliin ang hayop, bahagi ng katawan, at preview bago kumuha ng larawan.',
+  'pastChecksBtn': 'Kasaysayan',
+  'cat1ModeSubtitle': 'Buong balat na walang sugat o dugo. Sagutin ang maikling tsek.',
+  'shortSafetyHint': 'Paunang gabay lang ng AI — susuriin ng nars o doktor pagdating.',
+  'goalProgressCaption': '{pct}% tapos · {left} na lang para sa buong proteksyon',
+  'goalCompleteCaption': '100% tapos · Kumpleto na ang seryeng PEP',
+  'bookingConfirmedTitle': 'Kumpirmado ang Appointment',
+  'bookingConfirmedSub': 'Nakareserba ang iyong bisita sa {code} {branch} sa {date} nang {slot}.',
+  'doneLabel': 'Tapos',
+  'medicalSavedTitle': 'Na-update ang Medical QR',
+  'medicalSavedSub': 'Makikita agad ng nars ang iyong timbang, allergy, at emergency contact pag-scan.',
+  'triageLoggedTitle': 'Handa ang Paunang Tsek',
+  'cat1CalmTitle': 'Naitala ang Low-Risk na Tsek',
+  'cat1CalmSub': 'Hindi kailangan ng larawan. Hugasan ng sabon at tubig nang 15 minuto at magpatingin kung hindi sigurado.',
+  'medicalProfileRowTitle': 'Impormasyong Medikal at Profile',
+  'medicalProfileRowSub': '{weight} kg · Dugo {blood} · I-edit ang info',
+  'healthRecordsHeader': 'Kalusugan at Klinika',
+  'appAccountHeader': 'App at Account',
+  'upcomingVisitsHeader': 'Paparating',
+  'pastVisitsHeader': 'Mga Nakaraan',
+  'showQrNow': 'Ipakita ang QR Pass',
+  'bookingStepOfFour': 'Hakbang {step} sa 4',
+  'bookingStepReason': 'Dahilan ng Bisita',
+  'bookingStepClinic': 'Piliin ang Klinika',
+  'bookingStepSchedule': 'Petsa at Oras',
+  'bookingStepReview': 'Suriin at Kumpirmahin',
+  'visitPrepVaccine': 'Bakuna na PrEP',
+  'visitTetanusBooster': 'Anti-Tetanus / Booster',
+  'visitFollowUpSub': 'Naka-iskedyul na turok sa Araw 3, 7, o 28',
+  'visitInitialSub': 'Bagong kagat o kalmot na tsek + bakuna',
+  'visitPrepSub': 'Proteksyon bago makagat para sa may alagang hayop',
+  'visitTetanusSub': 'Bakunang anti-tetanus o booster pagkatapos makagat',
+  'visitingForHeader': 'Para kanino ang bisitang ito?',
+  'forMyself': 'Para sa Akin',
+  'forDependent': 'Para sa Kasama / Anak',
+  'dependentNameHint': 'Buong pangalan ng pasyente',
+  'searchBranchHint': 'Maghanap ng sangay o lugar...',
+  'noBranchesMatch': 'Walang nahanap na tugmang sangay.',
+  'morningSlots': 'Umaga',
+  'afternoonSlots': 'Hapon',
+  'changeBtn': 'Palitan',
+  'clinicNoteLabel': 'Tala para sa klinika (opsyonal)',
+  'clinicNoteHint': 'hal., oras ng kagat, paghugas, o tanong',
+  'whatToBringTitle': 'Mga dapat dalhin',
+  'whatToBringBody': 'Digital QR Pass · Valid ID · Dating vaccine card (kung mayroon)',
 };
 
 const Map<String, String> _ceb = <String, String>{
@@ -1438,7 +1620,7 @@ const Map<String, String> _ceb = <String, String>{
   'openCountLabel': '{count} Abli',
   'urgentNoAccountSubtitle': 'Mga himan alang sa dinaliang pag-atiman bisan walay account.',
   'victorioNearMe': 'Victorio Duol Kanako',
-  'bulacanBranches': 'Mga sanga sa Bulacan',
+  'bulacanBranches': 'Mga sanga sa Victorio ABC',
   'firstAidGuest': 'Giya sa Unang Tabang (Bisita)',
   'firstAidQuickSubtitle': '15-min hugas · Cat I–III',
   'signUp': 'Pag-sign Up',
@@ -1473,7 +1655,7 @@ const Map<String, String> _ceb = <String, String>{
   'barangayMunicipality': 'Barangay ug Munisipyo',
   'barangayHint': 'pananglitan, Poblacion, Baliwag, Bulacan',
   'preferredHomeBranch': 'Gipiling Pangunang Sanga',
-  'qrWorksAllBranches': 'Ang imong Digital QR Pass magamit sa tanang abli nga sanga sa Victorio ABC sa Bulacan.',
+  'qrWorksAllBranches': 'Ang imong Digital QR Pass magamit sa tanang abli nga sanga sa Victorio ABC.',
   'newPatient': 'Bag-ong Pasyente',
   'homePrefix': 'Sanga',
   'agreeLegalLabel': 'Mouyon ko sa Terms of Service ug Privacy Policy (RA 10173) sa Victorio ABC.',
@@ -1593,8 +1775,8 @@ const Map<String, String> _ceb = <String, String>{
   'awaitingClinicianCheck': 'Naghulat sa pagsusi sa klinika',
   'confirmAppointment': 'Kumpirmaha ang Appointment',
   'visitBookedToast': 'Naka-book sa {code} {branch} · {date} ({slot})',
-  'nearMeSubtitle': 'Pinakaduol nga abli nga klinika sa Bulacan gikan sa {area} (demo).',
-  'mapPreviewLabel': 'Mapa sa Klinika sa Bulacan · {area}',
+  'nearMeSubtitle': 'Pinakaduol nga abli nga klinika gikan sa {area} (demo).',
+  'mapPreviewLabel': 'Mapa sa Klinika · {area}',
   'mapLegendYou': 'Ikaw',
   'yourCurrentArea': 'Imong Lugar Karon (Demo)',
   'useGpsDemo': 'Gamita ang GPS (Demo)',
@@ -1646,7 +1828,7 @@ const Map<String, String> _ceb = <String, String>{
   'saveMedicalInfo': 'I-save ang Medical Info',
   'medicalSavedToast': 'Na-save ang medikal nga impormasyon ug allergy sa imong QR.',
   'clinicUtilitiesHeader': 'Mga Himan sa Klinika',
-  'activeBulacanClinics': '{count} ka abli nga klinika sa Bulacan',
+  'activeBulacanClinics': '{count} ka abli nga klinika',
   'dohGuideTitle': 'Giya sa DOH Exposure ug Unang Tabang',
   'dohGuideSubtitle': 'Lagda sa Cat I, II, III ug 15-minutos nga paghugas',
   'notifPrivacyTitle': 'Mga Pahinumdom ug Privacy',
@@ -1699,7 +1881,7 @@ const Map<String, String> _ceb = <String, String>{
   'allowPhotos': 'Tugoti ang Mga Litrato',
   'photosRationale': 'Ang gipili lang nimo nga litrato sa samad ang basahon para sa pagsusi.',
   'allowLocation': 'Tugoti ang Lokasyon',
-  'locationRationale': 'Gamiton ang lokasyon aron makita ang pinakaduol nga abli nga klinika sa Bulacan.',
+  'locationRationale': 'Gamiton ang lokasyon aron makita ang pinakaduol nga abli nga klinika.',
   'notNow': 'Dili Karon',
   'settingsTitle': 'Mga Setting',
   'settingsAppearanceHeader': 'Hitsura ug Pinulongan',
@@ -1772,7 +1954,7 @@ const Map<String, String> _ceb = <String, String>{
   'stepWoundSub': 'Gamita ang tunga nga scan para sa mga pangutana o preview.',
   'stepWoundAction': 'Ablihi ang Susi',
   'stepNearMeTitle': 'Susiha ang Victorio Duol Kanako',
-  'stepNearMeSub': 'Pangitaa ang pinakaduol nga abli nga klinika sa Bulacan.',
+  'stepNearMeSub': 'Pangitaa ang pinakaduol nga abli nga klinika.',
   'stepNearMeAction': 'Pangitaa',
   'stepMedInfoTitle': 'I-save ang Medical Info ug Allergy',
   'stepMedInfoSub': 'Andama ang timbang ug allergy alang sa QR scan sa nars.',
@@ -1821,6 +2003,57 @@ const Map<String, String> _ceb = <String, String>{
   'term3Body': 'Ipadayon nga sakto ang timbang ug allergy tungod kay nakabase niini ang dosis sa RIG.',
   'term4Title': '4. Lokal nga Demo Mode',
   'term4Body': 'Nagdagan kini offline gamit ang sample data (Maria Santos · VABC-2026-00481) ug walay live server.',
+  'scannerCat23Tab': 'Category II / III',
+  'scannerCat1Tab': 'Category I',
+  'cameraShutterLabel': 'Kuhaa ug Tan-awa',
+  'galleryShort': 'Galeriya',
+  'scanDetailsLabel': 'Detalye',
+  'scanDetailsSheetTitle': 'Detalye sa Pag-scan',
+  'scanDetailsSheetSubtitle': 'Pilia ang hayop, bahin sa lawas, ug preview sa dili pa mokuha ug litrato.',
+  'pastChecksBtn': 'Kasaysayan',
+  'cat1ModeSubtitle': 'Buo nga panit nga walay samad o dugo. Tubaga ang dali nga pagsusi.',
+  'shortSafetyHint': 'Paunang giya lang sa AI — susihon sa klinika pag-abot.',
+  'goalProgressCaption': '{pct}% nahuman · {left} na lang alang sa kompleto nga proteksyon',
+  'goalCompleteCaption': '100% nahuman · Kompleto na ang serye sa PEP',
+  'bookingConfirmedTitle': 'Nakumpirma ang Appointment',
+  'bookingConfirmedSub': 'Nakareserba ang imong bisita sa {code} {branch} karong {date} sa {slot}.',
+  'doneLabel': 'Human',
+  'medicalSavedTitle': 'Na-update ang Medical QR',
+  'medicalSavedSub': 'Makita dayon sa nars ang bag-ong timbang, allergy, ug emergency contact.',
+  'triageLoggedTitle': 'Andam ang Paunang Pagsusi',
+  'cat1CalmTitle': 'Narekord ang Low-Risk nga Pagsusi',
+  'cat1CalmSub': 'Walay litrato nga gikinahanglan. Hugasi ug sabon ug tubig sulod sa 15 minutos.',
+  'medicalProfileRowTitle': 'Impormasyong Medikal ug Profile',
+  'medicalProfileRowSub': '{weight} kg · Dugo {blood} · Usba ang info',
+  'healthRecordsHeader': 'Panglawas ug Klinika',
+  'appAccountHeader': 'App ug Account',
+  'upcomingVisitsHeader': 'Umaabot',
+  'pastVisitsHeader': 'Mga Miagi',
+  'showQrNow': 'Ipakita ang QR Pass',
+  'bookingStepOfFour': 'Lakang {step} sa 4',
+  'bookingStepReason': 'Hinungdan sa Bisita',
+  'bookingStepClinic': 'Pilia ang Klinika',
+  'bookingStepSchedule': 'Petsa ug Oras',
+  'bookingStepReview': 'Susiha ug Kumpirmaha',
+  'visitPrepVaccine': 'Bakuna nga PrEP',
+  'visitTetanusBooster': 'Anti-Tetanus / Booster',
+  'visitFollowUpSub': 'Naka-iskedyul nga bakuna sa Adlaw 3, 7, o 28',
+  'visitInitialSub': 'Bag-ong pinaakan o garas nga pagsusi + bakuna',
+  'visitPrepSub': 'Proteksyon sa dili pa mapaakan para sa tag-iya ug iro',
+  'visitTetanusSub': 'Tetanus toxoid o booster human sa pinaakan',
+  'visitingForHeader': 'Para kang kinsa kini nga bisita?',
+  'forMyself': 'Alang Kanako',
+  'forDependent': 'Para sa Dependent',
+  'dependentNameHint': 'Tibuok ngalan sa pasyente',
+  'searchBranchHint': 'Pangita ug sanga o lugar...',
+  'noBranchesMatch': 'Walay nakit-an nga sanga.',
+  'morningSlots': 'Buntag',
+  'afternoonSlots': 'Hapon',
+  'changeBtn': 'Ilisi',
+  'clinicNoteLabel': 'Mubo nga sulat alang sa klinika (opsyonal)',
+  'clinicNoteHint': 'pananglitan, oras sa pinaakan o pangutana',
+  'whatToBringTitle': 'Unsa ang dad-on',
+  'whatToBringBody': 'Digital QR Pass · Valid ID · Karaang vaccine card (kon naa)',
 };
 
 const Map<String, String> _ilo = <String, String>{
@@ -1842,7 +2075,7 @@ const Map<String, String> _ilo = <String, String>{
   'openCountLabel': '{count} Lukat',
   'urgentNoAccountSubtitle': 'Dagus a ramit uray awan pay ti account.',
   'victorioNearMe': 'Victorio Asideg Kaniak',
-  'bulacanBranches': 'Sangay idiay Bulacan',
+  'bulacanBranches': 'Sangay ti Victorio ABC',
   'firstAidGuest': 'Umuna a Tulong (Bisita)',
   'firstAidQuickSubtitle': '15-min ugas · Cat I–III',
   'signUp': 'Ag-sign Up',
@@ -1877,7 +2110,7 @@ const Map<String, String> _ilo = <String, String>{
   'barangayMunicipality': 'Barangay ken Munisipalidad',
   'barangayHint': 'kas koma, Poblacion, Baliwag, Bulacan',
   'preferredHomeBranch': 'Kayat a Kangrunaan a Sangay',
-  'qrWorksAllBranches': 'Agobra ti Digital QR Pass kadagiti amin a lukat a sangay ti Victorio ABC idiay Bulacan.',
+  'qrWorksAllBranches': 'Agobra ti Digital QR Pass kadagiti amin a lukat a sangay ti Victorio ABC.',
   'newPatient': 'Baro a Pasyente',
   'homePrefix': 'Sangay',
   'agreeLegalLabel': 'Umanamongak iti Terms of Service ken Privacy Policy (RA 10173) ti Victorio ABC.',
@@ -1997,8 +2230,8 @@ const Map<String, String> _ilo = <String, String>{
   'awaitingClinicianCheck': 'Agur-uray ti sukimat ti klinika',
   'confirmAppointment': 'Pasingkedan ti Appointment',
   'visitBookedToast': 'Naka-book idiay {code} {branch} · {date} ({slot})',
-  'nearMeSubtitle': 'Kaasidegan a lukat a klinika idiay Bulacan manipud {area} (demo).',
-  'mapPreviewLabel': 'Mapa ti Klinika idiay Bulacan · {area}',
+  'nearMeSubtitle': 'Kaasidegan a lukat a klinika manipud {area} (demo).',
+  'mapPreviewLabel': 'Mapa ti Klinika · {area}',
   'mapLegendYou': 'Sika',
   'yourCurrentArea': 'Agdama a Lugarmo (Demo)',
   'useGpsDemo': 'Usaren ti GPS (Demo)',
@@ -2050,7 +2283,7 @@ const Map<String, String> _ilo = <String, String>{
   'saveMedicalInfo': 'I-save ti Medical Info',
   'medicalSavedToast': 'Naitalimeng ti medikal nga impormasyon ken allergy iti QR mo.',
   'clinicUtilitiesHeader': 'Ramit ti Klinika',
-  'activeBulacanClinics': '{count} a lukat a klinika idiay Bulacan',
+  'activeBulacanClinics': '{count} a lukat a klinika',
   'dohGuideTitle': 'Giya ti DOH Exposure ken Umuna a Tulong',
   'dohGuideSubtitle': 'Pagannurotan ti Cat I, II, III ken 15-minuto a panagugas',
   'notifPrivacyTitle': 'Palagip ken Privacy',
@@ -2176,7 +2409,7 @@ const Map<String, String> _ilo = <String, String>{
   'stepWoundSub': 'Usaren ti tengnga a scan para iti saludsod wenno preview.',
   'stepWoundAction': 'Luktan',
   'stepNearMeTitle': 'Biroken ti Victorio Asideg Kaniak',
-  'stepNearMeSub': 'Kitaen ti kaasidegan a lukat a klinika idiay Bulacan.',
+  'stepNearMeSub': 'Kitaen ti kaasidegan a lukat a klinika.',
   'stepNearMeAction': 'Biroken',
   'stepMedInfoTitle': 'I-save ti Medical Info ken Allergy',
   'stepMedInfoSub': 'Isagana ti timbang ken allergy para iti QR scan ti nars.',
@@ -2225,4 +2458,55 @@ const Map<String, String> _ilo = <String, String>{
   'term3Body': 'Pagtalinaeden nga umno ti timbang ken allergy ta maibasar ditoy ti dosis ti RIG.',
   'term4Title': '4. Lokal a Demo Mode',
   'term4Body': 'Agobra daytoy offline babaen ti sample data (Maria Santos · VABC-2026-00481).',
+  'scannerCat23Tab': 'Category II / III',
+  'scannerCat1Tab': 'Category I',
+  'cameraShutterLabel': 'Alaen ken Kitaen',
+  'galleryShort': 'Galeriya',
+  'scanDetailsLabel': 'Detalye',
+  'scanDetailsSheetTitle': 'Detalye ti Panag-scan',
+  'scanDetailsSheetSubtitle': 'Pilien ti ayop, paset ti bagi, ken preview sakbay nga agala ti ladawan.',
+  'pastChecksBtn': 'Pakasaritaan',
+  'cat1ModeSubtitle': 'Sibubukel a kudil nga awan sugat wenno dara. Sungbatan ti ababa a tsek.',
+  'shortSafetyHint': 'Umuna a giya ti AI laeng — sukimaten ti klinika inton dumteng.',
+  'goalProgressCaption': '{pct}% nalpas · {left} pay para iti naan-anay a salaknib',
+  'goalCompleteCaption': '100% nalpas · Kompleto ti serye ti PEP',
+  'bookingConfirmedTitle': 'Napasingkedan ti Appointment',
+  'bookingConfirmedSub': 'Nailista ti bisitam idiay {code} {branch} inton {date} iti {slot}.',
+  'doneLabel': 'Nalpas',
+  'medicalSavedTitle': 'Na-update ti Medical QR',
+  'medicalSavedSub': 'Makitanto a dagus ti nars ti timbang ken allergy mo.',
+  'triageLoggedTitle': 'Nakasagana ti Umuna a Tsek',
+  'cat1CalmTitle': 'Nairekord ti Low-Risk a Tsek',
+  'cat1CalmSub': 'Saan a masapul ti ladawan. Ugasen ti sabon ken danum iti 15 a minuto.',
+  'medicalProfileRowTitle': 'Impormasyon Medikal ken Profile',
+  'medicalProfileRowSub': '{weight} kg · Dara {blood} · Baliwan',
+  'healthRecordsHeader': 'Salun-at ken Klinika',
+  'appAccountHeader': 'App ken Account',
+  'upcomingVisitsHeader': 'Sumaruno',
+  'pastVisitsHeader': 'Napalabas',
+  'showQrNow': 'Ipakita ti QR Pass',
+  'bookingStepOfFour': 'Addang {step} iti 4',
+  'bookingStepReason': 'Rason ti Bisita',
+  'bookingStepClinic': 'Pilien ti Klinika',
+  'bookingStepSchedule': 'Petsa ken Oras',
+  'bookingStepReview': 'Kitaen ken Pasingkedan',
+  'visitPrepVaccine': 'Bakuna a PrEP',
+  'visitTetanusBooster': 'Anti-Tetanus / Booster',
+  'visitFollowUpSub': 'Naka-iskedyul a turok iti Aldaw 3, 7, wenno 28',
+  'visitInitialSub': 'Baro a kagat wenno karamot a tsek + bakuna',
+  'visitPrepSub': 'Salaknib sakbay ti kagat para kadagiti agtaraken',
+  'visitTetanusSub': 'Anti-tetanus wenno booster kalpasan ti kagat',
+  'visitingForHeader': 'Para asino daytoy a bisita?',
+  'forMyself': 'Para Kaniak',
+  'forDependent': 'Para iti Kaduwa / Anak',
+  'dependentNameHint': 'Sibubukel a nagan ti pasyente',
+  'searchBranchHint': 'Agsapul ti sangay wenno lugar...',
+  'noBranchesMatch': 'Awan ti nasarakan a sangay.',
+  'morningSlots': 'Bigat',
+  'afternoonSlots': 'Malem',
+  'changeBtn': 'Sukatan',
+  'clinicNoteLabel': 'Palagip para iti klinika (opsyonal)',
+  'clinicNoteHint': 'kas koma, oras ti kagat wenno saludsod',
+  'whatToBringTitle': 'Dagiti masapul nga awiten',
+  'whatToBringBody': 'Digital QR Pass · Valid ID · Daan a vaccine card (no adda)',
 };

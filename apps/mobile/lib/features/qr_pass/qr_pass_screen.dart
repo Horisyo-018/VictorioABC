@@ -13,7 +13,7 @@ import '../../core/widgets/qr_pass_matrix.dart';
 import '../../core/widgets/vabc_card.dart';
 import '../profile/medical_qr_sheet.dart';
 
-/// Digital QR Vaccination Passport + Apple Wallet-inspired pass layout (Tab 1).
+/// Digital QR Vaccination Passport above the fold (Apple Wallet pattern — Jakob's Law).
 class QrPassScreen extends StatefulWidget {
   const QrPassScreen({required this.state, super.key});
 
@@ -53,32 +53,17 @@ class _QrPassScreenState extends State<QrPassScreen> {
     final nextDose = widget.state.nextScheduledDose;
     final attachedTriage = widget.state.attachedPendingTriage;
     final boostActive = _manualBrightnessBoost ?? widget.state.autoBoostQr;
+    final hasAllergy = medical.allergiesDisplay != 'None known';
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(18, pad.top + 16, 18, pad.bottom + 80),
+      padding: EdgeInsets.fromLTRB(18, pad.top + 14, 18, pad.bottom + 80),
       children: <Widget>[
-        VabcEntrance(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              VabcSectionHeader(
-                title: s.qrEyebrow,
-                padding: const EdgeInsets.only(bottom: 4),
-              ),
-              Text(
-                s.qrTitle,
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                s.qrSubtitle,
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ],
-          ),
+        Text(
+          s.qrTitle,
+          style: Theme.of(context).textTheme.headlineMedium,
         ),
-        const SizedBox(height: 16),
-        // Apple Wallet-inspired Digital Passport card (keeps pure white QR quiet zone even in Dark Mode)
+        const SizedBox(height: 12),
+        // Apple Wallet-inspired Digital Passport card (QR immediately above the fold)
         Container(
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
@@ -152,7 +137,7 @@ class _QrPassScreenState extends State<QrPassScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     Text(
                       patient.fullName,
                       style: const TextStyle(
@@ -201,12 +186,16 @@ class _QrPassScreenState extends State<QrPassScreen> {
                                   color: VabcColors.mint,
                                 ),
                                 const SizedBox(width: 5),
-                                Text(
-                                  s.copyId,
-                                  style: const TextStyle(
-                                    color: VabcColors.mint,
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
+                                Flexible(
+                                  child: Text(
+                                    s.copyId,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: VabcColors.mint,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -224,7 +213,7 @@ class _QrPassScreenState extends State<QrPassScreen> {
                 color: boostActive ? Colors.white : p.surface,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
-                  vertical: 20,
+                  vertical: 18,
                 ),
                 child: Column(
                   children: <Widget>[
@@ -249,7 +238,7 @@ class _QrPassScreenState extends State<QrPassScreen> {
                         size: 196,
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     Text(
                       s.homeBranchLine(
                         patient.homeBranchCode,
@@ -315,68 +304,21 @@ class _QrPassScreenState extends State<QrPassScreen> {
           ),
         ),
         const SizedBox(height: 16),
+        // Chunk 2: Single scannable Medical Intake summary card (Miller's Law)
         VabcCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      s.medicalIntakeInQr,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => widget.state.setTab(4),
-                    style: TextButton.styleFrom(
-                      foregroundColor: p.ceruleanText,
-                    ),
-                    child: Text(s.editInfo),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: _MiniMedicalStat(
-                      label: s.weightLabel,
-                      value: '${medical.weightKg.toStringAsFixed(1)} kg',
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _MiniMedicalStat(
-                      label: s.bloodLabel,
-                      value: medical.bloodType,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _MiniMedicalStat(
-                      label: s.tetanusLabel,
-                      value: medical.lastTetanusShot,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
               AccentInfoStrip(
-                accentColor: medical.allergiesDisplay == 'None known'
-                    ? p.mintText
-                    : p.cat3Fg,
-                backgroundColor: medical.allergiesDisplay == 'None known'
-                    ? p.mintSoft
-                    : p.cat3Bg,
+                accentColor: hasAllergy ? p.cat3Fg : p.mintText,
+                backgroundColor: hasAllergy ? p.cat3Bg : p.mintSoft,
                 child: Text(
-                  s.allergiesPrefix(medical.allergiesDisplay),
+                  '${medical.weightKg.toStringAsFixed(1)} kg · ${medical.bloodType} · ${s.allergiesPrefix(medical.allergiesDisplay)}',
                   style: TextStyle(
                     fontSize: 13,
+                    fontFeatures: VabcTheme.tabular,
                     fontWeight: FontWeight.w700,
-                    color: medical.allergiesDisplay == 'None known'
-                        ? p.mintText
-                        : p.cat3Fg,
+                    color: hasAllergy ? p.cat3Fg : p.mintText,
                   ),
                 ),
               ),
@@ -384,6 +326,9 @@ class _QrPassScreenState extends State<QrPassScreen> {
               TactileButton(
                 child: OutlinedButton.icon(
                   onPressed: () => showMedicalQrSheet(context, widget.state),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                  ),
                   icon: const Icon(CupertinoIcons.qrcode_viewfinder, size: 18),
                   label: Text(s.openFullMedicalQr),
                 ),
@@ -391,8 +336,8 @@ class _QrPassScreenState extends State<QrPassScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 16),
-        if (attachedTriage != null)
+        if (attachedTriage != null) ...<Widget>[
+          const SizedBox(height: 16),
           DashedBorderBox(
             backgroundColor: p.surface,
             child: Column(
@@ -406,6 +351,7 @@ class _QrPassScreenState extends State<QrPassScreen> {
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ),
+                    const SizedBox(width: 8),
                     InlineStatusLabel(
                       label: s.triageStatus(attachedTriage.status),
                       color: p.navyText,
@@ -426,83 +372,9 @@ class _QrPassScreenState extends State<QrPassScreen> {
                 ),
               ],
             ),
-          )
-        else
-          VabcCard(
-            child: Row(
-              children: <Widget>[
-                const VabcTintedIconBox(
-                  icon: Icons.document_scanner_outlined,
-                  size: 38,
-                  radius: 10,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    s.noUnverifiedWoundHint,
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => widget.state.setTab(2),
-                  style: TextButton.styleFrom(
-                    foregroundColor: p.ceruleanText,
-                  ),
-                  child: Text(s.woundCheckAction),
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _MiniMedicalStat extends StatelessWidget {
-  const _MiniMedicalStat({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = VabcColors.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: p.canvas,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: p.border.withValues(alpha: 0.65),
-          width: 0.6,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            label.toUpperCase(),
-            style: TextStyle(
-              fontSize: 10.5,
-              letterSpacing: 0.5,
-              fontWeight: FontWeight.w700,
-              color: p.textMuted,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              fontFeatures: VabcTheme.tabular,
-              color: p.heading,
-            ),
           ),
         ],
-      ),
+      ],
     );
   }
 }

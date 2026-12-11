@@ -6,8 +6,12 @@ import 'package:victorio_abc_mobile/core/config/app_strings.dart';
 import 'package:victorio_abc_mobile/core/config/models.dart';
 import 'package:victorio_abc_mobile/core/services/app_state.dart';
 import 'package:victorio_abc_mobile/core/theme/app_colors.dart';
+import 'package:victorio_abc_mobile/core/widgets/clinical_tag.dart';
 import 'package:victorio_abc_mobile/core/widgets/qr_pass_matrix.dart';
 import 'package:victorio_abc_mobile/core/widgets/victorio_logo.dart';
+import 'package:victorio_abc_mobile/features/appointments/book_visit_sheet.dart';
+import 'package:victorio_abc_mobile/features/branches/victorio_near_me_sheet.dart';
+import 'package:victorio_abc_mobile/features/profile/medical_profile_editor_screen.dart';
 import 'package:victorio_abc_mobile/features/profile/profile_screen.dart';
 import 'package:victorio_abc_mobile/features/settings/settings_screen.dart';
 import 'package:victorio_abc_mobile/features/wound_triage/wound_check_screen.dart';
@@ -59,7 +63,7 @@ void main() {
       expect(find.textContaining('Patient Portal'), findsNothing);
       expect(find.text('Preview'), findsOneWidget);
       expect(find.text('Need Urgent Care Right Now?'), findsOneWidget);
-      expect(find.text('5 Open'), findsOneWidget);
+      expect(find.text('10 Open'), findsOneWidget);
       expect(find.text('Sign Up'), findsOneWidget);
       expect(find.text('Sign In'), findsOneWidget);
       expect(find.textContaining('Privacy Policy'), findsNothing);
@@ -230,7 +234,7 @@ void main() {
   );
 
   testWidgets(
-    'center circular Wound Check supports Cat I questionnaire and Just-in-Time camera permission rationale',
+    'center circular Wound Check opens Camera-first in Category II/III mode, supports Just-in-Time camera permission, and switches to Category I',
     (tester) async {
       final state = VabcAppState(startAuthenticated: true);
       await tester.pumpWidget(VictorioAbcApp(state: state));
@@ -239,6 +243,13 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Wound Check'));
       await tester.pumpAndSettle();
 
+      // Category II / III is active first, showing the Camera Viewfinder and clean History row.
+      expect(find.text('Category II / III'), findsOneWidget);
+      expect(find.text('Category I'), findsOneWidget);
+      expect(find.text('Camera Viewfinder Preview'), findsOneWidget);
+      expect(find.text('History'), findsOneWidget);
+      expect(find.text('History (2)'), findsNothing);
+
       final woundScrollable = find
           .descendant(
             of: find.byType(WoundCheckScreen),
@@ -246,10 +257,13 @@ void main() {
           )
           .first;
 
-      final cat1Btn = find.text(
-        'Submit Category I Assessment (No Photo Needed)',
-      );
-      await _scrollToSafeBandAndTap(tester, cat1Btn, woundScrollable);
+      final captureBtn = find.bySemanticsLabel('Capture & Preview');
+      expect(captureBtn, findsOneWidget);
+      await _scrollToSafeBandAndTap(tester, captureBtn, woundScrollable);
+
+      expect(find.text('Allow Camera Access'), findsOneWidget);
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
 
       final attachBtn = find.text('Attach to QR Pass & Book Visit');
       await tester.scrollUntilVisible(
@@ -260,30 +274,30 @@ void main() {
       await tester.pumpAndSettle();
       expect(attachBtn, findsOneWidget);
 
-      final captureBtn = find.text('Capture & Preview');
-      await _scrollToSafeBandAndTap(
-        tester,
-        captureBtn,
-        woundScrollable,
-        scrollDown: false,
-      );
-
-      expect(find.text('Allow Camera Access'), findsOneWidget);
-      await tester.tap(find.text('Continue'));
+      // Switch to Category I mode (pinned above scroll) -> shows intact-skin questions and submits calmly
+      await tester.tap(find.text('Category I'));
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        attachBtn,
-        140,
-        scrollable: woundScrollable,
+      final cat1Scrollable = find
+          .descendant(
+            of: find.byType(WoundCheckScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      final cat1Btn = find.text(
+        'Submit Category I Assessment (No Photo Needed)',
       );
+      await _scrollToSafeBandAndTap(tester, cat1Btn, cat1Scrollable);
+
+      // Peak-End calm confirmation sheet appears for Category I
+      expect(find.text('Low-Risk Check Logged'), findsOneWidget);
+      await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
-      expect(attachBtn, findsOneWidget);
     },
   );
 
   testWidgets(
-    'Profile tab supports medical QR scan, cardless grey legal footer, and in-app Delete Account',
+    'Profile hub opens Medical Profile Editor cleanly, supports medical QR scan, cardless grey legal footer, and in-app Delete Account',
     (tester) async {
       final state = VabcAppState(startAuthenticated: true);
       await tester.pumpWidget(VictorioAbcApp(state: state));
@@ -298,6 +312,28 @@ void main() {
             matching: find.byType(Scrollable),
           )
           .first;
+
+      // Dedicated Medical Intake & Identity editor saves cleanly with Peak-End sheet
+      await _scrollToSafeBandAndTap(
+        tester,
+        find.text('Medical Intake & Identity'),
+        profileScrollable,
+      );
+      expect(find.byType(MedicalProfileEditorScreen), findsOneWidget);
+      final editorScroll = find
+          .descendant(
+            of: find.byType(MedicalProfileEditorScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await _scrollToSafeBandAndTap(
+        tester,
+        find.text('Save Medical Info'),
+        editorScroll,
+      );
+      expect(find.text('Medical QR Updated'), findsOneWidget);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
 
       await _scrollToSafeBandAndTap(
         tester,
@@ -626,7 +662,7 @@ void main() {
 
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.text('MGA HIMAN SA KLINIKA'), findsOneWidget);
+      expect(find.text('APP UG ACCOUNT'), findsOneWidget);
       expect(find.text('Mga Setting'), findsOneWidget);
 
       state.signOut();
@@ -664,6 +700,17 @@ void main() {
       state.signInDemo();
       await tester.pumpAndSettle();
       expect(find.textContaining('Kamusta,'), findsOneWidget);
+
+      await tester.tap(find.text('QR Pass'));
+      await tester.pumpAndSettle();
+      expect(find.text('Digital QR Vaccination Passport'), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('Suri ng Sugat'));
+      await tester.pumpAndSettle();
+      expect(find.text('Category II / III'), findsOneWidget);
+      expect(find.text('Category I'), findsOneWidget);
+      await tester.tap(find.text('Category I'));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.text('Bisita'));
       await tester.pumpAndSettle();
@@ -705,6 +752,136 @@ void main() {
 
       // Trailing status label sits flush against the right card padding instead of stranded mid-row.
       expect(tester.getTopRight(statusFinder).dx, greaterThanOrEqualTo(340));
+
+      // Home Quick Actions avoids duplicating QR Pass tab while keeping clinics & first aid.
+      expect(find.text('Medical Info QR'), findsNothing);
+      expect(find.text('Victorio Near Me'), findsOneWidget);
+      expect(find.text('First-Aid Guide'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'branch catalog exposes all 10 official clinics and ranks nearest by Haversine distance',
+    (tester) async {
+      final state = VabcAppState();
+      final names = state.activeBranches.map((b) => b.name).toList();
+      expect(names, <String>[
+        'Baliwag',
+        'Sta. Maria',
+        'DRT',
+        'Sto. Niño',
+        'Poblacion',
+        'Redsoil',
+        'Mayamot',
+        'Cefels',
+        'Paso de Blas',
+        'Jordan Plains',
+      ]);
+
+      state.setSelectedArea('Antipolo');
+      expect(state.branchesByDistance.first.branch.name, 'Mayamot');
+      expect(state.branchesByDistance.first.branch.code, 'BR-007');
+    },
+  );
+
+  testWidgets(
+    'guided 4-step booking wizard filters 10 clinics, groups slots, and shows What to bring checklist',
+    (tester) async {
+      final state = VabcAppState(startAuthenticated: true);
+      await tester.pumpWidget(VictorioAbcApp(state: state));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Book Visit'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Step 1 of 4'), findsOneWidget);
+      await tester.tap(find.text('PrEP Vaccination'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Step 2 of 4'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, 'Mayamot');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('BR-007 · Mayamot (Antipolo)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Step 3 of 4'), findsOneWidget);
+      final sheetList = find
+          .descendant(
+            of: find.byType(BookVisitSheet),
+            matching: find.byType(ListView),
+          )
+          .first;
+      await tester.drag(sheetList, const Offset(0, -180));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('03:00 PM'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Step 4 of 4'), findsOneWidget);
+      expect(find.text('What to bring'), findsOneWidget);
+      expect(find.text('BR-007 · Mayamot (Antipolo)'), findsOneWidget);
+
+      await tester.tap(find.text('Confirm Clinic Appointment'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Appointment Confirmed'), findsOneWidget);
+      expect(state.appointments.first.branchCode, 'BR-007');
+      expect(state.appointments.first.timeSlot, '03:00 PM');
+    },
+  );
+
+  testWidgets(
+    'SelectableBox chips keep exact bounds without layout shift when selecting areas',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final state = VabcAppState(startAuthenticated: true);
+      await tester.pumpWidget(VictorioAbcApp(state: state));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(CupertinoIcons.location));
+      await tester.pumpAndSettle();
+
+      final sheetList = find
+          .descendant(
+            of: find.byType(VictorioNearMeSheet),
+            matching: find.byType(ListView),
+          )
+          .first;
+      await tester.drag(sheetList, const Offset(0, -160));
+      await tester.pumpAndSettle();
+
+      final initialRects = <String, Rect>{
+        for (final area in VabcAppState.nearMeAreas)
+          area: tester.getRect(find.widgetWithText(SelectableBox, area)),
+      };
+
+      for (final targetArea in const <String>[
+        'Redsoil',
+        'Meycauayan',
+        'Valenzuela',
+        'Novaliches',
+      ]) {
+        await tester.tap(find.widgetWithText(SelectableBox, targetArea));
+        await tester.pumpAndSettle();
+
+        for (final area in VabcAppState.nearMeAreas) {
+          final currentRect = tester.getRect(
+            find.widgetWithText(SelectableBox, area),
+          );
+          expect(
+            currentRect,
+            initialRects[area],
+            reason: 'Selecting $targetArea shifted $area',
+          );
+        }
+      }
     },
   );
 }

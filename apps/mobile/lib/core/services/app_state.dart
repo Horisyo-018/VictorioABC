@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 
 import '../config/app_strings.dart';
@@ -27,12 +29,16 @@ class VabcAppState extends ChangeNotifier {
   static const String regimenName = 'DOH 2-Site Intradermal (Days 0, 3, 7, 28)';
   static const DohCategory verifiedRegimenCategory = DohCategory.cat2;
   static const List<String> nearMeAreas = <String>[
+    'Sta. Maria',
     'Baliwag',
-    'Santa Maria',
-    'Pandi',
     'DRT',
+    'Sto. Niño',
     'Meycauayan',
-    'Pulilan',
+    'Redsoil',
+    'Antipolo',
+    'Caloocan',
+    'Valenzuela',
+    'Novaliches',
   ];
 
   bool _isAuthenticated;
@@ -82,76 +88,170 @@ class VabcAppState extends ChangeNotifier {
     conditions: <String>['Asthma'],
   );
 
+  static const List<String> _defaultSlots = <String>[
+    '08:30 AM',
+    '10:00 AM',
+    '11:00 AM',
+    '01:30 PM',
+    '03:00 PM',
+    '04:00 PM',
+  ];
+
   final List<ClinicBranch> _branches = const <ClinicBranch>[
     ClinicBranch(
       code: 'BR-001',
       name: 'Baliwag',
+      area: 'Baliwag',
       municipality: 'Baliwag, Bulacan',
-      address: 'DRT Highway, Brgy. Bagong Nayon, Baliwag',
-      hours: 'Daily · 8:00 AM – 6:00 PM',
-      contactNo: '(044) 766-1021',
+      address: '347 Benigno S. Aquino Avenue, Baliwag, Bulacan',
+      hours: 'Open Daily · 8:00 AM – 5:00 PM',
+      contactNo: '0993 326 9641',
       status: BranchStatus.active,
-      availableSlots: <String>[
-        '08:30 AM',
-        '10:00 AM',
-        '01:30 PM',
-        '03:30 PM',
-      ],
+      availableSlots: _defaultSlots,
+      lat: 14.9556,
+      lng: 120.9009,
+      mapsQuery: '347 Benigno S. Aquino Avenue, Baliwag, Bulacan',
+      facebookUrl: 'https://www.facebook.com/profile.php?id=61582587141902',
     ),
     ClinicBranch(
       code: 'BR-002',
-      name: 'Santa Maria',
-      municipality: 'Santa Maria, Bulacan',
-      address: 'Gov. F. Halili Ave., Poblacion, Santa Maria',
-      hours: 'Daily · 8:00 AM – 6:00 PM',
-      contactNo: '(044) 815-4402',
+      name: 'Sta. Maria',
+      area: 'Sta. Maria',
+      municipality: 'Sta. Maria, Bulacan',
+      address: 'Santa Maria Bypass Rd, Sta. Maria, Bulacan',
+      hours: 'Open Daily · 8:00 AM – 5:00 PM',
+      contactNo: '0945 437 8284',
       status: BranchStatus.active,
-      availableSlots: <String>['09:00 AM', '11:00 AM', '02:00 PM', '04:00 PM'],
+      availableSlots: _defaultSlots,
+      lat: 14.8238,
+      lng: 120.9545,
+      mapsQuery: 'RXF3+GR7, Santa Maria Bypass Rd, Santa Maria, Bulacan',
+      facebookUrl: 'https://www.facebook.com/profile.php?id=61590283871799',
     ),
     ClinicBranch(
       code: 'BR-003',
-      name: 'Pandi',
-      municipality: 'Pandi, Bulacan',
-      address: 'Bunsuran I National Rd., Pandi',
-      hours: 'Mon–Sat · 8:00 AM – 5:00 PM',
-      contactNo: '(044) 661-3190',
+      name: 'DRT',
+      area: 'DRT',
+      municipality: 'Doña Remedios Trinidad, Bulacan',
+      address:
+          '201 M. Valte Road, Pulong Sampalok, Doña Remedios Trinidad, Bulacan',
+      hours: 'Open Daily · 8:00 AM – 5:00 PM',
+      contactNo: '0975 186 1541',
       status: BranchStatus.active,
-      availableSlots: <String>['08:30 AM', '10:30 AM', '02:30 PM'],
+      availableSlots: _defaultSlots,
+      lat: 14.9964,
+      lng: 121.0853,
+      mapsQuery:
+          '201 M. Valte Road, Pulong Sampalok, Doña Remedios Trinidad, Bulacan',
+      facebookUrl:
+          'https://www.facebook.com/p/Victorio-Animal-Bite-Center-DRT-Bulacan-61580980903304/',
     ),
     ClinicBranch(
       code: 'BR-004',
-      name: 'Doña Remedios Trinidad',
-      municipality: 'DRT, Bulacan',
-      address: 'Pulong Sampaloc Town Center, DRT',
-      hours: 'Mon–Sat · 8:00 AM – 5:00 PM',
-      contactNo: '(044) 901-2245',
+      name: 'Sto. Niño',
+      area: 'Sto. Niño',
+      municipality: 'Bulacan',
+      address: 'Sto. Niño, Bulacan (Main Highway)',
+      hours: 'Open Daily · 8:00 AM – 5:00 PM',
+      contactNo: '0945 437 8284',
       status: BranchStatus.active,
-      availableSlots: <String>['09:00 AM', '11:30 AM', '02:00 PM'],
+      availableSlots: _defaultSlots,
+      lat: 14.7842,
+      lng: 120.9854,
+      mapsQuery: 'Victorio Animal Bite Center Sto. Nino Bulacan',
     ),
     ClinicBranch(
       code: 'BR-005',
-      name: 'Meycauayan',
+      name: 'Poblacion',
+      area: 'Meycauayan',
       municipality: 'Meycauayan, Bulacan',
-      address: 'McArthur Highway, Calvario, Meycauayan',
-      hours: 'Daily · 8:00 AM – 7:00 PM',
-      contactNo: '(044) 701-8834',
+      address:
+          '009 Pacheco Street, Calvario / Poblacion, Meycauayan, 3020 Bulacan',
+      hours: 'Open Daily · 8:00 AM – 5:00 PM',
+      contactNo: '0910 190 9050',
       status: BranchStatus.active,
-      availableSlots: <String>[
-        '08:30 AM',
-        '10:00 AM',
-        '01:00 PM',
-        '04:30 PM',
-      ],
+      availableSlots: _defaultSlots,
+      lat: 14.7369,
+      lng: 120.9606,
+      mapsQuery: '009 Pacheco Street, Calvario, Meycauayan, 3020 Bulacan',
+      facebookUrl:
+          'https://www.facebook.com/p/VICTORIO-Animal-Bite-Center-POBLACION-MEYCAUAYAN-61572101825058/',
     ),
     ClinicBranch(
       code: 'BR-006',
-      name: 'Pulilan (Opening Soon)',
-      municipality: 'Pulilan, Bulacan',
-      address: 'Cutcot Junction, Pulilan',
-      hours: 'Temporarily Closed for Fit-Out',
-      contactNo: '(044) 000-0000',
-      status: BranchStatus.tempClosed,
-      availableSlots: <String>[],
+      name: 'Redsoil',
+      area: 'Redsoil',
+      municipality: 'Bulacan / North Metro Manila',
+      address: 'Redsoil Commercial Area, Bulacan / North Metro Manila',
+      hours: 'Open Daily · 8:00 AM – 5:00 PM',
+      contactNo: '0951 773 4066',
+      status: BranchStatus.active,
+      availableSlots: _defaultSlots,
+      lat: 14.7695,
+      lng: 121.0215,
+      mapsQuery: 'Victorio Animal Bite Center Redsoil',
+    ),
+    ClinicBranch(
+      code: 'BR-007',
+      name: 'Mayamot',
+      area: 'Antipolo',
+      municipality: 'Antipolo, Rizal',
+      address: 'Marcos Highway, Barangay Mayamot, Antipolo, Rizal',
+      hours: 'Open Daily · 8:00 AM – 5:00 PM',
+      contactNo: '0945 331 1310',
+      status: BranchStatus.active,
+      availableSlots: _defaultSlots,
+      lat: 14.6238,
+      lng: 121.1162,
+      mapsQuery: 'Victorio Animal Bite Center Mayamot Antipolo Rizal',
+    ),
+    ClinicBranch(
+      code: 'BR-008',
+      name: 'Cefels',
+      area: 'Caloocan',
+      municipality: 'Caloocan, Metro Manila',
+      address:
+          'Flojems Building Second Floor, Cefels, Caloocan, 1427 Metro Manila',
+      hours: 'Open Daily · 8:00 AM – 5:00 PM',
+      contactNo: '0945 331 1310',
+      status: BranchStatus.active,
+      availableSlots: _defaultSlots,
+      lat: 14.7566,
+      lng: 121.0445,
+      mapsQuery:
+          'Flojems Building Second Floor, Cefels, Caloocan, 1427 Metro Manila',
+      facebookUrl:
+          'https://www.facebook.com/p/Victorio-Animal-Bite-Center-Cefels-Caloocan-61591528577336/',
+    ),
+    ClinicBranch(
+      code: 'BR-009',
+      name: 'Paso de Blas',
+      area: 'Valenzuela',
+      municipality: 'Valenzuela City, Metro Manila',
+      address:
+          'Paso de Blas Road, Barangay Paso de Blas, Valenzuela City, Metro Manila',
+      hours: 'Open Daily · 8:00 AM – 5:00 PM',
+      contactNo: '0951 773 4066',
+      status: BranchStatus.active,
+      availableSlots: _defaultSlots,
+      lat: 14.7069,
+      lng: 120.9997,
+      mapsQuery: 'Victorio Animal Bite Center Paso de Blas Valenzuela City',
+    ),
+    ClinicBranch(
+      code: 'BR-010',
+      name: 'Jordan Plains',
+      area: 'Novaliches',
+      municipality: 'Novaliches, Quezon City',
+      address: 'Jordan Plains, Barangay Sta. Monica, Novaliches, Quezon City',
+      hours: 'Open Daily · 8:00 AM – 5:00 PM',
+      contactNo: '0945 331 1310',
+      status: BranchStatus.active,
+      availableSlots: _defaultSlots,
+      lat: 14.7289,
+      lng: 121.0378,
+      mapsQuery:
+          'Victorio Animal Bite Center Jordan Plains Novaliches Quezon City',
     ),
   ];
 
@@ -182,7 +282,7 @@ class VabcAppState extends ChangeNotifier {
       scheduledDateLabel: 'Today · Dec 06, 2026',
       status: PepDoseStatus.dueToday,
       branchCode: 'BR-002',
-      branchName: 'Santa Maria',
+      branchName: 'Sta. Maria',
       administeredBy: null,
       channels: <String>['SMS', 'Email', 'Push'],
     ),
@@ -231,7 +331,7 @@ class VabcAppState extends ChangeNotifier {
     const ClinicAppointment(
       id: 'APT-2026-304',
       branchCode: 'BR-002',
-      branchName: 'Santa Maria',
+      branchName: 'Sta. Maria',
       visitType: 'Follow-Up PEP Dose (Day 7)',
       dateLabel: 'Today · Dec 06, 2026',
       timeSlot: '02:00 PM',
@@ -265,7 +365,7 @@ class VabcAppState extends ChangeNotifier {
       id: 'NTF-1',
       title: 'PEP Dose 3 (Day 7) Due Today',
       body:
-          'Present QR Pass VABC-2026-00481 at BR-002 Santa Maria (02:00 PM) or any active Victorio ABC branch.',
+          'Present QR Pass VABC-2026-00481 at BR-002 Sta. Maria (02:00 PM) or any active Victorio ABC branch.',
       timestampLabel: '07:00 AM · Automated Daily Reminder',
       channels: <String>['SMS', 'Email', 'Push'],
       isRead: false,
@@ -275,7 +375,7 @@ class VabcAppState extends ChangeNotifier {
       id: 'NTF-2',
       title: 'Cross-Branch Booking Confirmed',
       body:
-          'Your Day 7 PEP dose visit at Victorio ABC Santa Maria (BR-002) is confirmed for 02:00 PM.',
+          'Your Day 7 PEP dose visit at Victorio ABC Sta. Maria (BR-002) is confirmed for 02:00 PM.',
       timestampLabel: 'Yesterday · 04:15 PM',
       channels: <String>['Push', 'Email'],
       isRead: false,
@@ -417,78 +517,27 @@ class VabcAppState extends ChangeNotifier {
     };
   }
 
-  /// Estimated distance matrix across Bulacan branches for Victorio Near Me.
+  /// Haversine distance ranking across all 10 Victorio ABC branches.
   List<BranchDistanceEstimate> get branchesByDistance {
-    const distanceMap = <String, Map<String, double>>{
-      'Baliwag': <String, double>{
-        'BR-001': 1.2,
-        'BR-006': 5.4,
-        'BR-003': 11.8,
-        'BR-002': 19.6,
-        'BR-004': 24.0,
-        'BR-005': 31.2,
-      },
-      'Santa Maria': <String, double>{
-        'BR-002': 1.5,
-        'BR-003': 9.4,
-        'BR-005': 12.1,
-        'BR-001': 19.6,
-        'BR-006': 21.8,
-        'BR-004': 26.5,
-      },
-      'Pandi': <String, double>{
-        'BR-003': 1.1,
-        'BR-002': 9.4,
-        'BR-001': 11.8,
-        'BR-006': 14.5,
-        'BR-005': 19.2,
-        'BR-004': 23.0,
-      },
-      'DRT': <String, double>{
-        'BR-004': 2.4,
-        'BR-001': 24.0,
-        'BR-003': 23.0,
-        'BR-002': 26.5,
-        'BR-006': 28.4,
-        'BR-005': 39.0,
-      },
-      'Meycauayan': <String, double>{
-        'BR-005': 1.4,
-        'BR-002': 12.1,
-        'BR-003': 19.2,
-        'BR-001': 31.2,
-        'BR-006': 33.6,
-        'BR-004': 39.0,
-      },
-      'Pulilan': <String, double>{
-        'BR-006': 1.0,
-        'BR-001': 5.4,
-        'BR-003': 14.5,
-        'BR-002': 21.8,
-        'BR-004': 28.4,
-        'BR-005': 33.6,
-      },
-    };
+    ClinicBranch origin = _branches.first;
+    for (final b in _branches) {
+      if (b.area == _selectedArea || b.name == _selectedArea) {
+        origin = b;
+        break;
+      }
+    }
 
-    const routeHints = <String, String>{
-      'BR-001': 'Via DRT Highway near Baliwag Public Market',
-      'BR-002': 'Via Gov. F. Halili Ave., Poblacion center',
-      'BR-003': 'Via Pandi-Bunsuran Rd., near town plaza',
-      'BR-004': 'Via Pulong Sampaloc Main Rd., town hall side',
-      'BR-005': 'Via McArthur Highway, Calvario crossing',
-      'BR-006': 'Via Cutcot Junction (fit-out in progress)',
-    };
-
-    final weights =
-        distanceMap[_selectedArea] ?? distanceMap['Baliwag'] ?? const <String, double>{};
     final estimates = _branches.map((branch) {
-      final km = weights[branch.code] ?? 15.0;
-      final mins = (km * 2.6).round().clamp(4, 90);
+      final rawKm = branch.code == origin.code
+          ? 0.8
+          : _haversineKm(origin.lat, origin.lng, branch.lat, branch.lng) * 1.25;
+      final km = double.parse(rawKm.toStringAsFixed(1));
+      final mins = (km * 2.8).round().clamp(4, 95);
       return BranchDistanceEstimate(
         branch: branch,
         distanceKm: km,
         travelMinutes: mins,
-        routeHint: routeHints[branch.code] ?? branch.address,
+        routeHint: branch.address,
       );
     }).toList();
 
@@ -499,6 +548,24 @@ class VabcAppState extends ChangeNotifier {
       return a.distanceKm.compareTo(b.distanceKm);
     });
     return estimates;
+  }
+
+  static double _haversineKm(
+    double lat1,
+    double lng1,
+    double lat2,
+    double lng2,
+  ) {
+    const earthKm = 6371.0;
+    final dLat = (lat2 - lat1) * math.pi / 180.0;
+    final dLng = (lng2 - lng1) * math.pi / 180.0;
+    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+        math.cos(lat1 * math.pi / 180.0) *
+            math.cos(lat2 * math.pi / 180.0) *
+            math.sin(dLng / 2) *
+            math.sin(dLng / 2);
+    final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+    return earthKm * c;
   }
 
   void setSelectedArea(String area) {
@@ -729,7 +796,7 @@ class VabcAppState extends ChangeNotifier {
         ClinicAppointment(
           id: 'APT-2026-304',
           branchCode: 'BR-002',
-          branchName: 'Santa Maria',
+          branchName: 'Sta. Maria',
           visitType: 'Follow-Up PEP Dose (Day 7)',
           dateLabel: 'Today · Dec 06, 2026',
           timeSlot: '02:00 PM',
@@ -860,6 +927,8 @@ class VabcAppState extends ChangeNotifier {
     required String dateLabel,
     required String timeSlot,
     required bool attachPendingTriage,
+    String? dependentName,
+    String? visitNote,
   }) {
     _nextIdCounter += 1;
     final pending = latestPendingTriage;
@@ -867,13 +936,20 @@ class VabcAppState extends ChangeNotifier {
       attachTriageToQr(pending.id);
     }
 
+    final trimmedDependent = dependentName?.trim() ?? '';
+    final formattedVisitType = trimmedDependent.isNotEmpty
+        ? '$visitType · For $trimmedDependent'
+        : visitType;
+    final trimmedNote = visitNote?.trim() ?? '';
+    final noteSuffix = trimmedNote.isNotEmpty ? ' Note: $trimmedNote' : '';
+
     _appointments.insert(
       0,
       ClinicAppointment(
         id: 'APT-2026-$_nextIdCounter',
         branchCode: branch.code,
         branchName: branch.name,
-        visitType: visitType,
+        visitType: formattedVisitType,
         dateLabel: dateLabel,
         timeSlot: timeSlot,
         status: 'Booked',
@@ -887,7 +963,7 @@ class VabcAppState extends ChangeNotifier {
         id: 'NTF-$_nextIdCounter',
         title: 'Visit Booked · ${branch.code} ${branch.name}',
         body:
-            '$visitType scheduled for $dateLabel at $timeSlot. Reminders queued.',
+            '$formattedVisitType scheduled for $dateLabel at $timeSlot.$noteSuffix Reminders queued.',
         timestampLabel: _isOfflineMode ? 'Queued Offline' : 'Just now',
         channels: const <String>['Push', 'SMS'],
       ),

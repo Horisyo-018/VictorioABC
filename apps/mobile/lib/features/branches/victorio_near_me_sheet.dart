@@ -58,6 +58,11 @@ class VictorioNearMeSheet extends StatelessWidget {
               estimate.branch.address,
               style: Theme.of(dialogCtx).textTheme.bodyLarge,
             ),
+            const SizedBox(height: 6),
+            Text(
+              '${estimate.branch.hours} · ${estimate.branch.contactNo}',
+              style: Theme.of(dialogCtx).textTheme.bodySmall,
+            ),
             const SizedBox(height: 10),
             AccentInfoStrip(
               accentColor: VabcColors.cerulean,
@@ -128,7 +133,6 @@ class VictorioNearMeSheet extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(16, 10, 12, 8),
                   child: VabcSheetChrome(
                     title: s.victorioNearMe,
-                    subtitle: s.nearMeSubtitle(state.selectedArea),
                     leading: VabcTintedIconBox(
                       icon: CupertinoIcons.location_fill,
                       size: 36,
@@ -143,6 +147,7 @@ class VictorioNearMeSheet extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                     children: <Widget>[
                       _BulacanMapPreview(
+                        branches: state.branches,
                         selectedArea: state.selectedArea,
                         strings: s,
                       ),
@@ -155,8 +160,11 @@ class VictorioNearMeSheet extends StatelessWidget {
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                           ),
-                          TextButton.icon(
-                            onPressed: () async {
+                          const SizedBox(width: 8),
+                          VabcSoftActionButton(
+                            label: s.useGpsDemo,
+                            icon: CupertinoIcons.location_fill,
+                            onTap: () async {
                               final allowed = await ensureDemoPermission(
                                 context,
                                 state,
@@ -171,14 +179,6 @@ class VictorioNearMeSheet extends StatelessWidget {
                                 ),
                               );
                             },
-                            style: TextButton.styleFrom(
-                              foregroundColor: p.ceruleanText,
-                            ),
-                            icon: const Icon(
-                              CupertinoIcons.location_circle,
-                              size: 16,
-                            ),
-                            label: Text(s.useGpsDemo),
                           ),
                         ],
                       ),
@@ -204,6 +204,11 @@ class VictorioNearMeSheet extends StatelessWidget {
                       Text(
                         s.closestClinics,
                         style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        s.nearMeSubtitle(state.selectedArea),
+                        style: Theme.of(context).textTheme.bodySmall,
                       ),
                       const SizedBox(height: 10),
                       ...estimates.asMap().entries.map(
@@ -236,10 +241,12 @@ class VictorioNearMeSheet extends StatelessWidget {
 
 class _BulacanMapPreview extends StatelessWidget {
   const _BulacanMapPreview({
+    required this.branches,
     required this.selectedArea,
     required this.strings,
   });
 
+  final List<ClinicBranch> branches;
   final String selectedArea;
   final VabcStrings strings;
 
@@ -271,6 +278,7 @@ class _BulacanMapPreview extends StatelessWidget {
             Positioned.fill(
               child: CustomPaint(
                 painter: _BulacanMapPainter(
+                  branches: branches,
                   selectedArea: selectedArea,
                   isDark: p.isDark,
                 ),
@@ -364,10 +372,12 @@ class _BulacanMapPreview extends StatelessWidget {
 
 class _BulacanMapPainter extends CustomPainter {
   const _BulacanMapPainter({
+    required this.branches,
     required this.selectedArea,
     required this.isDark,
   });
 
+  final List<ClinicBranch> branches;
   final String selectedArea;
   final bool isDark;
 
@@ -412,32 +422,46 @@ class _BulacanMapPainter extends CustomPainter {
       roadPaint,
     );
 
-    const branchPoints = <String, Offset>{
-      'Baliwag': Offset(0.32, 0.38),
-      'Santa Maria': Offset(0.55, 0.64),
-      'Pandi': Offset(0.47, 0.50),
-      'DRT': Offset(0.75, 0.28),
-      'Meycauayan': Offset(0.62, 0.80),
-      'Pulilan': Offset(0.21, 0.56),
-    };
+    final minLat = branches.fold<double>(
+      branches.first.lat,
+      (prev, b) => b.lat < prev ? b.lat : prev,
+    );
+    final maxLat = branches.fold<double>(
+      branches.first.lat,
+      (prev, b) => b.lat > prev ? b.lat : prev,
+    );
+    final minLng = branches.fold<double>(
+      branches.first.lng,
+      (prev, b) => b.lng < prev ? b.lng : prev,
+    );
+    final maxLng = branches.fold<double>(
+      branches.first.lng,
+      (prev, b) => b.lng > prev ? b.lng : prev,
+    );
+    final latSpan = (maxLat - minLat).abs() < 0.01 ? 0.01 : (maxLat - minLat);
+    final lngSpan = (maxLng - minLng).abs() < 0.01 ? 0.01 : (maxLng - minLng);
+
+    Offset toCanvas(ClinicBranch branch) {
+      final normX = 0.14 + 0.72 * ((branch.lng - minLng) / lngSpan);
+      final normY = 0.16 + 0.68 * (1 - ((branch.lat - minLat) / latSpan));
+      return Offset(size.width * normX, size.height * normY);
+    }
 
     final clinicOuter =
         Paint()..color = isDark ? VabcColors.ceruleanHover : VabcColors.navy;
     final clinicInner = Paint()..color = VabcColors.mint;
-    for (final entry in branchPoints.entries) {
-      final p = Offset(
-        size.width * entry.value.dx,
-        size.height * entry.value.dy,
-      );
-      canvas.drawCircle(p, 7, clinicOuter);
-      canvas.drawCircle(p, 3, clinicInner);
+    ClinicBranch activeBranch = branches.first;
+    for (final branch in branches) {
+      if (branch.area == selectedArea || branch.name == selectedArea) {
+        activeBranch = branch;
+      }
+      final p = toCanvas(branch);
+      canvas.drawCircle(p, 6.5, clinicOuter);
+      canvas.drawCircle(p, 2.8, clinicInner);
     }
 
-    final userRel = branchPoints[selectedArea] ?? const Offset(0.32, 0.38);
-    final userPos = Offset(
-      (size.width * userRel.dx) - 10,
-      (size.height * userRel.dy) + 8,
-    );
+    final originPos = toCanvas(activeBranch);
+    final userPos = Offset(originPos.dx - 10, originPos.dy + 8);
     canvas.drawCircle(
       userPos,
       20,
@@ -453,7 +477,9 @@ class _BulacanMapPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BulacanMapPainter oldDelegate) =>
-      oldDelegate.selectedArea != selectedArea || oldDelegate.isDark != isDark;
+      oldDelegate.branches != branches ||
+      oldDelegate.selectedArea != selectedArea ||
+      oldDelegate.isDark != isDark;
 }
 
 class _NearestBranchCard extends StatelessWidget {
@@ -489,7 +515,7 @@ class _NearestBranchCard extends StatelessWidget {
             children: <Widget>[
               Expanded(
                 child: Text(
-                  '${branch.code} · ${branch.name}',
+                  '${branch.code} · ${branch.displayName}',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
@@ -531,6 +557,23 @@ class _NearestBranchCard extends StatelessWidget {
           Text(
             '${branch.hours} · ${branch.contactNo}',
             style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: <Widget>[
+              Icon(
+                Icons.verified_user_outlined,
+                size: 13.5,
+                color: p.mintText,
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  branch.services,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           Row(

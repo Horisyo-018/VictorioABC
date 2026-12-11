@@ -286,24 +286,39 @@ class ClinicBranch {
   const ClinicBranch({
     required this.code,
     required this.name,
+    required this.area,
     required this.municipality,
     required this.address,
     required this.hours,
     required this.contactNo,
     required this.status,
     required this.availableSlots,
+    required this.lat,
+    required this.lng,
+    this.services = 'PEP · PrEP · Cat III ERIG/HRIG · Tetanus',
+    this.mapsQuery = '',
+    this.facebookUrl = '',
   });
 
   final String code;
   final String name;
+  final String area;
   final String municipality;
   final String address;
   final String hours;
   final String contactNo;
   final BranchStatus status;
   final List<String> availableSlots;
+  final double lat;
+  final double lng;
+  final String services;
+  final String mapsQuery;
+  final String facebookUrl;
 
   bool get isBookable => status == BranchStatus.active;
+
+  String get displayName =>
+      area.toLowerCase() == name.toLowerCase() ? name : '$name ($area)';
 }
 
 /// Branch paired with estimated distance & travel time from a chosen area.

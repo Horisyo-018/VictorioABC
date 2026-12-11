@@ -365,145 +365,187 @@ class _PatientBottomBar extends StatelessWidget {
 
     return SafeArea(
       top: false,
-      child: SizedBox(
-        height: 88,
-        child: Stack(
-          alignment: Alignment.bottomCenter,
-          children: <Widget>[
-            VabcFrostedBar(
-              opacity: p.isDark ? 0.90 : 0.88,
-              blurSigma: 24,
-              border: Border(
-                top: BorderSide(
-                  color: p.border.withValues(alpha: 0.65),
-                  width: 0.5,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+        child: SizedBox(
+          height: 82,
+          child: Stack(
+            alignment: Alignment.bottomCenter,
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              VabcFrostedBar(
+                backgroundColor: p.isDark ? p.surfaceElevated : p.surface,
+                opacity: p.isDark ? 0.88 : 0.90,
+                blurSigma: 26,
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(
+                  color: p.isDark
+                      ? Colors.white.withValues(alpha: 0.12)
+                      : p.border.withValues(alpha: 0.72),
+                  width: 0.9,
                 ),
-              ),
-              child: SizedBox(
-                height: 66,
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: _NavTabButton(
-                          icon: CupertinoIcons.house,
-                          activeIcon: CupertinoIcons.house_fill,
-                          label: s.navHome,
-                          selected: currentTab == 0,
-                          onTap: () => onSelectTab(0),
+                boxShadow: p.isDark
+                    ? <BoxShadow>[
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.45),
+                          blurRadius: 26,
+                          spreadRadius: -2,
+                          offset: const Offset(0, 10),
                         ),
-                      ),
-                      Expanded(
-                        child: _NavTabButton(
-                          icon: CupertinoIcons.qrcode,
-                          activeIcon: CupertinoIcons.qrcode,
-                          label: s.navQrPass,
-                          selected: currentTab == 1,
-                          onTap: () => onSelectTab(1),
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.22),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
                         ),
-                      ),
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.bottomCenter,
-                          child: Padding(
-                            padding: const EdgeInsets.only(bottom: 5),
-                            child: AnimatedDefaultTextStyle(
-                              duration: reduce
-                                  ? Duration.zero
-                                  : VabcMotion.quick,
-                              style: TextStyle(
-                                fontSize: 11,
-                                letterSpacing: -0.05,
-                                fontWeight: isScannerActive
-                                    ? FontWeight.w700
-                                    : FontWeight.w600,
-                                color: isScannerActive
-                                    ? p.heading
-                                    : p.ceruleanText,
+                      ]
+                    : <BoxShadow>[
+                        BoxShadow(
+                          color: VabcColors.navyDark.withValues(alpha: 0.14),
+                          blurRadius: 24,
+                          spreadRadius: -2,
+                          offset: const Offset(0, 10),
+                        ),
+                        BoxShadow(
+                          color: VabcColors.navyDark.withValues(alpha: 0.06),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                child: SizedBox(
+                  height: 64,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: _NavTabButton(
+                            icon: CupertinoIcons.house,
+                            activeIcon: CupertinoIcons.house_fill,
+                            label: s.navHome,
+                            selected: currentTab == 0,
+                            onTap: () => onSelectTab(0),
+                          ),
+                        ),
+                        Expanded(
+                          child: _NavTabButton(
+                            icon: CupertinoIcons.qrcode,
+                            activeIcon: CupertinoIcons.qrcode,
+                            label: s.navQrPass,
+                            selected: currentTab == 1,
+                            onTap: () => onSelectTab(1),
+                          ),
+                        ),
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.bottomCenter,
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 5),
+                              child: AnimatedDefaultTextStyle(
+                                duration: reduce
+                                    ? Duration.zero
+                                    : VabcMotion.quick,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  letterSpacing: -0.05,
+                                  fontWeight: isScannerActive
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                  color: isScannerActive
+                                      ? p.heading
+                                      : p.ceruleanText,
+                                ),
+                                child: Text(
+                                  s.navScan,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
-                              child: Text(s.navScan),
                             ),
                           ),
                         ),
-                      ),
-                      Expanded(
-                        child: _NavTabButton(
-                          icon: CupertinoIcons.calendar,
-                          activeIcon: CupertinoIcons.calendar_today,
-                          label: s.navVisits,
-                          selected: currentTab == 3,
-                          onTap: () => onSelectTab(3),
+                        Expanded(
+                          child: _NavTabButton(
+                            icon: CupertinoIcons.calendar,
+                            activeIcon: CupertinoIcons.calendar_today,
+                            label: s.navVisits,
+                            selected: currentTab == 3,
+                            onTap: () => onSelectTab(3),
+                          ),
                         ),
-                      ),
-                      Expanded(
-                        child: _NavTabButton(
-                          icon: CupertinoIcons.person,
-                          activeIcon: CupertinoIcons.person_fill,
-                          label: s.navProfile,
-                          selected: currentTab == 4,
-                          onTap: () => onSelectTab(4),
+                        Expanded(
+                          child: _NavTabButton(
+                            icon: CupertinoIcons.person,
+                            activeIcon: CupertinoIcons.person_fill,
+                            label: s.navProfile,
+                            selected: currentTab == 4,
+                            onTap: () => onSelectTab(4),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            Positioned(
-              top: 0,
-              child: TactilePress(
-                onTap: () => onSelectTab(2),
-                pressScale: 0.93,
-                heavyHaptic: true,
-                semanticButton: true,
-                semanticLabel: s.woundCheckSemantic,
-                child: AnimatedContainer(
-                  duration: reduce ? Duration.zero : VabcMotion.quick,
-                  curve: VabcMotion.easeOut,
-                  width: 66,
-                  height: 66,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: isScannerActive
-                          ? const <Color>[VabcColors.navy, VabcColors.navyDark]
-                          : const <Color>[
-                              VabcColors.cerulean,
-                              VabcColors.ceruleanHover,
-                            ],
-                    ),
-                    border: Border.all(
-                      color: isScannerActive ? VabcColors.mint : p.surface,
-                      width: 3.5,
-                    ),
-                    boxShadow: <BoxShadow>[
-                      BoxShadow(
-                        color: (isScannerActive
-                                ? VabcColors.navyDark
-                                : VabcColors.ceruleanHover)
-                            .withValues(alpha: p.isDark ? 0.42 : 0.30),
-                        blurRadius: 14,
-                        offset: const Offset(0, 5),
+              Positioned(
+                top: 0,
+                child: TactilePress(
+                  onTap: () => onSelectTab(2),
+                  pressScale: 0.93,
+                  heavyHaptic: true,
+                  semanticButton: true,
+                  semanticLabel: s.woundCheckSemantic,
+                  child: AnimatedContainer(
+                    duration: reduce ? Duration.zero : VabcMotion.quick,
+                    curve: VabcMotion.easeOut,
+                    width: 58,
+                    height: 58,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: isScannerActive
+                            ? const <Color>[
+                                VabcColors.navy,
+                                VabcColors.navyDark,
+                              ]
+                            : const <Color>[
+                                VabcColors.cerulean,
+                                VabcColors.ceruleanHover,
+                              ],
                       ),
-                      BoxShadow(
-                        color: VabcColors.navy.withValues(alpha: 0.1),
-                        blurRadius: 3,
-                        offset: const Offset(0, 1),
+                      border: Border.all(
+                        color: isScannerActive
+                            ? VabcColors.mint
+                            : (p.isDark ? p.surfaceElevated : p.surface),
+                        width: 3.0,
                       ),
-                    ],
-                  ),
-                  child: Icon(
-                    Icons.document_scanner_rounded,
-                    size: 29,
-                    color: isScannerActive ? VabcColors.mint : Colors.white,
+                      boxShadow: <BoxShadow>[
+                        BoxShadow(
+                          color: (isScannerActive
+                                  ? VabcColors.navyDark
+                                  : VabcColors.ceruleanHover)
+                              .withValues(alpha: p.isDark ? 0.42 : 0.30),
+                          blurRadius: 14,
+                          offset: const Offset(0, 5),
+                        ),
+                        BoxShadow(
+                          color: VabcColors.navy.withValues(alpha: 0.1),
+                          blurRadius: 3,
+                          offset: const Offset(0, 1),
+                        ),
+                      ],
+                    ),
+                    child: Icon(
+                      Icons.document_scanner_rounded,
+                      size: 26,
+                      color: isScannerActive ? VabcColors.mint : Colors.white,
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -536,35 +578,49 @@ class _NavTabButton extends StatelessWidget {
       pressScale: 0.92,
       semanticButton: true,
       semanticLabel: label,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: <Widget>[
-          AnimatedScale(
-            scale: selected && !reduce ? 1.06 : 1.0,
-            duration: reduce ? Duration.zero : VabcMotion.quick,
-            curve: VabcMotion.easeOut,
-            child: Icon(
-              selected ? activeIcon : icon,
-              size: 22,
-              color: color,
+      child: AnimatedContainer(
+        duration: reduce ? Duration.zero : VabcMotion.quick,
+        curve: VabcMotion.easeOut,
+        margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        decoration: BoxDecoration(
+          color: selected
+              ? (p.isDark
+                  ? VabcColors.cerulean.withValues(alpha: 0.22)
+                  : p.ceruleanSoft.withValues(alpha: 0.85))
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            AnimatedScale(
+              scale: selected && !reduce ? 1.06 : 1.0,
+              duration: reduce ? Duration.zero : VabcMotion.quick,
+              curve: VabcMotion.easeOut,
+              child: Icon(
+                selected ? activeIcon : icon,
+                size: 21,
+                color: color,
+              ),
             ),
-          ),
-          const SizedBox(height: 3),
-          AnimatedDefaultTextStyle(
-            duration: reduce ? Duration.zero : VabcMotion.quick,
-            style: TextStyle(
-              fontSize: 11,
-              letterSpacing: -0.05,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: color,
+            const SizedBox(height: 2),
+            AnimatedDefaultTextStyle(
+              duration: reduce ? Duration.zero : VabcMotion.quick,
+              style: TextStyle(
+                fontSize: 10.5,
+                letterSpacing: -0.05,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: color,
+              ),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

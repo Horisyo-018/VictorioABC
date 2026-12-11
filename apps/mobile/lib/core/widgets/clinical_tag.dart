@@ -76,7 +76,8 @@ class AccentInfoStrip extends StatelessWidget {
   }
 }
 
-/// Tactile rectangular 10px-radius option selector replacing rounded pill chips.
+/// Tactile rectangular 10px-radius option selector with zero layout shift on select.
+/// Fixed border width, font weight, and optional icon keep width/height constant.
 class SelectableBox extends StatelessWidget {
   const SelectableBox({
     required this.label,
@@ -109,59 +110,59 @@ class SelectableBox extends StatelessWidget {
             : p.textPrimary;
     final border = selected
         ? VabcColors.cerulean
-        : p.border.withValues(alpha: 0.85);
+        : p.border.withValues(alpha: 0.72);
 
-    return TactilePress(
-      onTap: enabled ? onTap : null,
-      pressScale: 0.96,
-      borderRadius: BorderRadius.circular(10),
-      semanticLabel: label,
-      semanticButton: true,
-      child: AnimatedContainer(
-        duration: reduce ? Duration.zero : VabcMotion.quick,
-        curve: VabcMotion.easeOut,
-        constraints: const BoxConstraints(minHeight: 44),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: border, width: selected ? 1.5 : 0.9),
-          boxShadow: selected && enabled
-              ? <BoxShadow>[
-                  BoxShadow(
-                    color: VabcColors.cerulean.withValues(
-                      alpha: p.isDark ? 0.22 : 0.14,
+    return Semantics(
+      selected: selected,
+      child: TactilePress(
+        onTap: enabled ? onTap : null,
+        pressScale: 0.96,
+        borderRadius: BorderRadius.circular(10),
+        semanticLabel: label,
+        semanticButton: true,
+        child: AnimatedContainer(
+          duration: reduce ? Duration.zero : VabcMotion.quick,
+          curve: VabcMotion.easeOut,
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: border, width: 1.5),
+            boxShadow: selected && enabled
+                ? <BoxShadow>[
+                    BoxShadow(
+                      color: VabcColors.cerulean.withValues(
+                        alpha: p.isDark ? 0.22 : 0.14,
+                      ),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
                     ),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
+                  ]
+                : const <BoxShadow>[],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (icon != null) ...<Widget>[
+                Icon(icon, size: 15, color: fg),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    letterSpacing: -0.1,
+                    fontWeight: FontWeight.w600,
+                    color: fg,
                   ),
-                ]
-              : const <BoxShadow>[],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            if (icon != null) ...<Widget>[
-              Icon(icon, size: 15, color: fg),
-              const SizedBox(width: 6),
-            ] else if (selected) ...<Widget>[
-              Icon(Icons.check_rounded, size: 15, color: fg),
-              const SizedBox(width: 6),
-            ],
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13,
-                  letterSpacing: -0.1,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: fg,
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

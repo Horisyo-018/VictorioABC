@@ -386,15 +386,11 @@ class _AuthScreenState extends State<AuthScreen>
             ),
             Tooltip(
               message: s.previewTooltip,
-              child: TextButton.icon(
-                onPressed: widget.state.signInDemo,
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(44, 44),
-                  foregroundColor: p.textSecondary,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                ),
-                icon: const Icon(CupertinoIcons.eye, size: 15),
-                label: Text(s.preview),
+              child: VabcSoftActionButton(
+                label: s.preview,
+                icon: CupertinoIcons.eye,
+                tone: VabcActionTone.neutral,
+                onTap: widget.state.signInDemo,
               ),
             ),
           ],
@@ -677,7 +673,7 @@ class _AuthScreenState extends State<AuthScreen>
                 (b) => DropdownMenuItem<ClinicBranch>(
                   value: b,
                   child: Text(
-                    '${b.code} · ${b.name}',
+                    '${b.code} · ${b.displayName}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),

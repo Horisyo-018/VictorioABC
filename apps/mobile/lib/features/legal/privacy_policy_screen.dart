@@ -434,7 +434,7 @@ class _AccessibilitySupportSheetState
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Email: support@victorioabc.ph\nPhone: (044) 766-1021 (Daily · 8:00 AM – 6:00 PM)\nMain Desk: Baliwag, Bulacan',
+                    'Email: support@victorioabc.ph\nPhone: 0993 326 9641 (Open Daily · 8:00 AM – 5:00 PM)\nMain Desk: Baliwag, Bulacan',
                     style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                           fontSize: 13.5,
                           height: 1.45,

@@ -215,7 +215,7 @@ Future<void> showBranchPickerSheet(BuildContext context, VabcAppState state) {
                                   backgroundColor: p.snackBarBg,
                                   content: Text(
                                     s.branchUpdatedToast(
-                                      '${branch.code} · ${branch.name}',
+                                      '${branch.code} · ${branch.displayName}',
                                     ),
                                   ),
                                 ),
@@ -223,7 +223,7 @@ Future<void> showBranchPickerSheet(BuildContext context, VabcAppState state) {
                             },
                             pressScale: 0.985,
                             semanticButton: true,
-                            semanticLabel: '${branch.code} ${branch.name}',
+                            semanticLabel: '${branch.code} ${branch.displayName}',
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 14,
@@ -248,7 +248,7 @@ Future<void> showBranchPickerSheet(BuildContext context, VabcAppState state) {
                                           CrossAxisAlignment.start,
                                       children: <Widget>[
                                         Text(
-                                          '${branch.code} · ${branch.name}',
+                                          '${branch.code} · ${branch.displayName}',
                                           style: Theme.of(context)
                                               .textTheme
                                               .titleMedium,

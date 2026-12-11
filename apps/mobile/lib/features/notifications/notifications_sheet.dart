@@ -43,15 +43,32 @@ class NotificationsSheet extends StatelessWidget {
                 VabcSheetChrome(
                   title: s.remindersTitle,
                   subtitle: s.remindersSubtitle,
-                  trailing: TextButton(
-                    onPressed: state.unreadNotificationsCount > 0
-                        ? state.markAllNotificationsRead
-                        : null,
-                    style: TextButton.styleFrom(
-                      foregroundColor: p.ceruleanText,
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        '${state.unreadNotificationsCount} ${s.unread}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: state.unreadNotificationsCount > 0
+                                  ? p.ceruleanText
+                                  : p.textMuted,
+                            ),
+                      ),
                     ),
-                    child: Text(s.markAllRead),
-                  ),
+                    const SizedBox(width: 8),
+                    VabcSoftActionButton(
+                      label: s.markAllRead,
+                      icon: CupertinoIcons.checkmark_alt_circle,
+                      onTap: state.unreadNotificationsCount > 0
+                          ? state.markAllNotificationsRead
+                          : null,
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 ConstrainedBox(

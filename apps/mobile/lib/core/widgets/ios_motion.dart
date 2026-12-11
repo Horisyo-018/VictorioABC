@@ -13,9 +13,9 @@ class VabcMotion {
   static const Curve easeOut = Cubic(0.23, 1, 0.32, 1);
   static const Curve iosSheet = Cubic(0.32, 0.72, 0, 1);
 
-  static const Duration press = Duration(milliseconds: 110);
-  static const Duration quick = Duration(milliseconds: 180);
-  static const Duration standard = Duration(milliseconds: 260);
+  static const Duration press = Duration(milliseconds: 100);
+  static const Duration quick = Duration(milliseconds: 160);
+  static const Duration standard = Duration(milliseconds: 240);
 
   static bool hapticsEnabled = true;
   static bool forceReduceMotion = false;
@@ -247,6 +247,8 @@ class VabcFrostedBar extends StatelessWidget {
     this.opacity = 0.84,
     this.blurSigma = 20,
     this.border,
+    this.borderRadius,
+    this.boxShadow,
     super.key,
   });
 
@@ -255,34 +257,53 @@ class VabcFrostedBar extends StatelessWidget {
   final double opacity;
   final double blurSigma;
   final Border? border;
+  final BorderRadius? borderRadius;
+  final List<BoxShadow>? boxShadow;
 
   @override
   Widget build(BuildContext context) {
     final p = VabcColors.of(context);
     final effectiveBg = backgroundColor ?? p.surface;
     final highContrast = MediaQuery.highContrastOf(context);
+    final radius = borderRadius;
     if (highContrast) {
       return DecoratedBox(
         decoration: BoxDecoration(
           color: effectiveBg,
           border: border,
+          borderRadius: radius,
+          boxShadow: boxShadow,
         ),
         child: child,
       );
     }
 
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: effectiveBg.withValues(alpha: opacity),
-            border: border,
-          ),
-          child: child,
+    final inner = BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: effectiveBg.withValues(alpha: opacity),
+          border: border,
+          borderRadius: radius,
         ),
+        child: child,
       ),
     );
+
+    if (radius != null) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: boxShadow,
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: inner,
+        ),
+      );
+    }
+
+    return ClipRect(child: inner);
   }
 }
 
@@ -581,4 +602,254 @@ Future<T?> showVabcSheet<T>({
     ),
     builder: builder,
   );
+}
+
+/// Calm Peak-End confirmation sheet celebrating finished high-value actions.
+Future<void> showVabcSuccessSheet({
+  required BuildContext context,
+  required String title,
+  required String subtitle,
+  String? detailLine,
+  String? primaryLabel,
+  VoidCallback? onPrimary,
+  IconData icon = Icons.check_rounded,
+  bool isMint = true,
+}) {
+  return showVabcSheet<void>(
+    context: context,
+    backgroundColor: VabcColors.of(context).surface,
+    builder: (sheetCtx) {
+      final p = VabcColors.of(sheetCtx);
+      final s = VabcStrings.of(sheetCtx);
+      final badgeBg = isMint ? p.mintSoft : p.ceruleanSoft;
+      final badgeFg = isMint ? p.mintText : p.ceruleanText;
+
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: (p.isDark ? Colors.white : VabcColors.navy)
+                        .withValues(alpha: 0.24),
+                    borderRadius: BorderRadius.circular(2.5),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              VabcEntrance(
+                child: Column(
+                  children: <Widget>[
+                    Container(
+                      width: 60,
+                      height: 60,
+                      decoration: BoxDecoration(
+                        color: badgeBg,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: (isMint
+                                  ? VabcColors.mint
+                                  : VabcColors.cerulean)
+                              .withValues(alpha: 0.55),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Icon(icon, size: 30, color: badgeFg),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(sheetCtx).textTheme.headlineMedium,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      subtitle,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(sheetCtx).textTheme.bodyMedium,
+                    ),
+                  ],
+                ),
+              ),
+              if (detailLine != null) ...<Widget>[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 11,
+                  ),
+                  decoration: BoxDecoration(
+                    color: p.canvas,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: p.border.withValues(alpha: 0.7),
+                      width: 0.7,
+                    ),
+                  ),
+                  child: Text(
+                    detailLine,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: p.heading,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 18),
+              if (primaryLabel != null && onPrimary != null) ...<Widget>[
+                TactileButton(
+                  heavyHaptic: true,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.of(sheetCtx).pop();
+                      onPrimary();
+                    },
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size(0, 52),
+                      backgroundColor:
+                          isMint ? VabcColors.mint : VabcColors.cerulean,
+                      foregroundColor:
+                          isMint ? VabcColors.navyDark : Colors.white,
+                    ),
+                    child: Text(primaryLabel),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () => Navigator.of(sheetCtx).pop(),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(44, 44),
+                    foregroundColor: p.textSecondary,
+                  ),
+                  child: Text(s.doneLabel),
+                ),
+              ] else
+                TactileButton(
+                  heavyHaptic: true,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(sheetCtx).pop(),
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size(0, 52),
+                    ),
+                    child: Text(s.doneLabel),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// Visual tone for inline secondary actions (`VabcSoftActionButton`).
+enum VabcActionTone { accent, neutral, destructive }
+
+/// Crisp rounded-rectangle tinted inline action button (replaces puffy pills).
+class VabcSoftActionButton extends StatelessWidget {
+  const VabcSoftActionButton({
+    required this.label,
+    required this.onTap,
+    this.icon,
+    this.trailingIcon,
+    this.tone = VabcActionTone.accent,
+    super.key,
+  });
+
+  final String label;
+  final VoidCallback? onTap;
+  final IconData? icon;
+  final IconData? trailingIcon;
+  final VabcActionTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = VabcColors.of(context);
+    final reduce = VabcMotion.reduceMotion(context);
+    final enabled = onTap != null;
+
+    late final Color bg;
+    late final Color border;
+    late final Color fg;
+
+    if (!enabled) {
+      bg = p.surfaceSubtle;
+      border = p.border.withValues(alpha: 0.55);
+      fg = p.textMuted;
+    } else {
+      switch (tone) {
+        case VabcActionTone.accent:
+          bg = p.isDark
+              ? VabcColors.cerulean.withValues(alpha: 0.16)
+              : p.ceruleanSoft;
+          border = VabcColors.cerulean.withValues(alpha: p.isDark ? 0.36 : 0.24);
+          fg = p.ceruleanText;
+        case VabcActionTone.neutral:
+          bg = p.surfaceElevated;
+          border = p.border.withValues(alpha: 0.85);
+          fg = p.heading;
+        case VabcActionTone.destructive:
+          bg = p.cat3Bg;
+          border = p.cat3Fg.withValues(alpha: 0.24);
+          fg = p.cat3Fg;
+      }
+    }
+
+    return TactilePress(
+      onTap: onTap,
+      pressScale: 0.95,
+      semanticButton: true,
+      semanticLabel: label,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 40),
+        child: Center(
+          widthFactor: 1,
+          child: AnimatedContainer(
+            duration: reduce ? Duration.zero : VabcMotion.press,
+            curve: VabcMotion.easeOut,
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: border, width: 0.9),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (icon != null) ...<Widget>[
+                  Icon(icon, size: 14.5, color: fg),
+                  const SizedBox(width: 5),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.1,
+                      color: fg,
+                    ),
+                  ),
+                ),
+                if (trailingIcon != null) ...<Widget>[
+                  const SizedBox(width: 4),
+                  Icon(trailingIcon, size: 12.5, color: fg),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

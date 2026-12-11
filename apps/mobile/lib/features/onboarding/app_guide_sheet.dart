@@ -180,12 +180,10 @@ class _AppGuideSheet extends StatelessWidget {
                           ),
                           const SizedBox(width: 8),
                           if (!isDone)
-                            TextButton(
-                              onPressed: () => _navigateForStep(context, step),
-                              style: TextButton.styleFrom(
-                                foregroundColor: p.ceruleanText,
-                              ),
-                              child: Text(s.onboardingAction(step)),
+                            VabcSoftActionButton(
+                              label: s.onboardingAction(step),
+                              trailingIcon: CupertinoIcons.chevron_right,
+                              onTap: () => _navigateForStep(context, step),
                             ),
                         ],
                       ),

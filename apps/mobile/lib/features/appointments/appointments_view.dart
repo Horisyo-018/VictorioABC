@@ -11,7 +11,7 @@ import '../../core/widgets/ios_motion.dart';
 import '../../core/widgets/vabc_card.dart';
 import 'book_visit_sheet.dart';
 
-/// Patient Appointments list & cross-branch booking entry (zero pills).
+/// Patient Appointments list grouped into Upcoming & Past Visits (Miller's Law).
 class AppointmentsView extends StatelessWidget {
   const AppointmentsView({required this.state, super.key});
 
@@ -22,32 +22,53 @@ class AppointmentsView extends StatelessWidget {
     final s = VabcStrings.of(context);
     final bottomPad = MediaQuery.paddingOf(context).bottom;
     final appointments = state.appointments;
+    final upcoming = appointments.where((a) => a.status == 'Booked').toList();
+    final past = appointments.where((a) => a.status != 'Booked').toList();
 
     return ListView(
       padding: EdgeInsets.fromLTRB(18, 4, 18, bottomPad + 80),
       children: <Widget>[
         TactileButton(
+          heavyHaptic: true,
           child: ElevatedButton.icon(
             onPressed: () => showBookVisitSheet(context, state),
+            style: ElevatedButton.styleFrom(
+              minimumSize: const Size(0, 52),
+            ),
             icon: const Icon(CupertinoIcons.plus, size: 18),
             label: Text(s.bookClinicVisit),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
         if (appointments.isEmpty)
-          VabcCard(
-            child: Text(s.noAppointmentsYet),
-          )
-        else
-          ...appointments.map(
-            (apt) => Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _AppointmentTile(
-                appointment: apt,
-                onCancel: () => state.cancelAppointment(apt.id),
+          VabcCard(child: Text(s.noAppointmentsYet))
+        else ...<Widget>[
+          if (upcoming.isNotEmpty) ...<Widget>[
+            VabcSectionHeader(title: s.upcomingVisitsHeader),
+            ...upcoming.map(
+              (apt) => Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _AppointmentTile(
+                  appointment: apt,
+                  onCancel: () => state.cancelAppointment(apt.id),
+                ),
               ),
             ),
-          ),
+          ],
+          if (past.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 6),
+            VabcSectionHeader(title: s.pastVisitsHeader),
+            ...past.map(
+              (apt) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _AppointmentTile(
+                  appointment: apt,
+                  onCancel: () => state.cancelAppointment(apt.id),
+                ),
+              ),
+            ),
+          ],
+        ],
       ],
     );
   }
@@ -76,6 +97,7 @@ class _AppointmentTile extends StatelessWidget {
 
     return VabcCard(
       padding: const EdgeInsets.all(14),
+      borderColor: isBooked ? VabcColors.cerulean : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -100,6 +122,7 @@ class _AppointmentTile extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
+              const SizedBox(width: 8),
               InlineStatusLabel(
                 label: s.appointmentStatus(appointment.status),
                 color: statusColor,
@@ -143,12 +166,11 @@ class _AppointmentTile extends StatelessWidget {
             const Divider(),
             Align(
               alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: onCancel,
-                style: TextButton.styleFrom(
-                  foregroundColor: p.cat3Fg,
-                ),
-                child: Text(s.cancelVisit),
+              child: VabcSoftActionButton(
+                label: s.cancelVisit,
+                icon: CupertinoIcons.xmark_circle,
+                tone: VabcActionTone.destructive,
+                onTap: onCancel,
               ),
             ),
           ],
