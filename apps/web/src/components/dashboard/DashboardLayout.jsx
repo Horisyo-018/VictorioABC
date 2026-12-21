@@ -89,6 +89,13 @@ const ROLE_MODULES = {
       label: 'Audit Log',
       icon: FileCheck2,
       subtitle: 'Immutable ledger of clinical, stock & cold-chain events',
+      primaryAction: 'Export CSV report',
+    },
+    {
+      tab: 'settings',
+      label: 'Appearance & Security',
+      icon: ShieldCheck,
+      subtitle: 'Dark mode, owner profile & password security',
       primaryAction: null,
     },
   ],
@@ -915,7 +922,7 @@ export function DashboardLayout() {
             {isAdminOps ? (
               <div className="min-w-0">
                 <h1 className="vco-display truncate text-lg font-bold leading-tight sm:text-[22px]">
-                  {activeTab === 'settings' ? 'Account & Preferences' : activeModuleMeta?.label || 'Revenue Overview'}
+                  {activeTab === 'settings' ? 'Appearance & Security' : activeModuleMeta?.label || 'Revenue Overview'}
                 </h1>
                 <p className="truncate text-xs opacity-70">
                   {adminScopeLabel || `All ${branches.length} Branches`} • Victorio Clinical Operations

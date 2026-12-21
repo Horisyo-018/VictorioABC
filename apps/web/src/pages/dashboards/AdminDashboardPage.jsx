@@ -11,6 +11,7 @@ import {
   Plus,
   RefreshCw,
   Save,
+  Search,
   ShieldCheck,
   Syringe,
   ThermometerSnowflake,
@@ -18,7 +19,6 @@ import {
   X,
 } from 'lucide-react';
 import api from '../../lib/api';
-import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useBranch } from '../../context/BranchContext';
 import { WorkspaceSkeleton } from '../../components/ui/BufferLoader';
 import { AdminSiteContentManager } from '../../components/dashboard/AdminSiteContentManager';
@@ -38,6 +38,7 @@ const DEFAULT_BRANCH_CONFIG = {
   },
   alert_thresholds: {
     low_erig_buffer: 10,
+    low_pvrv_buffer: 15,
     cold_chain_min_c: 2.0,
     cold_chain_max_c: 8.0,
   },
@@ -83,44 +84,65 @@ function roleDisplayLabel(role) {
   return r || 'Clinical Staff';
 }
 
+function triggerCsvDownload(filename, headers, rows) {
+  const csv = [
+    headers.join(','),
+    ...rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')),
+  ].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export function AdminDashboardPage() {
   const outletCtx = useOutletContext() || {};
   const isDark = Boolean(outletCtx.isDark);
   const rawTab = outletCtx.activeTab || 'matrix';
   const activeTab =
     rawTab === 'predictive' || rawTab === 'yield' ? 'inventory' : rawTab;
+  const setSearchParams = outletCtx.setSearchParams;
   const setLowStockAlertCount = outletCtx.setLowStockAlertCount;
   const setAdminScopeLabel = outletCtx.setAdminScopeLabel;
   const headerActionTick = outletCtx.headerActionTick || 0;
 
   const { branches, refreshBranches } = useBranch();
 
-  const [data, setData] = useState(null);
-  const [liveProfiles, setLiveProfiles] = useState([]);
-  const [liveDbBranches, setLiveDbBranches] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState(null);
   const [error, setError] = useState(null);
 
-  // Revenue Overview state
+  // ---------------- VIEW 1: REVENUE OVERVIEW STATE ----------------
   const [selectedBranchFilter, setSelectedBranchFilter] = useState('all');
-  const [trendMode, setTrendMode] = useState('revenue'); // 'revenue' | 'visits'
-  const [drawerBranch, setDrawerBranch] = useState(null);
+  const [trendMode, setTrendMode] = useState('revenue');
+  const [overviewData, setOverviewData] = useState(null);
+  const [overviewLoading, setOverviewLoading] = useState(false);
 
-  // Vaccine & Stock state
-  const [transferringId, setTransferringId] = useState(null);
+  // Live Branch Detail Drawer (GET /api/v1/admin/branches/:id/ledger)
+  const [drawerBranchId, setDrawerBranchId] = useState(null);
+  const [drawerLedger, setDrawerLedger] = useState(null);
+  const [drawerLoading, setDrawerLoading] = useState(false);
+
+  // ---------------- VIEW 2: VACCINE & STOCK STATE ----------------
+  const [inventoryData, setInventoryData] = useState(null);
+  const [inventoryLoading, setInventoryLoading] = useState(false);
+  const [dispatching, setDispatching] = useState(false);
+  const [receivingId, setReceivingId] = useState(null);
   const [dispatchForm, setDispatchForm] = useState({
     from_branch_id: 'baliwag',
     to_branch_id: 'sta-maria',
-    biologic: 'PVRV (Verorab / Speeda)',
-    vials_count: 10,
-    batch_number: '',
-    reason: 'Owner-dispatched inter-branch FEFO stock transfer.',
+    vaccine_name: 'PVRV (Verorab / Speeda)',
+    lot_number: '',
+    quantity_vials: 10,
+    notes: 'Owner-dispatched inter-branch FEFO stock transfer.',
   });
-  const [dispatching, setDispatching] = useState(false);
   const dispatchFormRef = useRef(null);
 
-  // Staff & Roles state
+  // ---------------- VIEW 3: STAFF & ROLES STATE ----------------
+  const [staffData, setStaffData] = useState(null);
+  const [staffLoading, setStaffLoading] = useState(false);
   const [staffBranchFilter, setStaffBranchFilter] = useState('all');
   const [staffRoleFilter, setStaffRoleFilter] = useState('all');
   const [staffModalOpen, setStaffModalOpen] = useState(false);
@@ -138,528 +160,376 @@ export function AdminDashboardPage() {
     is_active: true,
   });
 
-  // Branch Settings state
+  // ---------------- VIEW 4: BRANCH SETTINGS STATE ----------------
+  const [adminBranches, setAdminBranches] = useState([]);
+  const [globalBranchConfigs, setGlobalBranchConfigs] = useState({});
   const [settingsBranchId, setSettingsBranchId] = useState('baliwag');
   const [branchSettingsSaving, setBranchSettingsSaving] = useState(false);
+  const [addBranchModalOpen, setAddBranchModalOpen] = useState(false);
+  const [newBranchForm, setNewBranchForm] = useState({
+    name: '',
+    short_name: '',
+    area: '',
+    address: '',
+    phone: '',
+    hours: 'Open Daily • 8:00 AM – 5:00 PM',
+    maps_query: '',
+  });
   const [branchProfileForm, setBranchProfileForm] = useState({
     name: '',
     short_name: '',
     branch_code: '',
+    area: '',
     address: '',
     phone: '',
     hours: 'Open Daily • 8:00 AM – 5:00 PM',
+    maps_query: '',
     pricing: { ...DEFAULT_BRANCH_CONFIG.pricing },
     pos_channels: { ...DEFAULT_BRANCH_CONFIG.pos_channels },
     alert_thresholds: { ...DEFAULT_BRANCH_CONFIG.alert_thresholds },
   });
 
-  // Audit Log filter
-  const [auditFilter, setAuditFilter] = useState('ALL');
+  // ---------------- VIEW 5: AUDIT LOG STATE ----------------
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditBranchFilter, setAuditBranchFilter] = useState('all');
+  const [auditActionFilter, setAuditActionFilter] = useState('ALL');
+  const [auditSearch, setAuditSearch] = useState('');
 
-  const fetchCommandCenter = useCallback(async () => {
-    setLoading(true);
+  // ---------------- DATA FETCHERS ----------------
+  const fetchOverview = useCallback(async () => {
+    setOverviewLoading(true);
     setError(null);
-
     try {
-      const [apiResult, profilesResult, branchesResult] = await Promise.allSettled([
-        api.get('/admin/command-center'),
-        isSupabaseConfigured
-          ? supabase
-              .from('profiles')
-              .select('id, full_name, email, role, branch_id, prc_license_number, prc_expiry_date, is_active')
-              .in('role', ['admin', 'doctor', 'nurse'])
-              .order('role', { ascending: true })
-          : Promise.resolve({ data: [] }),
-        isSupabaseConfigured
-          ? supabase
-              .from('branches')
-              .select('id, name, short_name, branch_code, area, address, phone, hours, maps_query, branch_config, is_active, display_order')
-              .order('display_order', { ascending: true })
-          : Promise.resolve({ data: [] }),
-      ]);
-
-      if (apiResult.status === 'fulfilled' && apiResult.value?.data?.data) {
-        setData(apiResult.value.data.data);
-      } else {
-        setData(null);
-      }
-
-      if (
-        profilesResult.status === 'fulfilled' &&
-        !profilesResult.value?.error &&
-        Array.isArray(profilesResult.value?.data)
-      ) {
-        setLiveProfiles(profilesResult.value.data);
-      }
-
-      if (
-        branchesResult.status === 'fulfilled' &&
-        !branchesResult.value?.error &&
-        Array.isArray(branchesResult.value?.data)
-      ) {
-        setLiveDbBranches(branchesResult.value.data);
+      const res = await api.get(`/admin/overview?branchId=${encodeURIComponent(selectedBranchFilter)}`);
+      const payload = res?.data?.data || null;
+      setOverviewData(payload);
+      if (payload?.alerts && typeof setLowStockAlertCount === 'function') {
+        const lowCount = payload.alerts.filter((a) => a.type === 'low_stock').length;
+        setLowStockAlertCount(lowCount);
       }
     } catch (err) {
-      setError(err?.message || 'Unable to sync live Supabase operational data.');
+      setError(err?.userMessage || err?.message || 'Failed to load live Revenue Overview.');
     } finally {
-      setLoading(false);
+      setOverviewLoading(false);
+    }
+  }, [selectedBranchFilter, setLowStockAlertCount]);
+
+  const fetchInventory = useCallback(async () => {
+    setInventoryLoading(true);
+    setError(null);
+    try {
+      const res = await api.get('/admin/inventory');
+      const payload = res?.data?.data || null;
+      setInventoryData(payload);
+      if (typeof setLowStockAlertCount === 'function' && payload?.kpis) {
+        setLowStockAlertCount(Number(payload.kpis.lowStockBranches || 0));
+      }
+    } catch (err) {
+      setError(err?.userMessage || err?.message || 'Failed to load Vaccine & Stock inventory.');
+    } finally {
+      setInventoryLoading(false);
+    }
+  }, [setLowStockAlertCount]);
+
+  const fetchStaff = useCallback(async () => {
+    setStaffLoading(true);
+    setError(null);
+    try {
+      const res = await api.get('/admin/staff');
+      setStaffData(res?.data?.data || null);
+    } catch (err) {
+      setError(err?.userMessage || err?.message || 'Failed to load Staff directory.');
+    } finally {
+      setStaffLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    fetchCommandCenter();
-  }, [fetchCommandCenter]);
-
-  // Keep selectedBranchId synced with available branches
-  useEffect(() => {
-    if (branches.length > 0 && !branches.some((b) => b.id === settingsBranchId)) {
-      setSettingsBranchId(branches[0].id);
+  const fetchBranchSettingsData = useCallback(async () => {
+    setError(null);
+    try {
+      const [bRes, sRes] = await Promise.all([
+        api.get('/admin/branches'),
+        api.get('/admin/settings'),
+      ]);
+      if (Array.isArray(bRes?.data?.data)) setAdminBranches(bRes.data.data);
+      if (sRes?.data?.data?.settings?.branch_configs) {
+        setGlobalBranchConfigs(sRes.data.data.settings.branch_configs);
+      }
+    } catch (err) {
+      setError(err?.userMessage || err?.message || 'Failed to load Branch Settings.');
     }
-  }, [branches, settingsBranchId]);
+  }, []);
 
-  // Populate Branch Settings form when selected branch changes
+  const fetchAuditLogs = useCallback(async () => {
+    setAuditLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams();
+      if (auditBranchFilter !== 'all') params.set('branchId', auditBranchFilter);
+      if (auditActionFilter !== 'ALL') params.set('action', auditActionFilter);
+      if (auditSearch.trim()) params.set('search', auditSearch.trim());
+      const res = await api.get(`/admin/audit-logs?${params.toString()}`);
+      setAuditLogs(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) {
+      setError(err?.userMessage || err?.message || 'Failed to load Audit Logs.');
+    } finally {
+      setAuditLoading(false);
+    }
+  }, [auditBranchFilter, auditActionFilter, auditSearch]);
+
+  const openBranchLedgerDrawer = useCallback(async (branchId) => {
+    setDrawerBranchId(branchId);
+    setDrawerLedger(null);
+    setDrawerLoading(true);
+    try {
+      const res = await api.get(`/admin/branches/${encodeURIComponent(branchId)}/ledger`);
+      setDrawerLedger(res?.data?.data || null);
+    } catch (err) {
+      setError(err?.userMessage || err?.message || 'Failed to load branch ledger.');
+    } finally {
+      setDrawerLoading(false);
+    }
+  }, []);
+
+  // Load active tab data on view change
   useEffect(() => {
-    const dbRow = liveDbBranches.find((b) => b.id === settingsBranchId);
-    const fallback = branches.find((b) => b.id === settingsBranchId) || branches[0];
-    if (!fallback && !dbRow) return;
+    if (activeTab === 'matrix') fetchOverview();
+    else if (activeTab === 'inventory') fetchInventory();
+    else if (activeTab === 'staff') fetchStaff();
+    else if (activeTab === 'branch_settings') fetchBranchSettingsData();
+    else if (activeTab === 'audit') fetchAuditLogs();
+  }, [activeTab, fetchOverview, fetchInventory, fetchStaff, fetchBranchSettingsData, fetchAuditLogs]);
 
-    const cfg = dbRow?.branch_config || {};
+  // Sync Branch Settings form when branch changes
+  const activeBranchList = adminBranches.length > 0 ? adminBranches : branches;
+  useEffect(() => {
+    if (activeBranchList.length > 0 && !activeBranchList.some((b) => b.id === settingsBranchId)) {
+      setSettingsBranchId(activeBranchList[0].id);
+    }
+  }, [activeBranchList, settingsBranchId]);
+
+  useEffect(() => {
+    const b = activeBranchList.find((row) => row.id === settingsBranchId);
+    if (!b) return;
+    const cfg = globalBranchConfigs[b.id] || b.branch_config || {};
     setBranchProfileForm({
-      name: dbRow?.name || fallback?.name || '',
-      short_name: dbRow?.short_name || fallback?.shortName || '',
+      name: b.name || '',
+      short_name: b.short_name || b.shortName || '',
       branch_code:
-        dbRow?.branch_code ||
-        `VABC-${String(settingsBranchId || 'BR').replace(/[^a-zA-Z0-9]/g, '').slice(0, 3).toUpperCase()}`,
-      address: dbRow?.address || fallback?.address || '',
-      phone: dbRow?.phone || fallback?.phone || fallback?.contactNumber || '',
-      hours: dbRow?.hours || fallback?.hours || 'Open Daily • 8:00 AM – 5:00 PM',
-      pricing: {
-        ...DEFAULT_BRANCH_CONFIG.pricing,
-        ...(cfg.pricing || {}),
-      },
-      pos_channels: {
-        ...DEFAULT_BRANCH_CONFIG.pos_channels,
-        ...(cfg.pos_channels || {}),
-      },
+        b.branch_code ||
+        `VABC-${String(b.id).replace(/[^a-zA-Z0-9]/g, '').slice(0, 3).toUpperCase()}`,
+      area: b.area || '',
+      address: b.address || '',
+      phone: b.phone || b.contactNumber || '',
+      hours: b.hours || 'Open Daily • 8:00 AM – 5:00 PM',
+      maps_query: b.maps_query || b.mapsQuery || b.address || '',
+      pricing: { ...DEFAULT_BRANCH_CONFIG.pricing, ...(cfg.pricing || {}) },
+      pos_channels: { ...DEFAULT_BRANCH_CONFIG.pos_channels, ...(cfg.pos_channels || {}) },
       alert_thresholds: {
         ...DEFAULT_BRANCH_CONFIG.alert_thresholds,
         ...(cfg.alert_thresholds || {}),
       },
     });
-  }, [settingsBranchId, liveDbBranches, branches]);
+  }, [settingsBranchId, activeBranchList, globalBranchConfigs]);
 
-  // Update header scope subtitle
+  // Update sticky top header scope label
   useEffect(() => {
     if (!setAdminScopeLabel) return;
     if (activeTab === 'branch_settings') {
-      const b = branches.find((br) => br.id === settingsBranchId);
-      setAdminScopeLabel(b ? `${b.shortName} Configuration` : `All ${branches.length} Branches`);
-    } else if (selectedBranchFilter !== 'all') {
-      const b = branches.find((br) => br.id === selectedBranchFilter);
-      setAdminScopeLabel(b ? `${b.shortName} Branch` : `All ${branches.length} Branches`);
+      const b = activeBranchList.find((br) => br.id === settingsBranchId);
+      setAdminScopeLabel(b ? `${b.short_name || b.shortName} Settings` : `All ${activeBranchList.length} Branches`);
+    } else if (activeTab === 'matrix' && selectedBranchFilter !== 'all') {
+      const b = activeBranchList.find((br) => br.id === selectedBranchFilter);
+      setAdminScopeLabel(b ? `${b.short_name || b.shortName} Branch` : `All ${activeBranchList.length} Branches`);
     } else {
-      setAdminScopeLabel(`All ${branches.length} Branches`);
+      setAdminScopeLabel(`All ${activeBranchList.length} Branches`);
     }
-  }, [activeTab, selectedBranchFilter, settingsBranchId, branches, setAdminScopeLabel]);
+  }, [activeTab, selectedBranchFilter, settingsBranchId, activeBranchList, setAdminScopeLabel]);
 
-  // Normalize 10-Branch Operations Rows from live API + live 10 branches (zero fake numbers)
-  const branchOpsRows = useMemo(() => {
-    const apiMatrix = Array.isArray(data?.branch_matrix) ? data.branch_matrix : [];
-    const apiStaff = Array.isArray(data?.staff_directory) ? data.staff_directory : liveProfiles;
+  // ---------------- MUTATION HANDLERS ----------------
+  const handleExportRevenueCsv = useCallback(() => {
+    const rows = (overviewData?.scorecard || []).filter(
+      (r) => selectedBranchFilter === 'all' || r.branch_id === selectedBranchFilter
+    );
+    triggerCsvDownload(
+      `victorio-abc-revenue-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['Branch', 'Lead', 'Gross Revenue (PHP)', 'Net Margin (%)', 'Visits', 'Avg Ticket (PHP)', 'Status'],
+      rows.map((r) => [
+        r.name,
+        r.lead_name,
+        Number(r.gross_revenue_php || 0).toFixed(2),
+        r.net_margin_pct !== null ? r.net_margin_pct : 'N/A',
+        r.visits,
+        Number(r.avg_ticket_php || 0).toFixed(2),
+        r.status,
+      ])
+    );
+    setNotice('Exported Branch P&L & Operations Ledger CSV.');
+  }, [overviewData, selectedBranchFilter]);
 
-    return branches.map((b) => {
-      const matched =
-        apiMatrix.find((r) => r.branch_id === b.id || r.slug === b.slug) || {};
-      const lead = apiStaff.find(
-        (s) => s.branch_id === b.id && String(s.role).toLowerCase() === 'doctor'
-      ) || apiStaff.find((s) => s.branch_id === b.id);
+  const handleExportAuditCsv = useCallback(() => {
+    triggerCsvDownload(
+      `victorio-abc-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['Timestamp', 'Branch', 'Actor', 'Action', 'Entity', 'Reason'],
+      auditLogs.map((l) => [
+        l.created_at,
+        l.branch_id || 'Global',
+        l.actor_name || l.actor_email || 'System',
+        l.action,
+        `${l.entity_type || ''} ${l.entity_id || ''}`.trim(),
+        l.reason || l.summary || '',
+      ])
+    );
+    setNotice('Exported Audit Log CSV report.');
+  }, [auditLogs]);
 
-      const grossRevenue = Number(matched.daily_sales_php ?? matched.gross_revenue_php ?? 0);
-      const visits = Number(matched.patient_visits ?? matched.patients_seen ?? 0);
-      const newCases = Number(matched.new_cases ?? visits);
-      const boosters = Number(matched.scheduled_boosters ?? 0);
-      const netMarginPct = Number(matched.operating_margin_pct ?? (grossRevenue > 0 ? 32 : 0));
-      const avgTicket = visits > 0 ? grossRevenue / visits : 0;
-      const targetAttainmentPct = Number(matched.target_attainment_pct ?? (grossRevenue > 0 ? 100 : 0));
-      const pvrvVials = Number(matched.pvrv_vials ?? matched.available_vials ?? 0);
-      const erigVials = Number(matched.erig_vials ?? 0);
-      const tetanusVials = Number(matched.tetanus_vials ?? 0);
-      const tempC = matched.cold_chain_temp_c ?? matched.latest_temp_c ?? null;
-      const nextExpiry = matched.next_expiry_date || '—';
-
-      const dbRow = liveDbBranches.find((r) => r.id === b.id);
-      const lowBuffer = Number(
-        dbRow?.branch_config?.alert_thresholds?.low_erig_buffer ?? 10
-      );
-      const isLowStock = Boolean(
-        matched.stock_status === 'critical' ||
-          matched.stock_status === 'low' ||
-          (matched.erig_vials !== undefined && erigVials < lowBuffer)
-      );
-
-      return {
-        branch_id: b.id,
-        short_name: b.shortName,
-        name: b.name,
-        area: b.area,
-        lead_name: lead?.full_name || 'Unassigned Lead',
-        gross_revenue_php: grossRevenue,
-        net_margin_pct: netMarginPct,
-        visits,
-        new_cases: newCases,
-        boosters,
-        avg_ticket_php: avgTicket,
-        target_attainment_pct: targetAttainmentPct,
-        pvrv_vials: pvrvVials,
-        erig_vials: erigVials,
-        tetanus_vials: tetanusVials,
-        cold_chain_temp_c: tempC,
-        next_expiry: nextExpiry,
-        is_low_stock: isLowStock,
-        status: isLowStock
-          ? 'Low Stock'
-          : visits > 0 || grossRevenue > 0
-            ? 'Active'
-            : 'Ready',
-      };
-    });
-  }, [branches, data, liveProfiles, liveDbBranches]);
-
-  const filteredOpsRows = useMemo(
-    () =>
-      selectedBranchFilter === 'all'
-        ? branchOpsRows
-        : branchOpsRows.filter((r) => r.branch_id === selectedBranchFilter),
-    [branchOpsRows, selectedBranchFilter]
-  );
-
-  // Propagate live low-stock alert badge count to left navigation rail
-  const lowStockCount = useMemo(() => {
-    const recs = Array.isArray(data?.rebalance_recommendations)
-      ? data.rebalance_recommendations.length
-      : 0;
-    const lowBranches = branchOpsRows.filter((r) => r.is_low_stock).length;
-    return Math.max(recs, lowBranches);
-  }, [data, branchOpsRows]);
-
-  useEffect(() => {
-    if (typeof setLowStockAlertCount === 'function') {
-      setLowStockAlertCount(lowStockCount);
-    }
-  }, [lowStockCount, setLowStockAlertCount]);
-
-  // Network KPI aggregates (strictly computed from live filtered rows)
-  const kpiStats = useMemo(() => {
-    const totalRevenue = filteredOpsRows.reduce((sum, r) => sum + r.gross_revenue_php, 0);
-    const totalVisits = filteredOpsRows.reduce((sum, r) => sum + r.visits, 0);
-    const totalNewCases = filteredOpsRows.reduce((sum, r) => sum + r.new_cases, 0);
-    const totalBoosters = filteredOpsRows.reduce((sum, r) => sum + r.boosters, 0);
-    const avgTicket = totalVisits > 0 ? totalRevenue / totalVisits : 0;
-    const weightedMargin =
-      totalRevenue > 0
-        ? filteredOpsRows.reduce((sum, r) => sum + r.gross_revenue_php * r.net_margin_pct, 0) /
-          totalRevenue
-        : 0;
-    const netProfit = totalRevenue * (weightedMargin / 100);
-    const d28Completion = Number(data?.kpis?.d28_completion_pct ?? 0);
-
-    const totalPvrv = branchOpsRows.reduce((sum, r) => sum + r.pvrv_vials, 0);
-    const totalErig = branchOpsRows.reduce((sum, r) => sum + r.erig_vials, 0);
-    const totalTetanus = branchOpsRows.reduce((sum, r) => sum + r.tetanus_vials, 0);
-    const stockValuation = totalPvrv * 650 + totalErig * 1800 + totalTetanus * 350;
-    const temps = branchOpsRows
-      .map((r) => r.cold_chain_temp_c)
-      .filter((t) => typeof t === 'number');
-    const avgTemp =
-      temps.length > 0 ? (temps.reduce((a, b) => a + b, 0) / temps.length).toFixed(1) : null;
-
-    return {
-      totalRevenue,
-      netProfit,
-      weightedMargin,
-      totalVisits,
-      totalNewCases,
-      totalBoosters,
-      avgTicket,
-      d28Completion,
-      totalPvrv,
-      totalErig,
-      stockValuation,
-      avgTemp,
-    };
-  }, [filteredOpsRows, branchOpsRows, data]);
-
-  // Service mix from live API (zeros when no transactions logged yet)
-  const serviceMix = useMemo(() => {
-    const raw = data?.service_mix || {};
-    return [
-      { label: 'Anti-Rabies PEP', count: Number(raw.pep ?? 0), color: 'bg-[#00142F]' },
-      { label: 'ERIG / HRIG Shots', count: Number(raw.erig_hrig ?? 0), color: 'bg-[#1B6B50]' },
-      { label: 'Tetanus & Wound Care', count: Number(raw.tetanus ?? 0), color: 'bg-[#118AB2]' },
-      { label: 'Boosters & PrEP', count: Number(raw.boosters_prep ?? 0), color: 'bg-[#904D00]' },
-    ];
-  }, [data]);
-
-  const weeklyTrend = useMemo(() => {
-    if (Array.isArray(data?.weekly_trend) && data.weekly_trend.length > 0) {
-      return data.weekly_trend;
-    }
-    return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => ({
-      label: day,
-      revenue: 0,
-      visits: 0,
-    }));
-  }, [data]);
-
-  const staffList = useMemo(() => {
-    const raw =
-      Array.isArray(data?.staff_directory) && data.staff_directory.length > 0
-        ? data.staff_directory
-        : liveProfiles;
-    return raw.filter((s) => {
-      const matchBranch =
-        staffBranchFilter === 'all' || s.branch_id === staffBranchFilter;
-      const matchRole =
-        staffRoleFilter === 'all' ||
-        String(s.role || '').toLowerCase() === staffRoleFilter;
-      return matchBranch && matchRole;
-    });
-  }, [data, liveProfiles, staffBranchFilter, staffRoleFilter]);
-
-  const staffingKpis = useMemo(() => {
-    const allStaff =
-      Array.isArray(data?.staff_directory) && data.staff_directory.length > 0
-        ? data.staff_directory
-        : liveProfiles;
-    const active = allStaff.filter((s) => s.is_active !== false);
-    const prcVerified = active.filter((s) => Boolean(s.prc_license_number));
-    const nurses = active.filter((s) => String(s.role).toLowerCase() === 'nurse');
-    const prcPct = active.length > 0 ? Math.round((prcVerified.length / active.length) * 100) : 0;
-    const casesPerNurse =
-      nurses.length > 0 ? Math.round(kpiStats.totalVisits / nurses.length) : 0;
-    return {
-      activeCount: active.length,
-      onDutyCount: active.length,
-      prcPct,
-      casesPerNurse,
-    };
-  }, [data, liveProfiles, kpiStats.totalVisits]);
-
-  // CSV Export handler
-  const handleExportCsv = useCallback(() => {
-    const headers = [
-      'Branch',
-      'Lead',
-      'Gross Revenue (PHP)',
-      'Net Margin (%)',
-      'Visits',
-      'Avg Ticket (PHP)',
-      'Status',
-    ];
-    const rows = filteredOpsRows.map((r) => [
-      `"${r.name}"`,
-      `"${r.lead_name}"`,
-      r.gross_revenue_php.toFixed(2),
-      r.net_margin_pct.toFixed(1),
-      r.visits,
-      r.avg_ticket_php.toFixed(2),
-      r.status,
-    ]);
-    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `victorio-abc-revenue-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setNotice('Exported Branch P&L & Operations Ledger CSV report.');
-  }, [filteredOpsRows]);
-
-  // Save Branch Settings handler
   const handleSaveBranchSettings = useCallback(async () => {
     if (!settingsBranchId) return;
     setBranchSettingsSaving(true);
-    setNotice(null);
     setError(null);
-
+    setNotice(null);
     try {
-      const payload = {
-        name: branchProfileForm.name.trim(),
-        short_name: branchProfileForm.short_name.trim(),
-        branch_code: branchProfileForm.branch_code.trim(),
-        address: branchProfileForm.address.trim(),
-        phone: branchProfileForm.phone.trim(),
-        hours: branchProfileForm.hours.trim(),
-        branch_config: {
-          pricing: {
-            pvrv_dose: Number(branchProfileForm.pricing.pvrv_dose) || 0,
-            erig_200iu: Number(branchProfileForm.pricing.erig_200iu) || 0,
-            tetanus_wash: Number(branchProfileForm.pricing.tetanus_wash) || 0,
-            day28_pep_package: Number(branchProfileForm.pricing.day28_pep_package) || 0,
-          },
-          pos_channels: { ...branchProfileForm.pos_channels },
-          alert_thresholds: {
-            low_erig_buffer: Number(branchProfileForm.alert_thresholds.low_erig_buffer) || 10,
-            cold_chain_min_c: Number(branchProfileForm.alert_thresholds.cold_chain_min_c) || 2.0,
-            cold_chain_max_c: Number(branchProfileForm.alert_thresholds.cold_chain_max_c) || 8.0,
-          },
+      const nextBranchConfig = {
+        pricing: {
+          pvrv_dose: Number(branchProfileForm.pricing.pvrv_dose) || 0,
+          erig_200iu: Number(branchProfileForm.pricing.erig_200iu) || 0,
+          tetanus_wash: Number(branchProfileForm.pricing.tetanus_wash) || 0,
+          day28_pep_package: Number(branchProfileForm.pricing.day28_pep_package) || 0,
         },
-        updated_at: new Date().toISOString(),
+        pos_channels: { ...branchProfileForm.pos_channels },
+        alert_thresholds: {
+          low_erig_buffer: Number(branchProfileForm.alert_thresholds.low_erig_buffer) || 10,
+          low_pvrv_buffer: Number(branchProfileForm.alert_thresholds.low_pvrv_buffer) || 15,
+          cold_chain_min_c: Number(branchProfileForm.alert_thresholds.cold_chain_min_c) || 2.0,
+          cold_chain_max_c: Number(branchProfileForm.alert_thresholds.cold_chain_max_c) || 8.0,
+        },
       };
 
-      const { error: dbErr } = await supabase
-        .from('branches')
-        .update(payload)
-        .eq('id', settingsBranchId);
+      await Promise.all([
+        api.patch(`/admin/branches/${encodeURIComponent(settingsBranchId)}`, {
+          name: branchProfileForm.name.trim(),
+          short_name: branchProfileForm.short_name.trim(),
+          branch_code: branchProfileForm.branch_code.trim(),
+          area: branchProfileForm.area.trim(),
+          address: branchProfileForm.address.trim(),
+          phone: branchProfileForm.phone.trim(),
+          hours: branchProfileForm.hours.trim(),
+          maps_query: branchProfileForm.maps_query.trim(),
+          branch_config: nextBranchConfig,
+        }),
+        api.patch('/admin/settings', {
+          branch_configs: { [settingsBranchId]: nextBranchConfig },
+        }),
+      ]);
 
-      if (dbErr) throw dbErr;
-
-      await Promise.all([refreshBranches(), fetchCommandCenter()]);
-      setNotice(`Saved branch settings for ${payload.short_name || settingsBranchId} to Supabase.`);
+      await Promise.all([refreshBranches(), fetchBranchSettingsData()]);
+      setNotice(`Saved settings for ${branchProfileForm.short_name || settingsBranchId}.`);
     } catch (err) {
-      setError(
-        err?.message ||
-          'Failed to save branch settings. Ensure Phase 2.5 SQL migration has been run in Supabase.'
-      );
+      setError(err?.userMessage || err?.message || 'Failed to save branch settings.');
     } finally {
       setBranchSettingsSaving(false);
     }
-  }, [settingsBranchId, branchProfileForm, refreshBranches, fetchCommandCenter]);
+  }, [settingsBranchId, branchProfileForm, refreshBranches, fetchBranchSettingsData]);
 
-  const handleDeleteCurrentBranch = async () => {
-    const current = branches.find((b) => b.id === settingsBranchId);
-    if (!current) return;
-    if (!window.confirm(`Delete branch "${current.shortName}"? Historical records safely preserve NULL branch_id.`)) {
-      return;
-    }
+  const handleCreateBranch = async (e) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
     try {
-      const { error: delErr } = await supabase
-        .from('branches')
-        .delete()
-        .eq('id', current.id);
-      if (delErr) throw delErr;
-      await Promise.all([refreshBranches(), fetchCommandCenter()]);
-      setNotice(`Deleted branch "${current.shortName}".`);
+      await api.post('/admin/branches', newBranchForm);
+      setAddBranchModalOpen(false);
+      setNewBranchForm({
+        name: '',
+        short_name: '',
+        area: '',
+        address: '',
+        phone: '',
+        hours: 'Open Daily • 8:00 AM – 5:00 PM',
+        maps_query: '',
+      });
+      await Promise.all([refreshBranches(), fetchBranchSettingsData()]);
+      setNotice('New clinic branch created in Supabase.');
     } catch (err) {
-      setError(err?.message || 'Failed to delete branch.');
+      setError(err?.userMessage || err?.message || 'Failed to create branch.');
     }
   };
 
-  // Wire top sticky header primary verb-object action button
-  const lastHandledTick = useRef(headerActionTick);
-  useEffect(() => {
-    if (headerActionTick === lastHandledTick.current) return;
-    lastHandledTick.current = headerActionTick;
-
-    if (activeTab === 'matrix') {
-      handleExportCsv();
-    } else if (activeTab === 'inventory') {
-      dispatchFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    } else if (activeTab === 'staff') {
-      setEditingStaff(null);
-      setShowTempPassword(false);
-      setStaffForm({
-        full_name: '',
-        email: '',
-        password: '',
-        role: 'nurse',
-        branch_id: branches[0]?.id || 'sta-maria',
-        prc_license_number: '',
-        prc_expiry_date: '2028-06-30',
-        is_active: true,
-      });
-      setStaffModalOpen(true);
-    } else if (activeTab === 'branch_settings') {
-      handleSaveBranchSettings();
-    }
-  }, [headerActionTick, activeTab, handleExportCsv, handleSaveBranchSettings, branches]);
-
-  // Stock Transfer handlers
-  const handleDispatchTransfer = async (e) => {
-    e.preventDefault();
-    if (dispatchForm.from_branch_id === dispatchForm.to_branch_id) {
-      setError('Source and destination branches must be different.');
+  const handleDeleteCurrentBranch = async () => {
+    const current = activeBranchList.find((b) => b.id === settingsBranchId);
+    if (!current) return;
+    if (!window.confirm(`Delete branch "${current.short_name || current.shortName}"? Historical records safely preserve NULL branch_id.`)) {
       return;
     }
+    try {
+      await api.delete(`/admin/branches/${encodeURIComponent(current.id)}`);
+      await Promise.all([refreshBranches(), fetchBranchSettingsData()]);
+      setNotice(`Deleted branch "${current.short_name || current.shortName}".`);
+    } catch (err) {
+      setError(err?.userMessage || err?.message || 'Failed to delete branch.');
+    }
+  };
+
+  const handleDispatchTransfer = async (e) => {
+    e.preventDefault();
     setDispatching(true);
     setError(null);
     setNotice(null);
     try {
-      await api.post('/admin/rebalance-transfer', {
+      await api.post('/admin/transfers', {
         from_branch_id: dispatchForm.from_branch_id,
         to_branch_id: dispatchForm.to_branch_id,
-        biologic: dispatchForm.biologic,
-        vials_count: Number(dispatchForm.vials_count) || 1,
-        batch_number: dispatchForm.batch_number.trim() || 'FEFO-AUTO',
-        reason: dispatchForm.reason,
+        vaccine_name: dispatchForm.vaccine_name,
+        lot_number: dispatchForm.lot_number.trim() || undefined,
+        quantity_vials: Number(dispatchForm.quantity_vials) || 1,
+        notes: dispatchForm.notes,
       });
-      setNotice(
-        `Dispatched ${dispatchForm.vials_count} vials (${dispatchForm.biologic}) from ${dispatchForm.from_branch_id} to ${dispatchForm.to_branch_id}.`
-      );
-      await fetchCommandCenter();
+      setNotice(`Dispatched ${dispatchForm.quantity_vials} vials from ${dispatchForm.from_branch_id} to ${dispatchForm.to_branch_id}.`);
+      await fetchInventory();
     } catch (err) {
-      setError(err?.userMessage || err?.message || 'Stock transfer endpoint unavailable.');
+      setError(err?.userMessage || err?.message || 'Transfer dispatch failed.');
     } finally {
       setDispatching(false);
     }
   };
 
-  const handleExecuteRebalance = async (rec) => {
-    setTransferringId(rec.id);
+  const handleMarkTransferReceived = async (transferId) => {
+    setReceivingId(transferId);
     setError(null);
     setNotice(null);
     try {
-      await api.post('/admin/rebalance-transfer', {
-        from_branch_id: rec.from_branch_id,
-        to_branch_id: rec.to_branch_id,
-        batch_number: rec.batch_number,
-        vials_count: rec.recommended_vials,
-        reason: rec.rationale,
-      });
-      setNotice(`Transferred ${rec.recommended_vials} vials (${rec.batch_number}).`);
-      await fetchCommandCenter();
+      await api.patch(`/admin/transfers/${encodeURIComponent(transferId)}`, { status: 'received' });
+      setNotice('Transfer marked as received.');
+      await fetchInventory();
     } catch (err) {
-      setError(err?.userMessage || err?.message || 'Transfer failed.');
+      setError(err?.userMessage || err?.message || 'Failed to update transfer status.');
     } finally {
-      setTransferringId(null);
+      setReceivingId(null);
     }
   };
 
-  // Staff Create (POST /api/v1/admin/staff) & Reassign / Manage (Supabase profiles)
   const handleSaveStaff = async (e) => {
     e.preventDefault();
     setError(null);
     setNotice(null);
-
-    if (!editingStaff) {
-      if (!staffForm.password || staffForm.password.length < 8) {
-        setError('Temporary password must be at least 8 characters long.');
-        return;
-      }
-      if (staffForm.role !== 'admin' && !staffForm.branch_id) {
-        setError('Please select an assigned branch for Nurse or Doctor accounts.');
-        return;
-      }
+    if (!editingStaff && (!staffForm.password || staffForm.password.length < 8)) {
+      setError('Temporary password must be at least 8 characters long.');
+      return;
     }
 
     setStaffSaving(true);
     try {
       const resolvedBranchId = staffForm.role === 'admin' ? null : staffForm.branch_id;
       if (editingStaff?.id) {
-        const { error: dbErr } = await supabase
-          .from('profiles')
-          .update({
-            full_name: staffForm.full_name.trim(),
-            role: staffForm.role,
-            branch_id: resolvedBranchId,
-            prc_license_number: staffForm.prc_license_number.trim() || null,
-            prc_expiry_date: staffForm.prc_expiry_date || null,
-            is_active: staffForm.is_active !== false,
-          })
-          .eq('id', editingStaff.id);
-        if (dbErr) throw dbErr;
-        setNotice(`Updated staff assignment for ${staffForm.full_name}.`);
+        await api.patch(`/admin/staff/${encodeURIComponent(editingStaff.id)}`, {
+          full_name: staffForm.full_name.trim(),
+          role: staffForm.role,
+          branch_id: resolvedBranchId,
+          prc_license_number: staffForm.prc_license_number.trim() || null,
+          prc_expiry_date: staffForm.prc_expiry_date || null,
+          is_active: staffForm.is_active !== false,
+        });
+        setNotice(`Updated staff profile for ${staffForm.full_name.trim()}.`);
       } else {
         await api.post('/admin/staff', {
           full_name: staffForm.full_name.trim(),
@@ -676,20 +546,65 @@ export function AdminDashboardPage() {
       }
       setStaffModalOpen(false);
       setEditingStaff(null);
-      await fetchCommandCenter();
+      await fetchStaff();
     } catch (err) {
-      setError(err?.userMessage || err?.message || 'Failed to save staff record.');
+      setError(err?.userMessage || err?.message || 'Failed to save staff account.');
     } finally {
       setStaffSaving(false);
     }
   };
+
+  // Sticky top header primary verb-object button wiring
+  const lastHandledTick = useRef(headerActionTick);
+  useEffect(() => {
+    if (headerActionTick === lastHandledTick.current) return;
+    lastHandledTick.current = headerActionTick;
+
+    if (activeTab === 'matrix') handleExportRevenueCsv();
+    else if (activeTab === 'inventory') {
+      dispatchFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else if (activeTab === 'staff') {
+      setEditingStaff(null);
+      setShowTempPassword(false);
+      setStaffForm({
+        full_name: '',
+        email: '',
+        password: '',
+        role: 'nurse',
+        branch_id: activeBranchList[0]?.id || 'sta-maria',
+        prc_license_number: '',
+        prc_expiry_date: '2028-06-30',
+        is_active: true,
+      });
+      setStaffModalOpen(true);
+    } else if (activeTab === 'branch_settings') {
+      handleSaveBranchSettings();
+    } else if (activeTab === 'audit') {
+      handleExportAuditCsv();
+    }
+  }, [
+    headerActionTick,
+    activeTab,
+    handleExportRevenueCsv,
+    handleExportAuditCsv,
+    handleSaveBranchSettings,
+    activeBranchList,
+  ]);
+
+  const filteredStaff = useMemo(() => {
+    const list = staffData?.staff || [];
+    return list.filter((s) => {
+      const matchBranch = staffBranchFilter === 'all' || s.branch_id === staffBranchFilter;
+      const matchRole = staffRoleFilter === 'all' || String(s.role).toLowerCase() === staffRoleFilter;
+      return matchBranch && matchRole;
+    });
+  }, [staffData, staffBranchFilter, staffRoleFilter]);
 
   const cardClass = `rounded-xl border vco-transition ${
     isDark
       ? 'border-slate-700 bg-[#1E293B] text-slate-100'
       : 'border-[#C4C6CF] bg-white text-[#00142F]'
   }`;
-
   const bandClass = isDark ? 'bg-slate-900/70 text-slate-200' : 'bg-[#F5F3F6] text-[#00142F]';
   const inputClass = `w-full rounded-lg border px-3 py-2 text-sm font-normal vco-transition focus:border-[#00142F] focus:outline-none ${
     isDark
@@ -697,13 +612,17 @@ export function AdminDashboardPage() {
       : 'border-[#C4C6CF] bg-white text-[#00142F]'
   }`;
 
-  if (loading && !data && liveProfiles.length === 0 && branches.length === 0) {
-    return <WorkspaceSkeleton isDark={isDark} />;
-  }
+  const retryActiveTab = () => {
+    if (activeTab === 'matrix') fetchOverview();
+    else if (activeTab === 'inventory') fetchInventory();
+    else if (activeTab === 'staff') fetchStaff();
+    else if (activeTab === 'branch_settings') fetchBranchSettingsData();
+    else if (activeTab === 'audit') fetchAuditLogs();
+  };
 
   return (
     <div className="vco-ops mx-auto max-w-[1440px] space-y-6">
-      {/* Live Feedback Banners */}
+      {/* Live Feedback & Retryable Error Banners */}
       {notice && (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-[#006D30]/40 bg-[#A3EFCD]/35 px-4 py-3 text-xs font-bold text-[#006D30]">
           <span className="flex items-center gap-2">
@@ -717,232 +636,215 @@ export function AdminDashboardPage() {
       )}
 
       {error && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-[#BA1A1A]/40 bg-[#BA1A1A]/10 px-4 py-3 text-xs font-bold text-[#BA1A1A]">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#BA1A1A]/40 bg-[#BA1A1A]/10 px-4 py-3 text-xs font-bold text-[#BA1A1A]">
           <span className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>{error}</span>
           </span>
-          <button type="button" onClick={() => setError(null)} aria-label="Dismiss">
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={retryActiveTab}
+              className="inline-flex items-center gap-1 rounded-lg bg-[#BA1A1A] px-3 py-1 text-white"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Retry</span>
+            </button>
+            <button type="button" onClick={() => setError(null)} aria-label="Dismiss">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       )}
 
       {/* =====================================================================
           VIEW 1: REVENUE OVERVIEW
          ===================================================================== */}
-      {activeTab === 'matrix' && (
-        <div className="space-y-6">
-          {/* Network KPI Strip (4 Cards) */}
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <div className={`${cardClass} p-5`}>
-              <p className="text-xs font-bold uppercase tracking-wider opacity-65">
-                Network Revenue
-              </p>
-              <p className="vco-display vco-num mt-2 text-[28px] font-bold leading-none sm:text-[36px]">
-                {formatPhpCompact(kpiStats.totalRevenue)}
-              </p>
-              <p className="vco-mono vco-num mt-2 text-[13px] font-medium text-[#1B6B50]">
-                {selectedBranchFilter === 'all'
-                  ? `${branches.length} active clinics`
-                  : 'Filtered branch'}
-              </p>
-            </div>
-
-            <div className={`${cardClass} p-5`}>
-              <p className="text-xs font-bold uppercase tracking-wider opacity-65">
-                Operating Margin
-              </p>
-              <p className="vco-display vco-num mt-2 text-[28px] font-bold leading-none sm:text-[36px]">
-                {kpiStats.weightedMargin.toFixed(1)}%
-              </p>
-              <p className="vco-mono vco-num mt-2 text-[13px] font-medium opacity-75">
-                Net {formatPhpCompact(kpiStats.netProfit)}
-              </p>
-            </div>
-
-            <div className={`${cardClass} p-5`}>
-              <p className="text-xs font-bold uppercase tracking-wider opacity-65">
-                Patient Visits
-              </p>
-              <p className="vco-display vco-num mt-2 text-[28px] font-bold leading-none sm:text-[36px]">
-                {kpiStats.totalVisits.toLocaleString('en-PH')}
-              </p>
-              <p className="vco-mono vco-num mt-2 text-[13px] font-medium opacity-75">
-                {kpiStats.totalNewCases} new · {kpiStats.totalBoosters} boosters
-              </p>
-            </div>
-
-            <div className={`${cardClass} p-5`}>
-              <p className="text-xs font-bold uppercase tracking-wider opacity-65">
-                Avg. Ticket
-              </p>
-              <p className="vco-display vco-num mt-2 text-[28px] font-bold leading-none sm:text-[36px]">
-                {formatPhpCompact(kpiStats.avgTicket)}
-              </p>
-              <p className="vco-mono vco-num mt-2 text-[13px] font-medium text-[#1B6B50]">
-                D28 completion {kpiStats.d28Completion}%
-              </p>
-            </div>
-          </div>
-
-          {/* Interactive 10-Branch Performance Strip */}
-          <div className={`${cardClass} p-4`}>
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <h2 className="vco-display text-sm font-bold uppercase tracking-wider opacity-75">
-                Branch Performance Strip ({branches.length} Clinics)
-              </h2>
-              <button
-                type="button"
-                onClick={fetchCommandCenter}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#C4C6CF] px-2.5 py-1 text-xs font-bold vco-transition hover:bg-[#F5F3F6]"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-                <span>Refresh</span>
-              </button>
-            </div>
-
-            <div className="flex gap-2.5 overflow-x-auto pb-1">
-              <button
-                type="button"
-                onClick={() => setSelectedBranchFilter('all')}
-                className={`shrink-0 rounded-lg border px-3.5 py-2.5 text-left vco-transition ${
-                  selectedBranchFilter === 'all'
-                    ? 'border-[#00142F] bg-[#00142F] text-white'
-                    : 'border-[#C4C6CF] bg-[#FAF9FC] hover:border-[#00142F]'
-                }`}
-              >
-                <p className="text-xs font-bold">All Branches</p>
-                <p className="vco-mono vco-num mt-0.5 text-[12px] opacity-80">
-                  {branches.length} clinics
-                </p>
-              </button>
-
-              {branchOpsRows.map((row) => {
-                const active = selectedBranchFilter === row.branch_id;
-                return (
-                  <button
-                    key={row.branch_id}
-                    type="button"
-                    onClick={() => setSelectedBranchFilter(row.branch_id)}
-                    className={`min-w-[140px] shrink-0 rounded-lg border px-3.5 py-2.5 text-left vco-transition ${
-                      active
-                        ? 'border-[#00142F] bg-[#00142F] text-white'
-                        : 'border-[#C4C6CF] bg-white hover:border-[#00142F]'
-                    }`}
-                  >
-                    <p className="truncate text-xs font-bold">{row.short_name}</p>
-                    <p className="vco-mono vco-num mt-0.5 text-[12px] opacity-80">
-                      {formatPhpCompact(row.gross_revenue_php)} · {row.visits}v
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 12-Column Analytics Split */}
-          <div className="grid gap-6 lg:grid-cols-12">
-            {/* Left 8 Cols: Weekly Revenue & Collection Trend */}
-            <div className={`${cardClass} p-5 lg:col-span-8`}>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#C4C6CF]/60 pb-3.5">
-                <div>
-                  <h2 className="vco-display text-lg font-bold">
-                    Weekly Revenue &amp; Collection Trend
-                  </h2>
-                  <p className="text-xs opacity-70">
-                    Live Supabase ledger totals across selected clinics
-                  </p>
-                </div>
-                <div className="inline-flex rounded-lg border border-[#C4C6CF] bg-[#F5F3F6] p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setTrendMode('revenue')}
-                    className={`rounded-md px-3 py-1.5 text-xs font-bold vco-transition ${
-                      trendMode === 'revenue'
-                        ? 'bg-[#00142F] text-white'
-                        : 'text-[#00142F]/75'
-                    }`}
-                  >
-                    Revenue (₱)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTrendMode('visits')}
-                    className={`rounded-md px-3 py-1.5 text-xs font-bold vco-transition ${
-                      trendMode === 'visits'
-                        ? 'bg-[#00142F] text-white'
-                        : 'text-[#00142F]/75'
-                    }`}
-                  >
-                    Patient Visits
-                  </button>
-                </div>
-              </div>
-
-              <div className="mt-6 grid h-52 grid-cols-7 items-end gap-3 px-2">
-                {(() => {
-                  const maxVal = Math.max(
-                    1,
-                    ...weeklyTrend.map((d) =>
-                      trendMode === 'revenue' ? Number(d.revenue || 0) : Number(d.visits || 0)
-                    )
-                  );
-                  return weeklyTrend.map((point) => {
-                    const val =
-                      trendMode === 'revenue'
-                        ? Number(point.revenue || 0)
-                        : Number(point.visits || 0);
-                    const pct = Math.max(6, Math.round((val / maxVal) * 100));
-                    return (
-                      <div key={point.label} className="flex h-full flex-col items-center justify-end gap-2">
-                        <span className="vco-mono vco-num text-[11px] opacity-75">
-                          {trendMode === 'revenue' ? formatPhpCompact(val) : val}
-                        </span>
-                        <div className="flex h-36 w-full items-end rounded-lg bg-[#F5F3F6] p-1">
-                          <div
-                            style={{ height: `${pct}%` }}
-                            className={`w-full rounded-md vco-transition ${
-                              trendMode === 'revenue' ? 'bg-[#00142F]' : 'bg-[#1B6B50]'
-                            }`}
-                          />
-                        </div>
-                        <span className="text-xs font-bold opacity-75">{point.label}</span>
-                      </div>
-                    );
-                  });
-                })()}
-              </div>
-            </div>
-
-            {/* Right 4 Cols: Clinical Service Mix + Low-Stock Alert Card */}
-            <div className="space-y-4 lg:col-span-4">
+      {activeTab === 'matrix' &&
+        (overviewLoading && !overviewData ? (
+          <WorkspaceSkeleton isDark={isDark} />
+        ) : (
+          <div className="space-y-6">
+            {/* 4-Card Network KPI Strip */}
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <div className={`${cardClass} p-5`}>
-                <h2 className="vco-display text-lg font-bold">Clinical Service Mix</h2>
-                <p className="text-xs opacity-70">Live service volume distribution</p>
+                <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                  Network Revenue
+                </p>
+                <p className="vco-display vco-num mt-2 text-[28px] font-bold leading-none sm:text-[36px]">
+                  {formatPhpCompact(overviewData?.networkRevenue || 0)}
+                </p>
+                <p className="vco-mono vco-num mt-2 text-[12px] opacity-75">
+                  Cash {formatPhpCompact(overviewData?.revenueBreakdown?.cash || 0)} · Digital{' '}
+                  {formatPhpCompact(
+                    (overviewData?.revenueBreakdown?.gcash_maya || 0) +
+                      (overviewData?.revenueBreakdown?.card || 0)
+                  )}
+                </p>
+              </div>
 
-                <div className="mt-4 space-y-3">
+              <div className={`${cardClass} p-5`}>
+                <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                  {overviewData?.operatingMarginPct !== null &&
+                  overviewData?.operatingMarginPct !== undefined
+                    ? 'Operating Margin'
+                    : 'Pending PhilHealth ABTP'}
+                </p>
+                <p className="vco-display vco-num mt-2 text-[28px] font-bold leading-none sm:text-[36px]">
+                  {overviewData?.operatingMarginPct !== null &&
+                  overviewData?.operatingMarginPct !== undefined
+                    ? `${overviewData.operatingMarginPct}%`
+                    : formatPhpCompact(overviewData?.pendingPhilhealthAbtp || 0)}
+                </p>
+                <p className="vco-mono vco-num mt-2 text-[12px] opacity-75">
+                  {overviewData?.netProfit !== null && overviewData?.netProfit !== undefined
+                    ? `Net ${formatPhpCompact(overviewData.netProfit)}`
+                    : 'Awaiting ABTP claim settlement'}
+                </p>
+              </div>
+
+              <div className={`${cardClass} p-5`}>
+                <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                  Patient Visits
+                </p>
+                <p className="vco-display vco-num mt-2 text-[28px] font-bold leading-none sm:text-[36px]">
+                  {Number(overviewData?.patientVisits || 0).toLocaleString('en-PH')}
+                </p>
+                <p className="vco-mono vco-num mt-2 text-[12px] opacity-75">
+                  {overviewData?.newCasesCount || 0} new · {overviewData?.completedBoosters || 0}{' '}
+                  boosters
+                </p>
+              </div>
+
+              <div className={`${cardClass} p-5`}>
+                <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                  Avg. Ticket
+                </p>
+                <p className="vco-display vco-num mt-2 text-[28px] font-bold leading-none sm:text-[36px]">
+                  {formatPhpCompact(overviewData?.avgTicket || 0)}
+                </p>
+                <p className="vco-mono vco-num mt-2 text-[12px] text-[#1B6B50]">
+                  D28 completion {overviewData?.d28CompletionRate || 0}%
+                </p>
+              </div>
+            </div>
+
+            {/* Interactive Branch Performance Strip */}
+            <div className={`${cardClass} p-4`}>
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h2 className="vco-display text-sm font-bold uppercase tracking-wider opacity-75">
+                  Branch Performance Strip ({(overviewData?.scorecard || activeBranchList).length} Clinics)
+                </h2>
+                <button
+                  type="button"
+                  onClick={fetchOverview}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#C4C6CF] px-2.5 py-1 text-xs font-bold hover:bg-[#F5F3F6]"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${overviewLoading ? 'animate-spin' : ''}`} />
+                  <span>Refresh</span>
+                </button>
+              </div>
+
+              <div className="flex gap-2.5 overflow-x-auto pb-1">
+                <button
+                  type="button"
+                  onClick={() => setSelectedBranchFilter('all')}
+                  className={`shrink-0 rounded-lg border px-3.5 py-2.5 text-left vco-transition ${
+                    selectedBranchFilter === 'all'
+                      ? 'border-[#00142F] bg-[#00142F] text-white'
+                      : 'border-[#C4C6CF] bg-[#FAF9FC] hover:border-[#00142F]'
+                  }`}
+                >
+                  <p className="text-xs font-bold">All Branches</p>
+                  <p className="vco-mono vco-num mt-0.5 text-[12px] opacity-80">
+                    {(overviewData?.scorecard || activeBranchList).length} clinics
+                  </p>
+                </button>
+
+                {(overviewData?.scorecard || []).map((row) => {
+                  const active = selectedBranchFilter === row.branch_id;
+                  return (
+                    <button
+                      key={row.branch_id}
+                      type="button"
+                      onClick={() => setSelectedBranchFilter(row.branch_id)}
+                      className={`min-w-[140px] shrink-0 rounded-lg border px-3.5 py-2.5 text-left vco-transition ${
+                        active
+                          ? 'border-[#00142F] bg-[#00142F] text-white'
+                          : 'border-[#C4C6CF] bg-white hover:border-[#00142F]'
+                      }`}
+                    >
+                      <p className="truncate text-xs font-bold">{row.short_name}</p>
+                      <p className="vco-mono vco-num mt-0.5 text-[12px] opacity-80">
+                        {formatPhpCompact(row.gross_revenue_php)} · {row.visits}v
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 12-Col Analytics Split */}
+            <div className="grid gap-6 lg:grid-cols-12">
+              <div className={`${cardClass} p-5 lg:col-span-8`}>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#C4C6CF]/60 pb-3.5">
+                  <div>
+                    <h2 className="vco-display text-lg font-bold">
+                      8-Week Revenue &amp; Collection Trend
+                    </h2>
+                    <p className="text-xs opacity-70">
+                      Aggregated directly from Supabase billing_transactions &amp; clinical_cases
+                    </p>
+                  </div>
+                  <div className="inline-flex rounded-lg border border-[#C4C6CF] bg-[#F5F3F6] p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setTrendMode('revenue')}
+                      className={`rounded-md px-3 py-1.5 text-xs font-bold ${
+                        trendMode === 'revenue' ? 'bg-[#00142F] text-white' : 'opacity-75'
+                      }`}
+                    >
+                      Revenue (₱)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTrendMode('visits')}
+                      className={`rounded-md px-3 py-1.5 text-xs font-bold ${
+                        trendMode === 'visits' ? 'bg-[#00142F] text-white' : 'opacity-75'
+                      }`}
+                    >
+                      Patient Visits
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-6 grid h-52 grid-cols-8 items-end gap-2 px-1">
                   {(() => {
-                    const total = Math.max(
+                    const trend = overviewData?.weeklyTrend || [];
+                    const maxVal = Math.max(
                       1,
-                      serviceMix.reduce((s, item) => s + item.count, 0)
+                      ...trend.map((d) =>
+                        trendMode === 'revenue' ? Number(d.revenue || 0) : Number(d.visits || 0)
+                      )
                     );
-                    return serviceMix.map((item) => {
-                      const pct = Math.round((item.count / total) * 100);
+                    return trend.map((pt) => {
+                      const val =
+                        trendMode === 'revenue' ? Number(pt.revenue || 0) : Number(pt.visits || 0);
+                      const pct = Math.max(6, Math.round((val / maxVal) * 100));
                       return (
-                        <div key={item.label} className="space-y-1">
-                          <div className="flex items-center justify-between text-xs font-bold">
-                            <span>{item.label}</span>
-                            <span className="vco-mono vco-num">
-                              {item.count} ({pct}%)
-                            </span>
-                          </div>
-                          <div className="h-2 w-full overflow-hidden rounded-full bg-[#F5F3F6]">
+                        <div key={pt.label} className="flex h-full flex-col items-center justify-end gap-1.5">
+                          <span className="vco-mono vco-num text-[10px] opacity-75">
+                            {trendMode === 'revenue' ? formatPhpCompact(val) : val}
+                          </span>
+                          <div className="flex h-36 w-full items-end rounded-lg bg-[#F5F3F6] p-1">
                             <div
-                              style={{ width: `${pct}%` }}
-                              className={`h-full rounded-full ${item.color}`}
+                              style={{ height: `${pct}%` }}
+                              className={`w-full rounded-md vco-transition ${
+                                trendMode === 'revenue' ? 'bg-[#00142F]' : 'bg-[#1B6B50]'
+                              }`}
                             />
                           </div>
+                          <span className="text-[10px] font-bold opacity-75">{pt.label}</span>
                         </div>
                       );
                     });
@@ -950,539 +852,611 @@ export function AdminDashboardPage() {
                 </div>
               </div>
 
-              <div
-                className={`rounded-xl border p-4 ${
-                  lowStockCount > 0
-                    ? 'border-[#BA1A1A]/50 bg-[#BA1A1A]/5'
-                    : 'border-[#1B6B50]/40 bg-[#A3EFCD]/25'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider">
-                      {lowStockCount > 0 ? 'Low-Stock Reorder Alert' : 'Safety Buffer Healthy'}
-                    </p>
-                    <p className="mt-1 text-xs opacity-85">
-                      {lowStockCount > 0
-                        ? `${lowStockCount} branch(es) below ERIG/PVRV safety buffer. Review Vaccine & Stock to dispatch FEFO transfer.`
-                        : 'All 10 clinic branches are currently within configured ERIG/PVRV safety thresholds.'}
-                    </p>
-                  </div>
-                  <AlertTriangle
-                    className={`h-5 w-5 shrink-0 ${
-                      lowStockCount > 0 ? 'text-[#BA1A1A]' : 'text-[#006D30]'
-                    }`}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Branch P&L & Operations Ledger */}
-          <div className={`${cardClass} overflow-hidden`}>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#C4C6CF]/70 px-5 py-4">
-              <div>
-                <h2 className="vco-display text-lg font-bold">
-                  Branch P&amp;L &amp; Operations Ledger
-                </h2>
-                <p className="text-xs opacity-70">
-                  Click any branch row to open its live clinical ledger drill-down drawer.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleExportCsv}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#C4C6CF] px-3 py-1.5 text-xs font-bold vco-transition hover:bg-[#F5F3F6]"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>Export CSV report</span>
-              </button>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[780px] text-left text-sm">
-                <thead className={`${bandClass} border-b border-[#C4C6CF]/70 text-[11px] font-bold uppercase tracking-wider`}>
-                  <tr>
-                    <th className="px-5 py-3">Branch &amp; Lead</th>
-                    <th className="px-4 py-3 text-right">Gross Revenue</th>
-                    <th className="px-4 py-3 text-right">Net Margin</th>
-                    <th className="px-4 py-3 text-right">Visits</th>
-                    <th className="px-4 py-3 text-right">Avg. Ticket</th>
-                    <th className="px-4 py-3">Target Attainment</th>
-                    <th className="px-5 py-3 text-right">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#C4C6CF]/50">
-                  {filteredOpsRows.map((row) => (
-                    <tr
-                      key={row.branch_id}
-                      onClick={() => setDrawerBranch(row)}
-                      className="cursor-pointer vco-transition hover:bg-[#F5F3F6]/75"
-                    >
-                      <td className="px-5 py-3.5">
-                        <p className="font-bold">{row.short_name}</p>
-                        <p className="text-xs opacity-70">{row.lead_name}</p>
-                      </td>
-                      <td className="vco-mono vco-num px-4 py-3.5 text-right font-medium">
-                        {formatPhpExact(row.gross_revenue_php)}
-                      </td>
-                      <td className="vco-mono vco-num px-4 py-3.5 text-right font-medium">
-                        {row.net_margin_pct.toFixed(1)}%
-                      </td>
-                      <td className="vco-mono vco-num px-4 py-3.5 text-right">
-                        {row.visits}
-                      </td>
-                      <td className="vco-mono vco-num px-4 py-3.5 text-right">
-                        {formatPhpCompact(row.avg_ticket_php)}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center gap-2">
-                          <div className="h-2 w-24 overflow-hidden rounded-full bg-[#F5F3F6]">
-                            <div
-                              style={{ width: `${Math.min(100, row.target_attainment_pct)}%` }}
-                              className="h-full rounded-full bg-[#1B6B50]"
-                            />
+              {/* Right 4 Cols: Service Mix + Clickable Alert Card */}
+              <div className="space-y-4 lg:col-span-4">
+                <div className={`${cardClass} p-5`}>
+                  <h2 className="vco-display text-lg font-bold">Clinical Service Mix</h2>
+                  <p className="text-xs opacity-70">Live service category breakdown</p>
+                  <div className="mt-4 space-y-3">
+                    {(() => {
+                      const mix = overviewData?.serviceMix || {};
+                      const items = [
+                        { label: 'Anti-Rabies PEP', count: Number(mix.pep || 0), color: 'bg-[#00142F]' },
+                        { label: 'ERIG / HRIG Shots', count: Number(mix.erig_hrig || 0), color: 'bg-[#1B6B50]' },
+                        { label: 'Tetanus & Wound Care', count: Number(mix.tetanus || 0), color: 'bg-[#118AB2]' },
+                        { label: 'Boosters & PrEP', count: Number(mix.boosters_prep || 0), color: 'bg-[#904D00]' },
+                      ];
+                      const total = Math.max(1, items.reduce((s, i) => s + i.count, 0));
+                      return items.map((item) => {
+                        const pct = Math.round((item.count / total) * 100);
+                        return (
+                          <div key={item.label} className="space-y-1">
+                            <div className="flex items-center justify-between text-xs font-bold">
+                              <span>{item.label}</span>
+                              <span className="vco-mono vco-num">
+                                {item.count} ({pct}%)
+                              </span>
+                            </div>
+                            <div className="h-2 w-full overflow-hidden rounded-full bg-[#F5F3F6]">
+                              <div
+                                style={{ width: `${pct}%` }}
+                                className={`h-full rounded-full ${item.color}`}
+                              />
+                            </div>
                           </div>
-                          <span className="vco-mono vco-num text-xs">
-                            {row.target_attainment_pct}%
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                            row.is_low_stock
-                              ? 'bg-[#BA1A1A]/15 text-[#BA1A1A]'
-                              : row.status === 'Active'
-                                ? 'bg-[#A3EFCD] text-[#006D30]'
-                                : 'bg-[#F5F3F6] text-[#00142F]'
-                          }`}
-                        >
-                          {row.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
+                        );
+                      });
+                    })()}
+                  </div>
+                </div>
 
-      {/* =====================================================================
-          VIEW 2: VACCINE & STOCK
-         ===================================================================== */}
-      {activeTab === 'inventory' && (
-        <div className="space-y-6">
-          {/* Cold-Chain KPI Strip (4 Cards) */}
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <div className={`${cardClass} p-5`}>
-              <p className="text-xs font-bold uppercase tracking-wider opacity-65">
-                Stock Valuation
-              </p>
-              <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
-                {formatPhpCompact(kpiStats.stockValuation)}
-              </p>
-              <p className="vco-mono mt-2 text-xs opacity-70">Across {branches.length} clinics</p>
+                <button
+                  type="button"
+                  onClick={() => setSearchParams?.({ tab: 'inventory' })}
+                  className={`w-full rounded-xl border p-4 text-left vco-transition hover:opacity-90 ${
+                    (overviewData?.alerts || []).length > 0
+                      ? 'border-[#BA1A1A]/50 bg-[#BA1A1A]/5'
+                      : 'border-[#1B6B50]/40 bg-[#A3EFCD]/25'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wider">
+                        {(overviewData?.alerts || []).length > 0
+                          ? `${overviewData.alerts.length} Active Stock / Cold-Chain Alert(s)`
+                          : 'All Safety Buffers Healthy'}
+                      </p>
+                      <p className="mt-1 text-xs opacity-85">
+                        {(overviewData?.alerts || []).length > 0
+                          ? `${overviewData.alerts[0].branch_name}: ${overviewData.alerts[0].message} Click to open Vaccine & Stock →`
+                          : 'Click to inspect Vaccine & Stock matrix and cold-chain logs →'}
+                      </p>
+                    </div>
+                    <AlertTriangle
+                      className={`h-5 w-5 shrink-0 ${
+                        (overviewData?.alerts || []).length > 0
+                          ? 'text-[#BA1A1A]'
+                          : 'text-[#006D30]'
+                      }`}
+                    />
+                  </div>
+                </button>
+              </div>
             </div>
-            <div className={`${cardClass} p-5`}>
-              <p className="text-xs font-bold uppercase tracking-wider opacity-65">
-                PVRV Vials
-              </p>
-              <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
-                {kpiStats.totalPvrv}
-              </p>
-              <p className="vco-mono mt-2 text-xs text-[#1B6B50]">FEFO tracked</p>
-            </div>
-            <div className={`${cardClass} p-5`}>
-              <p className="text-xs font-bold uppercase tracking-wider opacity-65">
-                ERIG Vials
-              </p>
-              <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
-                {kpiStats.totalErig}
-              </p>
-              <p className="vco-mono mt-2 text-xs text-[#904D00]">
-                {lowStockCount} low-stock alert{lowStockCount === 1 ? '' : 's'}
-              </p>
-            </div>
-            <div className={`${cardClass} p-5`}>
-              <p className="text-xs font-bold uppercase tracking-wider opacity-65">
-                Cold-Chain Temp
-              </p>
-              <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
-                {kpiStats.avgTemp ? `${kpiStats.avgTemp}°C` : '2.0–8.0°C'}
-              </p>
-              <p className="vco-mono mt-2 text-xs text-[#006D30]">WHO safe range</p>
-            </div>
-          </div>
 
-          {/* 12-Column Stock & Dispatch Split */}
-          <div className="grid gap-6 lg:grid-cols-12">
-            {/* Left 8 Cols: Branch Vaccine Stock Matrix + Rebalance Recs */}
-            <div className="space-y-5 lg:col-span-8">
-              <div className={`${cardClass} overflow-hidden`}>
-                <div className="border-b border-[#C4C6CF]/70 px-5 py-4">
+            {/* Branch P&L & Operations Ledger */}
+            <div className={`${cardClass} overflow-hidden`}>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#C4C6CF]/70 px-5 py-4">
+                <div>
                   <h2 className="vco-display text-lg font-bold">
-                    Branch Vaccine Stock Matrix
+                    Branch P&amp;L &amp; Operations Ledger
                   </h2>
                   <p className="text-xs opacity-70">
-                    Real-time PVRV, ERIG, Tetanus counts and FEFO expiry status
+                    Click any branch row to open the live Branch Detail Drawer (transactions, cold-chain, stock, staff).
                   </p>
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[600px] text-left text-sm">
-                    <thead className={`${bandClass} border-b border-[#C4C6CF]/70 text-[11px] font-bold uppercase`}>
-                      <tr>
-                        <th className="px-5 py-3">Branch</th>
-                        <th className="px-4 py-3 text-right">PVRV</th>
-                        <th className="px-4 py-3 text-right">ERIG</th>
-                        <th className="px-4 py-3 text-right">Tetanus</th>
-                        <th className="px-4 py-3">Next Expiry</th>
-                        <th className="px-5 py-3 text-right">Stock Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#C4C6CF]/50">
-                      {branchOpsRows.map((row) => (
-                        <tr key={row.branch_id}>
-                          <td className="px-5 py-3 font-bold">{row.short_name}</td>
-                          <td className="vco-mono vco-num px-4 py-3 text-right">{row.pvrv_vials}</td>
-                          <td className="vco-mono vco-num px-4 py-3 text-right">{row.erig_vials}</td>
-                          <td className="vco-mono vco-num px-4 py-3 text-right">{row.tetanus_vials}</td>
-                          <td className="vco-mono px-4 py-3 text-xs">{row.next_expiry}</td>
-                          <td className="px-5 py-3 text-right">
+                <button
+                  type="button"
+                  onClick={handleExportRevenueCsv}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#C4C6CF] px-3 py-1.5 text-xs font-bold hover:bg-[#F5F3F6]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Export CSV report</span>
+                </button>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[760px] text-left text-sm">
+                  <thead className={`${bandClass} border-b border-[#C4C6CF]/70 text-[11px] font-bold uppercase`}>
+                    <tr>
+                      <th className="px-5 py-3">Branch &amp; Lead</th>
+                      <th className="px-4 py-3 text-right">Gross Revenue</th>
+                      <th className="px-4 py-3 text-right">Net Margin</th>
+                      <th className="px-4 py-3 text-right">Visits</th>
+                      <th className="px-4 py-3 text-right">Avg. Ticket</th>
+                      <th className="px-4 py-3 text-right">PVRV / ERIG</th>
+                      <th className="px-5 py-3 text-right">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#C4C6CF]/50">
+                    {(overviewData?.scorecard || [])
+                      .filter(
+                        (r) => selectedBranchFilter === 'all' || r.branch_id === selectedBranchFilter
+                      )
+                      .map((row) => (
+                        <tr
+                          key={row.branch_id}
+                          onClick={() => openBranchLedgerDrawer(row.branch_id)}
+                          className="cursor-pointer vco-transition hover:bg-[#F5F3F6]/75"
+                        >
+                          <td className="px-5 py-3.5">
+                            <p className="font-bold">{row.short_name}</p>
+                            <p className="text-xs opacity-70">{row.lead_name}</p>
+                          </td>
+                          <td className="vco-mono vco-num px-4 py-3.5 text-right font-medium">
+                            {formatPhpExact(row.gross_revenue_php)}
+                          </td>
+                          <td className="vco-mono vco-num px-4 py-3.5 text-right">
+                            {row.net_margin_pct !== null ? `${row.net_margin_pct}%` : '—'}
+                          </td>
+                          <td className="vco-mono vco-num px-4 py-3.5 text-right">{row.visits}</td>
+                          <td className="vco-mono vco-num px-4 py-3.5 text-right">
+                            {formatPhpCompact(row.avg_ticket_php)}
+                          </td>
+                          <td className="vco-mono vco-num px-4 py-3.5 text-right">
+                            {row.pvrv_vials} / {row.erig_vials}
+                          </td>
+                          <td className="px-5 py-3.5 text-right">
                             <span
                               className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                                row.is_low_stock
+                                row.temp_breach || row.is_low_stock
                                   ? 'bg-[#BA1A1A]/15 text-[#BA1A1A]'
-                                  : 'bg-[#A3EFCD] text-[#006D30]'
+                                  : row.status === 'Active'
+                                    ? 'bg-[#A3EFCD] text-[#006D30]'
+                                    : 'bg-[#F5F3F6] text-[#00142F]'
                               }`}
                             >
-                              {row.is_low_stock ? 'Reorder' : 'Healthy'}
+                              {row.status}
                             </span>
                           </td>
                         </tr>
                       ))}
-                    </tbody>
-                  </table>
-                </div>
+                    {(overviewData?.scorecard || []).length === 0 && (
+                      <tr>
+                        <td colSpan={7} className="px-5 py-8 text-center text-xs opacity-70">
+                          No active branches found in Supabase.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
               </div>
+            </div>
+          </div>
+        ))}
 
-              {/* 14-Day Burn Rate Rebalance Recommendations */}
-              {Array.isArray(data?.rebalance_recommendations) &&
-                data.rebalance_recommendations.length > 0 && (
-                  <div className={`${cardClass} p-5 space-y-3`}>
-                    <h3 className="vco-display text-base font-bold">
-                      14-Day Burn Rate Rebalance Recommendations
-                    </h3>
-                    {data.rebalance_recommendations.map((rec) => (
+      {/* =====================================================================
+          VIEW 2: VACCINE & STOCK
+         ===================================================================== */}
+      {activeTab === 'inventory' &&
+        (inventoryLoading && !inventoryData ? (
+          <WorkspaceSkeleton isDark={isDark} />
+        ) : (
+          <div className="space-y-6">
+            {/* 4-Card Cold-Chain KPI Strip */}
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <div className={`${cardClass} p-5`}>
+                <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                  Stock Valuation
+                </p>
+                <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
+                  {formatPhpCompact(inventoryData?.kpis?.stockValuation || 0)}
+                </p>
+                <p className="vco-mono mt-2 text-xs opacity-70">
+                  Wastage {inventoryData?.kpis?.wastageRatePct || 0}%
+                </p>
+              </div>
+              <div className={`${cardClass} p-5`}>
+                <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                  PVRV Vials
+                </p>
+                <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
+                  {inventoryData?.kpis?.pvrvVials || 0}
+                </p>
+                <p className="vco-mono mt-2 text-xs text-[#1B6B50]">FEFO tracked</p>
+              </div>
+              <div className={`${cardClass} p-5`}>
+                <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                  ERIG / HRIG Vials
+                </p>
+                <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
+                  {inventoryData?.kpis?.erigVials || 0}
+                </p>
+                <p className="vco-mono mt-2 text-xs text-[#904D00]">
+                  {inventoryData?.kpis?.lowStockBranches || 0} low-stock branch(es)
+                </p>
+              </div>
+              <div
+                className={`${cardClass} p-5 ${
+                  inventoryData?.kpis?.anyTempBreach ? 'border-[#BA1A1A]' : ''
+                }`}
+              >
+                <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                  Cold-Chain Temp
+                </p>
+                <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
+                  {inventoryData?.kpis?.latestTempC !== null &&
+                  inventoryData?.kpis?.latestTempC !== undefined
+                    ? `${inventoryData.kpis.latestTempC}°C`
+                    : '—'}
+                </p>
+                <p
+                  className={`vco-mono mt-2 text-xs ${
+                    inventoryData?.kpis?.anyTempBreach ? 'text-[#BA1A1A]' : 'text-[#006D30]'
+                  }`}
+                >
+                  {inventoryData?.kpis?.anyTempBreach
+                    ? 'Temperature breach detected'
+                    : 'Target 2.0°C–8.0°C'}
+                </p>
+              </div>
+            </div>
+
+            {/* 12-Column Stock Matrix & Transfer Dispatch Split */}
+            <div className="grid gap-6 lg:grid-cols-12">
+              <div className="space-y-5 lg:col-span-8">
+                {/* Auto-Rebalance Suggestion Banner */}
+                {(inventoryData?.rebalanceSuggestions || []).length > 0 && (
+                  <div className="space-y-2.5 rounded-xl border border-[#904D00]/40 bg-[#904D00]/5 p-4">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#904D00]">
+                      Automated Inter-Branch Rebalance Suggestions
+                    </p>
+                    {inventoryData.rebalanceSuggestions.map((rec) => (
                       <div
                         key={rec.id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#C4C6CF] bg-[#F5F3F6] p-3.5"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#C4C6CF] bg-white p-3"
                       >
                         <div className="text-xs">
                           <p className="font-bold">
-                            {rec.from_branch_name} → {rec.to_branch_name} ({rec.recommended_vials} vials)
+                            {rec.from_branch_name} → {rec.to_branch_name} ({rec.recommended_vials}{' '}
+                            vials {rec.vaccine_name})
                           </p>
                           <p className="vco-mono opacity-75">
-                            Lot {rec.batch_number} · {rec.rationale}
+                            Lot {rec.lot_number} · {rec.rationale}
                           </p>
                         </div>
                         <button
                           type="button"
-                          disabled={transferringId === rec.id}
-                          onClick={() => handleExecuteRebalance(rec)}
-                          className="rounded-lg bg-[#00142F] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#0F294A] disabled:opacity-50"
+                          onClick={() => {
+                            setDispatchForm({
+                              from_branch_id: rec.from_branch_id,
+                              to_branch_id: rec.to_branch_id,
+                              vaccine_name: rec.vaccine_name,
+                              lot_number: rec.lot_number,
+                              quantity_vials: rec.recommended_vials,
+                              notes: rec.rationale,
+                            });
+                            dispatchFormRef.current?.scrollIntoView({ behavior: 'smooth' });
+                          }}
+                          className="rounded-lg bg-[#00142F] px-3 py-1.5 text-xs font-bold text-white"
                         >
-                          {transferringId === rec.id ? 'Dispatching...' : 'Execute transfer'}
+                          Load into transfer
                         </button>
                       </div>
                     ))}
                   </div>
                 )}
-            </div>
 
-            {/* Right 4 Cols: Dispatch Stock Transfer Form */}
-            <div ref={dispatchFormRef} className={`${cardClass} p-5 lg:col-span-4`}>
-              <div className="flex items-center gap-2 border-b border-[#C4C6CF]/70 pb-3">
-                <ArrowRightLeft className="h-4 w-4 text-[#1B6B50]" />
-                <h2 className="vco-display text-lg font-bold">Dispatch Stock Transfer</h2>
+                <div className={`${cardClass} overflow-hidden`}>
+                  <div className="border-b border-[#C4C6CF]/70 px-5 py-4">
+                    <h2 className="vco-display text-lg font-bold">
+                      Branch Vaccine Stock Matrix
+                    </h2>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[640px] text-left text-sm">
+                      <thead className={`${bandClass} border-b border-[#C4C6CF]/70 text-[11px] font-bold uppercase`}>
+                        <tr>
+                          <th className="px-5 py-3">Branch</th>
+                          <th className="px-3 py-3 text-right">PVRV</th>
+                          <th className="px-3 py-3 text-right">ERIG</th>
+                          <th className="px-3 py-3 text-right">Tetanus</th>
+                          <th className="px-3 py-3">Next Expiry</th>
+                          <th className="px-3 py-3 text-right">14d Burn / Days Left</th>
+                          <th className="px-5 py-3 text-right">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#C4C6CF]/50">
+                        {(inventoryData?.matrix || []).map((row) => (
+                          <tr key={row.branch_id}>
+                            <td className="px-5 py-3 font-bold">{row.short_name}</td>
+                            <td className="vco-mono vco-num px-3 py-3 text-right">{row.pvrv_vials}</td>
+                            <td className="vco-mono vco-num px-3 py-3 text-right">{row.erig_vials}</td>
+                            <td className="vco-mono vco-num px-3 py-3 text-right">{row.tetanus_vials}</td>
+                            <td className="vco-mono px-3 py-3 text-xs">{row.next_expiry}</td>
+                            <td className="vco-mono vco-num px-3 py-3 text-right text-xs">
+                              {row.burn_14d_doses}d · {row.days_left !== null ? `${row.days_left}d left` : '—'}
+                            </td>
+                            <td className="px-5 py-3 text-right">
+                              <span
+                                className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                                  row.is_low_stock
+                                    ? 'bg-[#BA1A1A]/15 text-[#BA1A1A]'
+                                    : 'bg-[#A3EFCD] text-[#006D30]'
+                                }`}
+                              >
+                                {row.status}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
               </div>
 
-              <form onSubmit={handleDispatchTransfer} className="mt-4 space-y-3.5">
-                <div>
-                  <label className="mb-1 block text-xs font-bold">From Branch</label>
-                  <select
-                    value={dispatchForm.from_branch_id}
-                    onChange={(e) =>
-                      setDispatchForm((p) => ({ ...p, from_branch_id: e.target.value }))
-                    }
-                    className={inputClass}
-                  >
-                    {branches.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.shortName}
-                      </option>
-                    ))}
-                  </select>
+              {/* Right 4 Cols: Dispatch Stock Transfer Form */}
+              <div ref={dispatchFormRef} className={`${cardClass} p-5 lg:col-span-4`}>
+                <div className="flex items-center gap-2 border-b border-[#C4C6CF]/70 pb-3">
+                  <ArrowRightLeft className="h-4 w-4 text-[#1B6B50]" />
+                  <h2 className="vco-display text-lg font-bold">Dispatch Stock Transfer</h2>
                 </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold">To Branch</label>
-                  <select
-                    value={dispatchForm.to_branch_id}
-                    onChange={(e) =>
-                      setDispatchForm((p) => ({ ...p, to_branch_id: e.target.value }))
-                    }
-                    className={inputClass}
-                  >
-                    {branches.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.shortName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold">Biologic / Vaccine</label>
-                  <select
-                    value={dispatchForm.biologic}
-                    onChange={(e) =>
-                      setDispatchForm((p) => ({ ...p, biologic: e.target.value }))
-                    }
-                    className={inputClass}
-                  >
-                    <option value="PVRV (Verorab / Speeda)">PVRV (Verorab / Speeda)</option>
-                    <option value="ERIG 200 IU/mL">ERIG 200 IU/mL</option>
-                    <option value="HRIG 150 IU/mL">HRIG 150 IU/mL</option>
-                    <option value="Tetanus Toxoid (TT)">Tetanus Toxoid (TT)</option>
-                  </select>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
+                <form onSubmit={handleDispatchTransfer} className="mt-4 space-y-3.5">
                   <div>
-                    <label className="mb-1 block text-xs font-bold">Quantity (Vials)</label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={dispatchForm.vials_count}
+                    <label className="mb-1 block text-xs font-bold">From Branch</label>
+                    <select
+                      value={dispatchForm.from_branch_id}
                       onChange={(e) =>
-                        setDispatchForm((p) => ({ ...p, vials_count: e.target.value }))
+                        setDispatchForm((p) => ({ ...p, from_branch_id: e.target.value }))
                       }
-                      className={`${inputClass} vco-mono vco-num`}
-                    />
+                      className={inputClass}
+                    >
+                      {activeBranchList.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.short_name || b.shortName}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-bold">Lot #</label>
+                    <label className="mb-1 block text-xs font-bold">To Branch</label>
+                    <select
+                      value={dispatchForm.to_branch_id}
+                      onChange={(e) =>
+                        setDispatchForm((p) => ({ ...p, to_branch_id: e.target.value }))
+                      }
+                      className={inputClass}
+                    >
+                      {activeBranchList.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.short_name || b.shortName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold">Biologic / Vaccine</label>
                     <input
                       type="text"
-                      placeholder="FEFO-LOT-01"
-                      value={dispatchForm.batch_number}
+                      required
+                      value={dispatchForm.vaccine_name}
                       onChange={(e) =>
-                        setDispatchForm((p) => ({ ...p, batch_number: e.target.value }))
+                        setDispatchForm((p) => ({ ...p, vaccine_name: e.target.value }))
                       }
-                      className={`${inputClass} vco-mono`}
+                      className={inputClass}
                     />
                   </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={dispatching}
-                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-[#00142F] px-4 py-2.5 text-xs font-bold text-white vco-transition hover:bg-[#0F294A] disabled:opacity-50"
-                >
-                  <Syringe className="h-4 w-4" />
-                  <span>{dispatching ? 'Dispatching...' : 'Dispatch transfer'}</span>
-                </button>
-              </form>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="mb-1 block text-xs font-bold">Lot #</label>
+                      <input
+                        type="text"
+                        placeholder="Optional FEFO"
+                        value={dispatchForm.lot_number}
+                        onChange={(e) =>
+                          setDispatchForm((p) => ({ ...p, lot_number: e.target.value }))
+                        }
+                        className={`${inputClass} vco-mono`}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-bold">Quantity</label>
+                      <input
+                        type="number"
+                        min={1}
+                        required
+                        value={dispatchForm.quantity_vials}
+                        onChange={(e) =>
+                          setDispatchForm((p) => ({ ...p, quantity_vials: e.target.value }))
+                        }
+                        className={`${inputClass} vco-mono vco-num`}
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={dispatching}
+                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-[#00142F] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#0F294A] disabled:opacity-50"
+                  >
+                    <Syringe className="h-4 w-4" />
+                    <span>{dispatching ? 'Dispatching...' : 'Dispatch transfer'}</span>
+                  </button>
+                </form>
+              </div>
             </div>
-          </div>
 
-          {/* Recent Inter-Branch Transfers Ledger */}
-          <div className={`${cardClass} overflow-hidden`}>
-            <div className="border-b border-[#C4C6CF]/70 px-5 py-4">
-              <h2 className="vco-display text-lg font-bold">
-                Recent Inter-Branch Transfers Ledger
-              </h2>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-left text-sm">
-                <thead className={`${bandClass} border-b border-[#C4C6CF]/70 text-[11px] font-bold uppercase`}>
-                  <tr>
-                    <th className="px-5 py-3">Transfer ID</th>
-                    <th className="px-4 py-3">Route</th>
-                    <th className="px-4 py-3">Item &amp; Qty</th>
-                    <th className="px-4 py-3">Dispatched</th>
-                    <th className="px-5 py-3 text-right">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#C4C6CF]/50">
-                  {(Array.isArray(data?.recent_transfers) ? data.recent_transfers : []).length ===
-                  0 ? (
+            {/* Recent Inter-Branch Transfers Ledger with Mark Received */}
+            <div className={`${cardClass} overflow-hidden`}>
+              <div className="border-b border-[#C4C6CF]/70 px-5 py-4">
+                <h2 className="vco-display text-lg font-bold">
+                  Recent Inter-Branch Transfers Ledger
+                </h2>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[680px] text-left text-sm">
+                  <thead className={`${bandClass} border-b border-[#C4C6CF]/70 text-[11px] font-bold uppercase`}>
                     <tr>
-                      <td colSpan={5} className="px-5 py-8 text-center text-xs opacity-70">
-                        No inter-branch stock transfers recorded yet.
-                      </td>
+                      <th className="px-5 py-3">Transfer ID</th>
+                      <th className="px-4 py-3">Route</th>
+                      <th className="px-4 py-3">Item &amp; Qty</th>
+                      <th className="px-4 py-3">Dispatched</th>
+                      <th className="px-5 py-3 text-right">Status / Action</th>
                     </tr>
-                  ) : (
-                    data.recent_transfers.map((tr) => (
-                      <tr key={tr.id}>
-                        <td className="vco-mono px-5 py-3 text-xs">{tr.id}</td>
-                        <td className="px-4 py-3 font-bold">
-                          {tr.from_branch_name || tr.from_branch_id} →{' '}
-                          {tr.to_branch_name || tr.to_branch_id}
-                        </td>
-                        <td className="vco-mono px-4 py-3 text-xs">
-                          {tr.batch_number || 'FEFO'} · {tr.vials_count} vials
-                        </td>
-                        <td className="vco-mono px-4 py-3 text-xs">
-                          {formatDateTime(tr.created_at)}
-                        </td>
-                        <td className="px-5 py-3 text-right">
-                          <span className="rounded-full bg-[#A3EFCD] px-2.5 py-0.5 text-[11px] font-bold text-[#006D30]">
-                            {tr.status || 'Dispatched'}
-                          </span>
+                  </thead>
+                  <tbody className="divide-y divide-[#C4C6CF]/50">
+                    {(inventoryData?.transfers || []).length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-5 py-8 text-center text-xs opacity-70">
+                          No stock transfers recorded in public.stock_transfers yet.
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                    ) : (
+                      inventoryData.transfers.map((tr) => (
+                        <tr key={tr.id}>
+                          <td className="vco-mono px-5 py-3 text-xs">{String(tr.id).slice(0, 8)}</td>
+                          <td className="px-4 py-3 font-bold">
+                            {tr.from_branch_id} → {tr.to_branch_id}
+                          </td>
+                          <td className="vco-mono px-4 py-3 text-xs">
+                            {tr.vaccine_name} ({tr.lot_number}) · {tr.quantity_vials} vials
+                          </td>
+                          <td className="vco-mono px-4 py-3 text-xs">
+                            {formatDateTime(tr.dispatched_at)}
+                          </td>
+                          <td className="px-5 py-3 text-right">
+                            {tr.status === 'in_transit' ? (
+                              <button
+                                type="button"
+                                disabled={receivingId === tr.id}
+                                onClick={() => handleMarkTransferReceived(tr.id)}
+                                className="rounded-lg bg-[#1B6B50] px-3 py-1 text-xs font-bold text-white disabled:opacity-50"
+                              >
+                                {receivingId === tr.id ? 'Updating...' : 'Mark received'}
+                              </button>
+                            ) : (
+                              <span className="rounded-full bg-[#A3EFCD] px-2.5 py-0.5 text-[11px] font-bold text-[#006D30]">
+                                {tr.status}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        ))}
 
       {/* =====================================================================
           VIEW 3: STAFF & ROLES
          ===================================================================== */}
-      {activeTab === 'staff' && (
-        <div className="space-y-6">
-          {/* Staffing KPI Strip */}
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <div className={`${cardClass} p-5`}>
-              <p className="text-xs font-bold uppercase tracking-wider opacity-65">Active Staff</p>
-              <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
-                {staffingKpis.activeCount}
-              </p>
+      {activeTab === 'staff' &&
+        (staffLoading && !staffData ? (
+          <WorkspaceSkeleton isDark={isDark} />
+        ) : (
+          <div className="space-y-6">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <div className={`${cardClass} p-5`}>
+                <p className="text-xs font-bold uppercase tracking-wider opacity-65">Active Staff</p>
+                <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
+                  {staffData?.kpis?.activeStaff || 0}
+                </p>
+              </div>
+              <div className={`${cardClass} p-5`}>
+                <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                  Role Distribution
+                </p>
+                <p className="vco-display vco-num mt-2 text-lg font-bold">
+                  {staffData?.kpis?.adminsCount || 0}A · {staffData?.kpis?.doctorsCount || 0}D ·{' '}
+                  {staffData?.kpis?.nursesCount || 0}N
+                </p>
+                <p className="text-xs opacity-70">Admins · Doctors · Nurses</p>
+              </div>
+              <div className={`${cardClass} p-5`}>
+                <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                  PRC Compliance
+                </p>
+                <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
+                  {staffData?.kpis?.prcCompliancePct || 0}%
+                </p>
+              </div>
+              <div className={`${cardClass} p-5`}>
+                <p className="text-xs font-bold uppercase tracking-wider opacity-65">
+                  30d Cases / Nurse
+                </p>
+                <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
+                  {staffData?.kpis?.casesPerNurse || 0}
+                </p>
+              </div>
             </div>
-            <div className={`${cardClass} p-5`}>
-              <p className="text-xs font-bold uppercase tracking-wider opacity-65">On Duty</p>
-              <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
-                {staffingKpis.onDutyCount}
-              </p>
-            </div>
-            <div className={`${cardClass} p-5`}>
-              <p className="text-xs font-bold uppercase tracking-wider opacity-65">PRC Active</p>
-              <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
-                {staffingKpis.prcPct}%
-              </p>
-            </div>
-            <div className={`${cardClass} p-5`}>
-              <p className="text-xs font-bold uppercase tracking-wider opacity-65">
-                Cases / Nurse (30d)
-              </p>
-              <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
-                {staffingKpis.casesPerNurse}
-              </p>
-            </div>
-          </div>
 
-          {/* Filter Bar */}
-          <div className={`${cardClass} flex flex-wrap items-center justify-between gap-3 p-4`}>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => setStaffBranchFilter('all')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-bold vco-transition ${
-                  staffBranchFilter === 'all'
-                    ? 'bg-[#00142F] text-white'
-                    : 'bg-[#F5F3F6] hover:bg-[#C4C6CF]/40'
-                }`}
-              >
-                All Branches
-              </button>
-              {branches.map((b) => (
+            <div className={`${cardClass} flex flex-wrap items-center justify-between gap-3 p-4`}>
+              <div className="flex flex-wrap gap-1.5">
                 <button
-                  key={b.id}
                   type="button"
-                  onClick={() => setStaffBranchFilter(b.id)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-bold vco-transition ${
-                    staffBranchFilter === b.id
-                      ? 'bg-[#00142F] text-white'
-                      : 'bg-[#F5F3F6] hover:bg-[#C4C6CF]/40'
+                  onClick={() => setStaffBranchFilter('all')}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+                    staffBranchFilter === 'all' ? 'bg-[#00142F] text-white' : 'bg-[#F5F3F6]'
                   }`}
                 >
-                  {b.shortName}
+                  All Branches
                 </button>
-              ))}
+                {activeBranchList.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => setStaffBranchFilter(b.id)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+                      staffBranchFilter === b.id ? 'bg-[#00142F] text-white' : 'bg-[#F5F3F6]'
+                    }`}
+                  >
+                    {b.short_name || b.shortName}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  value={staffRoleFilter}
+                  onChange={(e) => setStaffRoleFilter(e.target.value)}
+                  className="rounded-lg border border-[#C4C6CF] bg-white px-3 py-1.5 text-xs font-bold text-[#00142F]"
+                >
+                  <option value="all">All Roles</option>
+                  <option value="doctor">Doctor</option>
+                  <option value="nurse">Nurse</option>
+                  <option value="admin">Admin</option>
+                </select>
+                <button
+                  type="button"
+                  data-testid="add-staff-member-btn"
+                  onClick={() => {
+                    setEditingStaff(null);
+                    setShowTempPassword(false);
+                    setStaffForm({
+                      full_name: '',
+                      email: '',
+                      password: '',
+                      role: 'nurse',
+                      branch_id: activeBranchList[0]?.id || 'sta-maria',
+                      prc_license_number: '',
+                      prc_expiry_date: '2028-06-30',
+                      is_active: true,
+                    });
+                    setStaffModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#00142F] px-3 py-1.5 text-xs font-bold text-white"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add staff member</span>
+                </button>
+              </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              <select
-                value={staffRoleFilter}
-                onChange={(e) => setStaffRoleFilter(e.target.value)}
-                aria-label="Filter by role"
-                className="rounded-lg border border-[#C4C6CF] bg-white px-3 py-1.5 text-xs font-bold text-[#00142F]"
-              >
-                <option value="all">All Roles</option>
-                <option value="doctor">Clinic Physician</option>
-                <option value="nurse">PEP Nurse</option>
-                <option value="admin">Administrator</option>
-              </select>
-              <button
-                type="button"
-                data-testid="add-staff-member-btn"
-                onClick={() => {
-                  setEditingStaff(null);
-                  setShowTempPassword(false);
-                  setStaffForm({
-                    full_name: '',
-                    email: '',
-                    password: '',
-                    role: 'nurse',
-                    branch_id: branches[0]?.id || 'sta-maria',
-                    prc_license_number: '',
-                    prc_expiry_date: '2028-06-30',
-                    is_active: true,
-                  });
-                  setStaffModalOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#00142F] px-3 py-1.5 text-xs font-bold text-white"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Add staff member</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Clinical & Branch Staff Directory */}
-          <div className={`${cardClass} overflow-hidden`}>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] text-left text-sm">
-                <thead className={`${bandClass} border-b border-[#C4C6CF]/70 text-[11px] font-bold uppercase`}>
-                  <tr>
-                    <th className="px-5 py-3">Staff Member &amp; PRC ID</th>
-                    <th className="px-4 py-3">Role</th>
-                    <th className="px-4 py-3">Assigned Branch</th>
-                    <th className="px-4 py-3">Shift Schedule</th>
-                    <th className="px-4 py-3 text-right">30d Cases</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-5 py-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#C4C6CF]/50">
-                  {staffList.length === 0 ? (
+            <div className={`${cardClass} overflow-hidden`}>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[780px] text-left text-sm">
+                  <thead className={`${bandClass} border-b border-[#C4C6CF]/70 text-[11px] font-bold uppercase`}>
                     <tr>
-                      <td colSpan={7} className="px-5 py-8 text-center text-xs opacity-70">
-                        No staff members match the selected branch/role filter.
-                      </td>
+                      <th className="px-5 py-3">Member &amp; PRC ID</th>
+                      <th className="px-4 py-3">Role</th>
+                      <th className="px-4 py-3">Assigned Branch</th>
+                      <th className="px-4 py-3">PRC Expiry</th>
+                      <th className="px-4 py-3 text-right">30d Cases</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-5 py-3 text-right">Action</th>
                     </tr>
-                  ) : (
-                    staffList.map((staff) => {
-                      const branchObj = branches.find((b) => b.id === staff.branch_id);
-                      return (
+                  </thead>
+                  <tbody className="divide-y divide-[#C4C6CF]/50">
+                    {filteredStaff.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-5 py-8 text-center text-xs opacity-70">
+                          No staff profiles match the selected filter.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredStaff.map((staff) => (
                         <tr key={staff.id}>
                           <td className="px-5 py-3.5">
                             <p className="font-bold">{staff.full_name || staff.email}</p>
@@ -1493,14 +1467,24 @@ export function AdminDashboardPage() {
                           <td className="px-4 py-3.5 text-xs font-bold">
                             {roleDisplayLabel(staff.role)}
                           </td>
-                          <td className="px-4 py-3.5 text-xs">
-                            {branchObj?.shortName || staff.branch_id || 'All Branches'}
-                          </td>
-                          <td className="px-4 py-3.5 text-xs opacity-80">
-                            {staff.shift_schedule || '8:00 AM – 5:00 PM'}
+                          <td className="px-4 py-3.5 text-xs">{staff.branch_name}</td>
+                          <td className="px-4 py-3.5">
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                                staff.prc_status === 'expired'
+                                  ? 'bg-[#BA1A1A]/15 text-[#BA1A1A]'
+                                  : staff.prc_status === 'expiring_soon'
+                                    ? 'bg-[#904D00]/15 text-[#904D00]'
+                                    : staff.prc_status === 'active'
+                                      ? 'bg-[#A3EFCD] text-[#006D30]'
+                                      : 'bg-[#F5F3F6] text-[#00142F]'
+                              }`}
+                            >
+                              {staff.prc_expiry_date || staff.prc_status}
+                            </span>
                           </td>
                           <td className="vco-mono vco-num px-4 py-3.5 text-right">
-                            {Number(staff.cases_30d || 0)}
+                            {staff.cases_30d || 0}
                           </td>
                           <td className="px-4 py-3.5">
                             <span
@@ -1521,10 +1505,11 @@ export function AdminDashboardPage() {
                                 setStaffForm({
                                   full_name: staff.full_name || '',
                                   email: staff.email || '',
+                                  password: '',
                                   role: staff.role || 'nurse',
-                                  branch_id: staff.branch_id || branches[0]?.id || 'sta-maria',
+                                  branch_id: staff.branch_id || activeBranchList[0]?.id || 'sta-maria',
                                   prc_license_number: staff.prc_license_number || '',
-                                  prc_expiry_date: staff.prc_expiry_date || '2028-06-30',
+                                  prc_expiry_date: staff.prc_expiry_date || '',
                                   is_active: staff.is_active !== false,
                                 });
                                 setStaffModalOpen(true);
@@ -1532,32 +1517,40 @@ export function AdminDashboardPage() {
                               className="inline-flex items-center gap-1 rounded-lg border border-[#C4C6CF] px-2.5 py-1 text-xs font-bold hover:bg-[#F5F3F6]"
                             >
                               <Edit3 className="h-3.5 w-3.5" />
-                              <span>Reassign</span>
+                              <span>Manage</span>
                             </button>
                           </td>
                         </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        ))}
 
       {/* =====================================================================
           VIEW 4: BRANCH SETTINGS + PUBLIC WEBSITE CONTENT CMS
          ===================================================================== */}
       {activeTab === 'branch_settings' && (
         <div className="space-y-6">
-          {/* Select Branch Strip (10 Branches) */}
           <div className={`${cardClass} p-4`}>
-            <p className="mb-2.5 text-xs font-bold uppercase tracking-wider opacity-70">
-              Select Branch to Configure ({branches.length} Clinics)
-            </p>
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wider opacity-70">
+                Select Branch ({activeBranchList.length} Clinics)
+              </p>
+              <button
+                type="button"
+                onClick={() => setAddBranchModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#00142F] px-3 py-1.5 text-xs font-bold text-white"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add new branch</span>
+              </button>
+            </div>
             <div className="flex flex-wrap gap-2">
-              {branches.map((b) => (
+              {activeBranchList.map((b) => (
                 <button
                   key={b.id}
                   type="button"
@@ -1568,15 +1561,14 @@ export function AdminDashboardPage() {
                       : 'border-[#C4C6CF] bg-white hover:border-[#00142F]'
                   }`}
                 >
-                  {b.shortName}
+                  {b.short_name || b.shortName}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* 12-Column Configuration Split */}
           <div className="grid gap-6 lg:grid-cols-12">
-            {/* Left 7 Cols: Clinic Profile & Hours + Vaccine & Service Pricing */}
+            {/* Left 7 Cols */}
             <div className="space-y-6 lg:col-span-7">
               <div className={`${cardClass} p-5 space-y-4`}>
                 <div className="flex items-center justify-between gap-2 border-b border-[#C4C6CF]/70 pb-3">
@@ -1587,19 +1579,36 @@ export function AdminDashboardPage() {
                     className="inline-flex items-center gap-1 rounded-lg border border-[#BA1A1A]/40 px-2.5 py-1 text-xs font-bold text-[#BA1A1A] hover:bg-[#BA1A1A]/10"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    <span>Delete Branch</span>
+                    <span>Delete branch</span>
                   </button>
                 </div>
-
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-xs font-bold">Branch Name</label>
                     <input
                       type="text"
                       value={branchProfileForm.name}
+                      onChange={(e) => setBranchProfileForm((p) => ({ ...p, name: e.target.value }))}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold">Short Name</label>
+                    <input
+                      type="text"
+                      value={branchProfileForm.short_name}
                       onChange={(e) =>
-                        setBranchProfileForm((p) => ({ ...p, name: e.target.value }))
+                        setBranchProfileForm((p) => ({ ...p, short_name: e.target.value }))
                       }
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold">Area / Municipality</label>
+                    <input
+                      type="text"
+                      value={branchProfileForm.area}
+                      onChange={(e) => setBranchProfileForm((p) => ({ ...p, area: e.target.value }))}
                       className={inputClass}
                     />
                   </div>
@@ -1615,7 +1624,7 @@ export function AdminDashboardPage() {
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="mb-1 block text-xs font-bold">Clinic Address</label>
+                    <label className="mb-1 block text-xs font-bold">Address</label>
                     <input
                       type="text"
                       value={branchProfileForm.address}
@@ -1626,7 +1635,7 @@ export function AdminDashboardPage() {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-bold">Contact Phone</label>
+                    <label className="mb-1 block text-xs font-bold">Phone</label>
                     <input
                       type="text"
                       value={branchProfileForm.phone}
@@ -1637,12 +1646,23 @@ export function AdminDashboardPage() {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-bold">Clinic Hours</label>
+                    <label className="mb-1 block text-xs font-bold">Hours</label>
                     <input
                       type="text"
                       value={branchProfileForm.hours}
                       onChange={(e) =>
                         setBranchProfileForm((p) => ({ ...p, hours: e.target.value }))
+                      }
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-xs font-bold">Google Maps Query</label>
+                    <input
+                      type="text"
+                      value={branchProfileForm.maps_query}
+                      onChange={(e) =>
+                        setBranchProfileForm((p) => ({ ...p, maps_query: e.target.value }))
                       }
                       className={inputClass}
                     />
@@ -1681,7 +1701,7 @@ export function AdminDashboardPage() {
               </div>
             </div>
 
-            {/* Right 5 Cols: POS & HMO Channels + Owner Alert Thresholds */}
+            {/* Right 5 Cols */}
             <div className="space-y-6 lg:col-span-5">
               <div className={`${cardClass} p-5 space-y-3`}>
                 <h2 className="vco-display border-b border-[#C4C6CF]/70 pb-3 text-lg font-bold">
@@ -1711,9 +1731,7 @@ export function AdminDashboardPage() {
                       <span>{label}</span>
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
-                          enabled
-                            ? 'bg-[#006D30] text-white'
-                            : 'bg-[#C4C6CF] text-[#00142F]'
+                          enabled ? 'bg-[#006D30] text-white' : 'bg-[#C4C6CF] text-[#00142F]'
                         }`}
                       >
                         {enabled ? 'ON' : 'OFF'}
@@ -1727,11 +1745,9 @@ export function AdminDashboardPage() {
                 <h2 className="vco-display border-b border-[#C4C6CF]/70 pb-3 text-lg font-bold">
                   Owner Alert Thresholds
                 </h2>
-                <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="mb-1 block text-xs font-bold">
-                      Low ERIG Buffer (Vials)
-                    </label>
+                    <label className="mb-1 block text-xs font-bold">Low ERIG Buffer</label>
                     <input
                       type="number"
                       min={1}
@@ -1748,66 +1764,78 @@ export function AdminDashboardPage() {
                       className={`${inputClass} vco-mono vco-num`}
                     />
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="mb-1 block text-xs font-bold">Cold-Chain Min (°C)</label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        value={branchProfileForm.alert_thresholds.cold_chain_min_c}
-                        onChange={(e) =>
-                          setBranchProfileForm((p) => ({
-                            ...p,
-                            alert_thresholds: {
-                              ...p.alert_thresholds,
-                              cold_chain_min_c: e.target.value,
-                            },
-                          }))
-                        }
-                        className={`${inputClass} vco-mono vco-num`}
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-bold">Cold-Chain Max (°C)</label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        value={branchProfileForm.alert_thresholds.cold_chain_max_c}
-                        onChange={(e) =>
-                          setBranchProfileForm((p) => ({
-                            ...p,
-                            alert_thresholds: {
-                              ...p.alert_thresholds,
-                              cold_chain_max_c: e.target.value,
-                            },
-                          }))
-                        }
-                        className={`${inputClass} vco-mono vco-num`}
-                      />
-                    </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold">Low PVRV Buffer</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={branchProfileForm.alert_thresholds.low_pvrv_buffer}
+                      onChange={(e) =>
+                        setBranchProfileForm((p) => ({
+                          ...p,
+                          alert_thresholds: {
+                            ...p.alert_thresholds,
+                            low_pvrv_buffer: e.target.value,
+                          },
+                        }))
+                      }
+                      className={`${inputClass} vco-mono vco-num`}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold">Cold-Chain Min (°C)</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={branchProfileForm.alert_thresholds.cold_chain_min_c}
+                      onChange={(e) =>
+                        setBranchProfileForm((p) => ({
+                          ...p,
+                          alert_thresholds: {
+                            ...p.alert_thresholds,
+                            cold_chain_min_c: e.target.value,
+                          },
+                        }))
+                      }
+                      className={`${inputClass} vco-mono vco-num`}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold">Cold-Chain Max (°C)</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={branchProfileForm.alert_thresholds.cold_chain_max_c}
+                      onChange={(e) =>
+                        setBranchProfileForm((p) => ({
+                          ...p,
+                          alert_thresholds: {
+                            ...p.alert_thresholds,
+                            cold_chain_max_c: e.target.value,
+                          },
+                        }))
+                      }
+                      className={`${inputClass} vco-mono vco-num`}
+                    />
                   </div>
                 </div>
-
                 <button
                   type="button"
                   disabled={branchSettingsSaving}
                   onClick={handleSaveBranchSettings}
-                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-[#00142F] px-4 py-2.5 text-xs font-bold text-white vco-transition hover:bg-[#0F294A] disabled:opacity-50"
+                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-[#00142F] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#0F294A] disabled:opacity-50"
                 >
                   {branchSettingsSaving ? (
                     <RefreshCw className="h-4 w-4 animate-spin" />
                   ) : (
                     <Save className="h-4 w-4" />
                   )}
-                  <span>
-                    {branchSettingsSaving ? 'Saving...' : 'Save branch settings'}
-                  </span>
+                  <span>{branchSettingsSaving ? 'Saving...' : 'Save branch settings'}</span>
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Public Website Content CMS (Master Edit Toggle + Gated Partners & FAQ) */}
           <AdminSiteContentManager isDark={isDark} />
         </div>
       )}
@@ -1819,65 +1847,96 @@ export function AdminDashboardPage() {
         <div className={`${cardClass} overflow-hidden`}>
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#C4C6CF]/70 px-5 py-4">
             <div>
-              <h2 className="vco-display text-lg font-bold">Immutable Clinical &amp; Stock Audit Log</h2>
+              <h2 className="vco-display text-lg font-bold">Immutable Audit Log</h2>
               <p className="text-xs opacity-70">
-                Financial, stock transfer, AI override, and cold-chain compliance ledger
+                Append-only financial, stock transfer, staff, and CMS audit trail
               </p>
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {['ALL', 'STOCK', 'CLINICAL', 'COLD_CHAIN', 'AUTH'].map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setAuditFilter(cat)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
-                    auditFilter === cat
-                      ? 'bg-[#00142F] text-white'
-                      : 'bg-[#F5F3F6] hover:bg-[#C4C6CF]/40'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 opacity-60" />
+                <input
+                  type="text"
+                  placeholder="Search keyword..."
+                  value={auditSearch}
+                  onChange={(e) => setAuditSearch(e.target.value)}
+                  className="rounded-lg border border-[#C4C6CF] bg-white py-1.5 pl-8 pr-3 text-xs text-[#00142F]"
+                />
+              </div>
+              <select
+                value={auditBranchFilter}
+                onChange={(e) => setAuditBranchFilter(e.target.value)}
+                className="rounded-lg border border-[#C4C6CF] bg-white px-2.5 py-1.5 text-xs font-bold text-[#00142F]"
+              >
+                <option value="all">All Branches</option>
+                {activeBranchList.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.short_name || b.shortName}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={auditActionFilter}
+                onChange={(e) => setAuditActionFilter(e.target.value)}
+                className="rounded-lg border border-[#C4C6CF] bg-white px-2.5 py-1.5 text-xs font-bold text-[#00142F]"
+              >
+                <option value="ALL">All Actions</option>
+                <option value="STOCK">Stock Transfers</option>
+                <option value="STAFF">Staff Changes</option>
+                <option value="BRANCH">Branch Changes</option>
+                <option value="SITE">CMS / Settings</option>
+              </select>
+              <button
+                type="button"
+                onClick={fetchAuditLogs}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#C4C6CF] px-2.5 py-1.5 text-xs font-bold"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${auditLoading ? 'animate-spin' : ''}`} />
+                <span>Refresh</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportAuditCsv}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#00142F] px-3 py-1.5 text-xs font-bold text-white"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Export CSV report</span>
+              </button>
             </div>
           </div>
+
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] text-left text-sm">
+            <table className="w-full min-w-[780px] text-left text-sm">
               <thead className={`${bandClass} border-b border-[#C4C6CF]/70 text-[11px] font-bold uppercase`}>
                 <tr>
                   <th className="px-5 py-3">Timestamp</th>
+                  <th className="px-4 py-3">Branch</th>
                   <th className="px-4 py-3">Actor</th>
                   <th className="px-4 py-3">Action</th>
-                  <th className="px-5 py-3">Details</th>
+                  <th className="px-4 py-3">Entity</th>
+                  <th className="px-5 py-3">Reason</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#C4C6CF]/50">
-                {(Array.isArray(data?.audit_logs) ? data.audit_logs : [])
-                  .filter(
-                    (log) =>
-                      auditFilter === 'ALL' ||
-                      String(log.action || '').toUpperCase().includes(auditFilter)
-                  )
-                  .map((log) => (
-                    <tr key={log.id}>
-                      <td className="vco-mono px-5 py-3 text-xs">
-                        {formatDateTime(log.created_at)}
-                      </td>
-                      <td className="px-4 py-3 text-xs font-bold">
-                        {log.actor_name || log.actor_email || 'System'}
-                      </td>
-                      <td className="vco-mono px-4 py-3 text-xs font-medium">{log.action}</td>
-                      <td className="px-5 py-3 text-xs opacity-80">
-                        {log.summary || JSON.stringify(log.metadata || {})}
-                      </td>
-                    </tr>
-                  ))}
-                {(Array.isArray(data?.audit_logs) ? data.audit_logs : []).length === 0 && (
+                {auditLogs.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="px-5 py-8 text-center text-xs opacity-70">
-                      No audit ledger entries synced yet.
+                    <td colSpan={6} className="px-5 py-8 text-center text-xs opacity-70">
+                      {auditLoading ? 'Loading audit logs...' : 'No audit log entries found.'}
                     </td>
                   </tr>
+                ) : (
+                  auditLogs.map((log) => (
+                    <tr key={log.id}>
+                      <td className="vco-mono px-5 py-3 text-xs">{formatDateTime(log.created_at)}</td>
+                      <td className="px-4 py-3 text-xs font-bold">{log.branch_id || 'Global'}</td>
+                      <td className="px-4 py-3 text-xs">{log.actor_name || log.actor_email || 'System'}</td>
+                      <td className="vco-mono px-4 py-3 text-xs font-medium">{log.action}</td>
+                      <td className="vco-mono px-4 py-3 text-xs opacity-75">
+                        {log.entity_type || '—'} {log.entity_id ? `#${String(log.entity_id).slice(0, 8)}` : ''}
+                      </td>
+                      <td className="px-5 py-3 text-xs opacity-85">{log.reason || log.summary || '—'}</td>
+                    </tr>
+                  ))
                 )}
               </tbody>
             </table>
@@ -1886,72 +1945,93 @@ export function AdminDashboardPage() {
       )}
 
       {/* =====================================================================
-          BRANCH LEDGER DRILL-DOWN DRAWER (200ms cubic-bezier)
+          LIVE BRANCH DETAIL DRAWER (GET /api/v1/admin/branches/:id/ledger)
          ===================================================================== */}
-      {drawerBranch && (
+      {drawerBranchId && (
         <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-xs">
           <div
-            className={`vco-drawer flex h-full w-full max-w-md flex-col justify-between border-l p-6 ${
+            className={`vco-drawer flex h-full w-full max-w-lg flex-col justify-between border-l p-6 ${
               isDark
                 ? 'border-slate-700 bg-[#1E293B] text-slate-100'
                 : 'border-[#C4C6CF] bg-white text-[#00142F]'
             }`}
           >
-            <div className="space-y-5 overflow-y-auto">
+            <div className="space-y-5 overflow-y-auto pr-1">
               <div className="flex items-start justify-between gap-3 border-b border-[#C4C6CF]/70 pb-4">
                 <div>
                   <span className="vco-mono text-[11px] font-bold uppercase text-[#1B6B50]">
-                    Branch Ledger Drill-Down
+                    Live Branch Ledger
                   </span>
-                  <h3 className="vco-display mt-1 text-xl font-bold">{drawerBranch.name}</h3>
-                  <p className="text-xs opacity-75">Lead: {drawerBranch.lead_name}</p>
+                  <h3 className="vco-display mt-1 text-xl font-bold">
+                    {drawerLedger?.branch?.name || drawerBranchId}
+                  </h3>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setDrawerBranch(null)}
-                  className="rounded-lg border border-[#C4C6CF] p-1.5 hover:bg-[#F5F3F6]"
-                  aria-label="Close branch drawer"
+                  onClick={() => setDrawerBranchId(null)}
+                  className="rounded-lg border border-[#C4C6CF] p-1.5"
+                  aria-label="Close drawer"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-[#C4C6CF] bg-[#F5F3F6] p-3.5">
-                  <p className="text-[11px] font-bold uppercase opacity-65">Gross Revenue</p>
-                  <p className="vco-display vco-num mt-1 text-xl font-bold">
-                    {formatPhpCompact(drawerBranch.gross_revenue_php)}
-                  </p>
+              {drawerLoading ? (
+                <p className="py-10 text-center text-xs opacity-75">Loading live branch ledger...</p>
+              ) : (
+                <div className="space-y-4 text-xs">
+                  <div>
+                    <p className="mb-1.5 font-bold uppercase opacity-70">Recent Billing Transactions</p>
+                    {(drawerLedger?.recentTransactions || []).length === 0 ? (
+                      <p className="rounded-lg bg-[#F5F3F6] p-3 opacity-70">No billing transactions yet.</p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {drawerLedger.recentTransactions.slice(0, 6).map((tx) => (
+                          <div key={tx.id} className="flex justify-between rounded-lg bg-[#F5F3F6] px-3 py-2">
+                            <span className="vco-mono">{tx.invoice_code || tx.id.slice(0, 8)} · {tx.payment_channel}</span>
+                            <span className="vco-mono vco-num font-bold">{formatPhpExact(tx.amount_php)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <p className="mb-1.5 font-bold uppercase opacity-70">Latest Cold-Chain Readings</p>
+                    {(drawerLedger?.coldChainLogs || []).length === 0 ? (
+                      <p className="rounded-lg bg-[#F5F3F6] p-3 opacity-70">No cold-chain readings logged.</p>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {drawerLedger.coldChainLogs.slice(0, 4).map((l) => (
+                          <span key={l.id} className="vco-mono inline-flex items-center gap-1 rounded-lg bg-[#F5F3F6] px-2.5 py-1.5 font-bold">
+                            <ThermometerSnowflake className="h-3.5 w-3.5 text-[#1B6B50]" />
+                            {l.temperature_c}°C ({formatDateTime(l.recorded_at)})
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <p className="mb-1.5 font-bold uppercase opacity-70">
+                      Assigned Staff ({(drawerLedger?.assignedStaff || []).length})
+                    </p>
+                    <div className="space-y-1">
+                      {(drawerLedger?.assignedStaff || []).map((s) => (
+                        <div key={s.id} className="flex justify-between rounded-lg bg-[#F5F3F6] px-3 py-2">
+                          <span className="font-bold">{s.full_name}</span>
+                          <span className="vco-mono opacity-75">{roleDisplayLabel(s.role)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 </div>
-                <div className="rounded-xl border border-[#C4C6CF] bg-[#F5F3F6] p-3.5">
-                  <p className="text-[11px] font-bold uppercase opacity-65">Net Margin</p>
-                  <p className="vco-display vco-num mt-1 text-xl font-bold">
-                    {drawerBranch.net_margin_pct.toFixed(1)}%
-                  </p>
-                </div>
-                <div className="rounded-xl border border-[#C4C6CF] bg-[#F5F3F6] p-3.5">
-                  <p className="text-[11px] font-bold uppercase opacity-65">PVRV / ERIG</p>
-                  <p className="vco-mono vco-num mt-1 text-base font-bold">
-                    {drawerBranch.pvrv_vials} / {drawerBranch.erig_vials}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-[#C4C6CF] bg-[#F5F3F6] p-3.5">
-                  <p className="text-[11px] font-bold uppercase opacity-65">Cold-Chain</p>
-                  <p className="vco-mono vco-num mt-1 flex items-center gap-1 text-base font-bold">
-                    <ThermometerSnowflake className="h-4 w-4 text-[#1B6B50]" />
-                    <span>
-                      {drawerBranch.cold_chain_temp_c
-                        ? `${drawerBranch.cold_chain_temp_c}°C`
-                        : '2.0–8.0°C'}
-                    </span>
-                  </p>
-                </div>
-              </div>
+              )}
             </div>
 
             <button
               type="button"
-              onClick={() => setDrawerBranch(null)}
+              onClick={() => setDrawerBranchId(null)}
               className="mt-4 w-full rounded-lg bg-[#00142F] py-2.5 text-xs font-bold text-white"
             >
               Close Ledger
@@ -1961,24 +2041,101 @@ export function AdminDashboardPage() {
       )}
 
       {/* =====================================================================
-          STAFF REASSIGN / MANAGE MODAL
+          ADD NEW BRANCH MODAL (POST /api/v1/admin/branches)
+         ===================================================================== */}
+      {addBranchModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+          <div className={`${cardClass} w-full max-w-md p-6 space-y-4`}>
+            <div className="flex items-center justify-between border-b border-[#C4C6CF]/70 pb-3">
+              <h3 className="vco-display text-lg font-bold">Add New Clinic Branch</h3>
+              <button type="button" onClick={() => setAddBranchModalOpen(false)}>
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateBranch} className="space-y-3">
+              <input
+                type="text"
+                required
+                placeholder="Full Branch Name (e.g. Victorio ABC — Malolos)"
+                value={newBranchForm.name}
+                onChange={(e) => setNewBranchForm((p) => ({ ...p, name: e.target.value }))}
+                className={inputClass}
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  required
+                  placeholder="Short Name"
+                  value={newBranchForm.short_name}
+                  onChange={(e) => setNewBranchForm((p) => ({ ...p, short_name: e.target.value }))}
+                  className={inputClass}
+                />
+                <input
+                  type="text"
+                  placeholder="Area / Municipality"
+                  value={newBranchForm.area}
+                  onChange={(e) => setNewBranchForm((p) => ({ ...p, area: e.target.value }))}
+                  className={inputClass}
+                />
+              </div>
+              <input
+                type="text"
+                required
+                placeholder="Complete Address"
+                value={newBranchForm.address}
+                onChange={(e) => setNewBranchForm((p) => ({ ...p, address: e.target.value }))}
+                className={inputClass}
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  placeholder="Contact Phone"
+                  value={newBranchForm.phone}
+                  onChange={(e) => setNewBranchForm((p) => ({ ...p, phone: e.target.value }))}
+                  className={inputClass}
+                />
+                <input
+                  type="text"
+                  placeholder="Clinic Hours"
+                  value={newBranchForm.hours}
+                  onChange={(e) => setNewBranchForm((p) => ({ ...p, hours: e.target.value }))}
+                  className={inputClass}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAddBranchModalOpen(false)}
+                  className="rounded-lg border border-[#C4C6CF] px-4 py-2 text-xs font-bold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-lg bg-[#00142F] px-4 py-2 text-xs font-bold text-white"
+                >
+                  Create Branch
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          STAFF CREATE / MANAGE MODAL
          ===================================================================== */}
       {staffModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
           <div className={`${cardClass} w-full max-w-md p-6 space-y-4`}>
             <div className="flex items-center justify-between border-b border-[#C4C6CF]/70 pb-3">
               <h3 className="vco-display text-lg font-bold">
-                {editingStaff ? 'Reassign / Manage Staff' : 'Add Staff Member'}
+                {editingStaff ? 'Manage / Reassign Staff' : 'Add Staff Member'}
               </h3>
-              <button
-                type="button"
-                onClick={() => setStaffModalOpen(false)}
-                aria-label="Close staff modal"
-              >
+              <button type="button" onClick={() => setStaffModalOpen(false)}>
                 <X className="h-4 w-4" />
               </button>
             </div>
-
             <form onSubmit={handleSaveStaff} className="space-y-3">
               <div>
                 <label className="mb-1 block text-xs font-bold">Full Name</label>
@@ -2012,24 +2169,16 @@ export function AdminDashboardPage() {
                         type={showTempPassword ? 'text' : 'password'}
                         required
                         minLength={8}
-                        placeholder="Minimum 8 characters"
                         value={staffForm.password}
-                        onChange={(e) =>
-                          setStaffForm((p) => ({ ...p, password: e.target.value }))
-                        }
+                        onChange={(e) => setStaffForm((p) => ({ ...p, password: e.target.value }))}
                         className={`${inputClass} pr-10`}
                       />
                       <button
                         type="button"
                         onClick={() => setShowTempPassword((v) => !v)}
-                        aria-label={showTempPassword ? 'Hide password' : 'Show password'}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 opacity-70 hover:opacity-100"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 opacity-70"
                       >
-                        {showTempPassword ? (
-                          <EyeOff className="h-4 w-4" />
-                        ) : (
-                          <Eye className="h-4 w-4" />
-                        )}
+                        {showTempPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                       </button>
                     </div>
                   </div>
@@ -2048,7 +2197,7 @@ export function AdminDashboardPage() {
                         branch_id:
                           nextRole === 'admin'
                             ? null
-                            : p.branch_id || branches[0]?.id || 'sta-maria',
+                            : p.branch_id || activeBranchList[0]?.id || 'sta-maria',
                       }));
                     }}
                     className={inputClass}
@@ -2071,14 +2220,12 @@ export function AdminDashboardPage() {
                     <select
                       required
                       value={staffForm.branch_id || ''}
-                      onChange={(e) =>
-                        setStaffForm((p) => ({ ...p, branch_id: e.target.value }))
-                      }
+                      onChange={(e) => setStaffForm((p) => ({ ...p, branch_id: e.target.value }))}
                       className={inputClass}
                     >
-                      {branches.map((b) => (
+                      {activeBranchList.map((b) => (
                         <option key={b.id} value={b.id}>
-                          {b.shortName}
+                          {b.short_name || b.shortName}
                         </option>
                       ))}
                     </select>
@@ -2109,6 +2256,16 @@ export function AdminDashboardPage() {
                   />
                 </div>
               </div>
+              {editingStaff && (
+                <label className="flex items-center gap-2 text-xs font-bold">
+                  <input
+                    type="checkbox"
+                    checked={staffForm.is_active !== false}
+                    onChange={(e) => setStaffForm((p) => ({ ...p, is_active: e.target.checked }))}
+                  />
+                  <span>Account Active (can log in to Clinical Portal)</span>
+                </label>
+              )}
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -2123,7 +2280,7 @@ export function AdminDashboardPage() {
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[#00142F] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
                 >
                   <ShieldCheck className="h-4 w-4" />
-                  <span>{staffSaving ? 'Saving...' : 'Save Assignment'}</span>
+                  <span>{staffSaving ? 'Saving...' : editingStaff ? 'Save Changes' : 'Create Account'}</span>
                 </button>
               </div>
             </form>
