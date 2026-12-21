@@ -163,11 +163,11 @@ export function HomePage() {
         </div>
 
         {/* Full-Bleed Flush Bottom-Right Pets:
-            In hero-pets.svg (viewBox height 576), the Pug's flat crop sits at y=538 (6.6% above bottom)
-            while the foreground Ragdoll's paws extend to y=576. Translating downward by 6.6% locks the
-            Pug flush to the bottom seam (0px navy gap) while letting the Ragdoll's paws hang naturally
-            over the ledge across all viewport widths. */}
-        <div className="pointer-events-none select-none relative z-30 mx-auto mt-4 flex w-full max-w-[540px] translate-y-[6.6%] items-end justify-end lg:absolute lg:-right-1 lg:bottom-0 lg:m-0 lg:w-[54%] xl:w-[52%] lg:max-w-[860px]">
+            In hero-pets.svg (viewBox height 576), the Pug's flat bottom ends at y=511.7 (11.2% above bottom),
+            the Border Collie rests around y=538, and the Ragdoll's paws extend to y=576.
+            Translating downward by 11.5% locks the Pug's flat edge directly onto the white/cream seam
+            with zero navy gap underneath while the Border Collie & Ragdoll paws hang cleanly over the edge. */}
+        <div className="pointer-events-none select-none relative z-30 mx-auto mt-4 flex w-full max-w-[540px] translate-y-[11.5%] items-end justify-end lg:absolute lg:-right-2 lg:bottom-0 lg:m-0 lg:w-[55%] xl:w-[53%] lg:max-w-[880px]">
           <img
             src="/images/hero-pets.svg"
             alt="Victorio ABC Companion Dogs and Cats Illustration"
@@ -180,7 +180,7 @@ export function HomePage() {
       </section>
 
       {/* 2. FEATURED CLINIC BRANCH CARD STRICTLY BELOW THE HERO (EXTRA TOP CLEARANCE FOR OVERHANGING PAWS) */}
-      <section className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 sm:pt-20 lg:px-8 lg:pt-24">
+      <section className="mx-auto max-w-7xl px-4 pt-20 sm:px-6 sm:pt-24 lg:px-8 lg:pt-28">
         <div
           data-testid="featured-branch-card"
           className="rounded-3xl border-2 border-[#118AB2] bg-white/95 p-6 shadow-md backdrop-blur-xs sm:p-8"
