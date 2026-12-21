@@ -11,15 +11,17 @@ export const ROLES = Object.freeze({
   PATIENT: 'patient',
   NURSE: 'nurse',
   DOCTOR: 'doctor',
+  FRANCHISE: 'franchise',
   ADMIN: 'admin',
 });
 
-export const STAFF_ROLES = [ROLES.NURSE, ROLES.DOCTOR, ROLES.ADMIN];
+export const STAFF_ROLES = [ROLES.NURSE, ROLES.DOCTOR, ROLES.FRANCHISE, ROLES.ADMIN];
 
 export const ROLE_HOME_PATHS = Object.freeze({
   [ROLES.ADMIN]: '/dashboard/admin',
   [ROLES.NURSE]: '/dashboard/nurse',
   [ROLES.DOCTOR]: '/dashboard/nurse',
+  [ROLES.FRANCHISE]: '/dashboard/nurse',
 });
 
 export const THEME_STORAGE_KEY = 'victorio_abc_dashboard_theme';
@@ -127,6 +129,7 @@ export function AuthProvider({ children }) {
         prc_license_number: prcLicense,
         prc_expiry_date: data.prc_expiry_date || meta.prc_expiry_date || '2028-06-30',
         theme_preference: data.theme_preference || meta.theme_preference || 'light',
+        must_change_password: Boolean(data.must_change_password ?? meta.must_change_password),
         notification_prefs:
           data.notification_prefs || meta.notification_prefs || DEFAULT_NOTIF_PREFS,
       };
@@ -148,6 +151,7 @@ export function AuthProvider({ children }) {
         prc_license_number: prcLicense,
         prc_expiry_date: meta.prc_expiry_date || '2028-06-30',
         theme_preference: meta.theme_preference || 'light',
+        must_change_password: Boolean(meta.must_change_password),
         notification_prefs: meta.notification_prefs || DEFAULT_NOTIF_PREFS,
         is_active: meta.is_active !== false,
       };
@@ -291,15 +295,24 @@ export function AuthProvider({ children }) {
               );
         const activeBranchId = activeBranchObj.slug || activeBranchObj.id;
 
+        if (!isSupabaseConfigured) {
+          const msg =
+            'Supabase is not configured for this build. Verify VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in Vercel Project Settings.';
+          setAuthError(msg);
+          return { ok: false, error: msg };
+        }
+
         const { data, error } = await supabase.auth.signInWithPassword({
-          email: String(email || '').trim(),
+          email: String(email || '').trim().toLowerCase(),
           password,
         });
 
         if (error || !data?.user) {
-          const msg =
-            error?.message && !/invalid login credentials/i.test(error.message)
-              ? error.message
+          const rawMsg = String(error?.message || '');
+          const msg = /failed to fetch|networkerror/i.test(rawMsg)
+            ? 'Cannot reach Supabase Auth server. Check your internet connection and verify VITE_SUPABASE_URL in Vercel Project Settings.'
+            : rawMsg && !/invalid login credentials/i.test(rawMsg)
+              ? rawMsg
               : 'Invalid email or password. Please verify your staff credentials and try again.';
           setAuthError(msg);
           return { ok: false, error: msg };
@@ -332,12 +345,14 @@ export function AuthProvider({ children }) {
           };
         }
 
-        // Strict branch check for doctor and nurse (normalized so legacy slugs match cleanly)
+        // Strict branch check for doctor, nurse, and branch-assigned franchise partners
         const normalizedAssignedBranch = loadedProfile.branch_id
           ? getBranchBySlug(loadedProfile.branch_id).slug
           : null;
         if (
-          (resolvedRole === ROLES.DOCTOR || resolvedRole === ROLES.NURSE) &&
+          (resolvedRole === ROLES.DOCTOR ||
+            resolvedRole === ROLES.NURSE ||
+            resolvedRole === ROLES.FRANCHISE) &&
           normalizedAssignedBranch &&
           normalizedAssignedBranch !== activeBranchId
         ) {
@@ -369,9 +384,10 @@ export function AuthProvider({ children }) {
         await supabase.auth.signOut().catch(() => {});
         setSession(null);
         setProfile(null);
-        const msg =
-          err?.message ||
-          'Unable to reach Supabase authentication. Check your network and try again.';
+        const rawMsg = String(err?.message || '');
+        const msg = /failed to fetch|networkerror/i.test(rawMsg)
+          ? 'Cannot reach Supabase Auth server. Check your internet connection and verify VITE_SUPABASE_URL in Vercel Project Settings.'
+          : rawMsg || 'Unable to reach Supabase authentication. Check your network and try again.';
         setAuthError(msg);
         return { ok: false, error: msg };
       } finally {
@@ -456,6 +472,15 @@ export function AuthProvider({ children }) {
     setAuthError(null);
   }, []);
 
+  const refreshProfile = useCallback(async () => {
+    if (!session?.user) return null;
+    const loaded = await queryUserProfile(session.user);
+    if (loaded) {
+      setProfile(loaded);
+    }
+    return loaded;
+  }, [session, queryUserProfile]);
+
   const role = profile?.role ? String(profile.role).toLowerCase() : null;
   const isAuthenticated = Boolean(
     session?.user && profile && STAFF_ROLES.includes(role)
@@ -479,6 +504,7 @@ export function AuthProvider({ children }) {
         toggleDashboardTheme,
         notificationPrefs,
         updatePreferences,
+        refreshProfile,
         clearAuthError,
         signIn,
         signOut,

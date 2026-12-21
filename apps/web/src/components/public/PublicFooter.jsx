@@ -129,6 +129,23 @@ export function PublicFooter() {
                     Privacy Policy
                   </Link>
                 </li>
+                <li>
+                  <Link
+                    to="/staff-login"
+                    className="font-bold text-white/95 hover:text-[#7CD5C7] hover:underline"
+                  >
+                    Staff Portal
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/partner-with-us"
+                    data-testid="footer-partner-with-us-link"
+                    className="font-bold text-[#7CD5C7] hover:text-white hover:underline"
+                  >
+                    Partner With Us
+                  </Link>
+                </li>
               </ul>
             </nav>
           </div>

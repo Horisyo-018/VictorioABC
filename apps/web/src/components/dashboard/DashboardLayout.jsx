@@ -34,6 +34,7 @@ import {
   ChevronRight,
   Save,
   Stethoscope,
+  HeartHandshake,
 } from 'lucide-react';
 import {
   useAuth,
@@ -76,6 +77,13 @@ const ROLE_MODULES = {
       icon: Users,
       subtitle: 'Branch directory, shift coverage & PRC compliance',
       primaryAction: 'Add staff member',
+    },
+    {
+      tab: 'partner_requests',
+      label: 'Partner Requests',
+      icon: HeartHandshake,
+      subtitle: 'Review Nurse, Doctor & Franchise Gmail applications',
+      primaryAction: null,
     },
     {
       tab: 'branch_settings',
@@ -162,10 +170,14 @@ function WorkspaceSettingsView({
   notificationPrefs,
   clinicalMode,
   onChangeClinicalMode,
+  refreshProfile,
 }) {
   const [fullName, setFullName] = useState(profile?.full_name || '');
   const [prcNumber, setPrcNumber] = useState(profile?.prc_license_number || '');
   const [prcExpiry, setPrcExpiry] = useState(profile?.prc_expiry_date || '2028-06-30');
+  const [newEmail, setNewEmail] = useState(profile?.email || '');
+  const [emailStatus, setEmailStatus] = useState({ type: '', text: '' });
+  const [emailSaving, setEmailSaving] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileMsg, setProfileMsg] = useState(null);
 
@@ -182,11 +194,12 @@ function WorkspaceSettingsView({
     setProfileSaving(true);
     setProfileMsg(null);
     try {
-      await api.patch('/profile/preferences', {
+      await api.patch('/account/profile', {
         full_name: fullName,
         prc_license_number: prcNumber,
         prc_expiry_date: prcExpiry,
       });
+      await refreshProfile?.();
       setProfileMsg({
         type: 'success',
         text: 'Profile & PRC credentials saved to Supabase.',
@@ -198,6 +211,36 @@ function WorkspaceSettingsView({
       });
     } finally {
       setProfileSaving(false);
+    }
+  };
+
+  const handleEmailChange = async (e) => {
+    e.preventDefault();
+    setEmailStatus({ type: '', text: '' });
+    const trimmed = newEmail.trim().toLowerCase();
+    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setEmailStatus({ type: 'error', text: 'Please enter a valid email address.' });
+      return;
+    }
+    if (trimmed === String(profile?.email || '').toLowerCase()) {
+      setEmailStatus({ type: 'error', text: 'Enter a different email address to update.' });
+      return;
+    }
+    setEmailSaving(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ email: trimmed });
+      if (error) {
+        setEmailStatus({ type: 'error', text: error.message });
+      } else {
+        setEmailStatus({
+          type: 'success',
+          text: 'Verification email sent. Confirm the link in your inbox to complete the email change.',
+        });
+      }
+    } catch (err) {
+      setEmailStatus({ type: 'error', text: err?.message || 'Failed to request email update.' });
+    } finally {
+      setEmailSaving(false);
     }
   };
 
@@ -242,9 +285,16 @@ function WorkspaceSettingsView({
       if (error) {
         setPasswordStatus({ type: 'error', text: error.message });
       } else {
+        await api
+          .patch('/account/profile', {
+            must_change_password: false,
+            password_changed: true,
+          })
+          .catch(() => {});
+        await refreshProfile?.();
         setPasswordStatus({
           type: 'success',
-          text: 'Password updated cleanly in Supabase Auth.',
+          text: 'Password updated cleanly in Supabase Auth. Your account is now customized.',
         });
         setNewPassword('');
         setConfirmPassword('');
@@ -535,6 +585,37 @@ function WorkspaceSettingsView({
                 {passwordSaving ? 'Updating Password...' : 'Change Password'}
               </button>
             </form>
+
+            {/* Optional Account Email Change */}
+            <form onSubmit={handleEmailChange} className="mt-5 space-y-2.5 border-t border-[#DDDCD4] pt-4">
+              <label className="block text-xs font-extrabold">
+                Change Login Email (Requires Inbox Verification)
+              </label>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="email"
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  className="min-h-[40px] flex-1 rounded-xl border border-[#DDDCD4] bg-[#F2F2ED] px-3 py-2 text-xs font-semibold"
+                />
+                <button
+                  type="submit"
+                  disabled={emailSaving}
+                  className="rounded-xl border border-[#118AB2] px-4 py-2 text-xs font-extrabold text-[#118AB2] hover:bg-[#118AB2] hover:text-white disabled:opacity-50"
+                >
+                  {emailSaving ? 'Sending...' : 'Update Email'}
+                </button>
+              </div>
+              {emailStatus.text && (
+                <p
+                  className={`text-xs font-bold ${
+                    emailStatus.type === 'success' ? 'text-emerald-600' : 'text-red-600'
+                  }`}
+                >
+                  {emailStatus.text}
+                </p>
+              )}
+            </form>
           </section>
         </div>
       </div>
@@ -554,6 +635,7 @@ export function DashboardLayout() {
     toggleDashboardTheme,
     notificationPrefs,
     updatePreferences,
+    refreshProfile,
   } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -564,6 +646,7 @@ export function DashboardLayout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [moduleTransitionMsg, setModuleTransitionMsg] = useState(null);
   const [lowStockAlertCount, setLowStockAlertCount] = useState(0);
+  const [pendingPartnerCount, setPendingPartnerCount] = useState(0);
   const [headerActionTick, setHeaderActionTick] = useState(0);
   const [adminScopeLabel, setAdminScopeLabel] = useState('');
 
@@ -619,7 +702,8 @@ export function DashboardLayout() {
         ? formatBranchLabel(assignedBranch)
         : 'Sta. Maria Branch';
 
-  const isClinicalRole = role === ROLES.NURSE || role === ROLES.DOCTOR;
+  const isClinicalRole =
+    role === ROLES.NURSE || role === ROLES.DOCTOR || role === ROLES.FRANCHISE;
   const effectiveRoleKey = isClinicalRole
     ? clinicalMode === 'doctor'
       ? ROLES.DOCTOR
@@ -817,6 +901,8 @@ export function DashboardLayout() {
           {modules.map(({ tab, label, subtitle, icon: Icon }) => {
             const isActive = activeTab === tab;
             const showStockBadge = isAdminOps && tab === 'inventory' && lowStockAlertCount > 0;
+            const showPartnerBadge =
+              isAdminOps && tab === 'partner_requests' && pendingPartnerCount > 0;
             return (
               <button
                 key={tab}
@@ -842,6 +928,14 @@ export function DashboardLayout() {
                           className="vco-num inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#BA1A1A] px-1.5 text-[10px] font-bold text-white"
                         >
                           {lowStockAlertCount}
+                        </span>
+                      )}
+                      {showPartnerBadge && (
+                        <span
+                          data-testid="partner-requests-pending-badge"
+                          className="vco-num inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#1B6B50] px-1.5 text-[10px] font-bold text-white"
+                        >
+                          {pendingPartnerCount}
                         </span>
                       )}
                     </div>
@@ -1137,6 +1231,28 @@ export function DashboardLayout() {
 
         {/* Focused Single-View Workspace Area */}
         <main className="relative min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+          {/* First-Login Prompt Banner when profile.must_change_password === true */}
+          {profile?.must_change_password && activeTab !== 'settings' && (
+            <div
+              data-testid="first-login-password-banner"
+              className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-950"
+            >
+              <div className="flex items-center gap-2.5">
+                <KeyRound className="h-4 w-4 shrink-0 text-amber-700" />
+                <span>
+                  Welcome to Victorio ABC — please update your default password and review your account details.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleSelectModule('settings', 'Account & Security')}
+                className="rounded-lg bg-[#00142F] px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-[#0F294A]"
+              >
+                Update Account Now
+              </button>
+            </div>
+          )}
+
           {moduleTransitionMsg ? (
             <BufferLoader
               message={moduleTransitionMsg}
@@ -1153,6 +1269,7 @@ export function DashboardLayout() {
               notificationPrefs={notificationPrefs}
               clinicalMode={clinicalMode}
               onChangeClinicalMode={handleChangeClinicalMode}
+              refreshProfile={refreshProfile}
             />
           ) : (
             <Outlet
@@ -1163,6 +1280,7 @@ export function DashboardLayout() {
                 clinicalMode,
                 setClinicalMode: handleChangeClinicalMode,
                 setLowStockAlertCount,
+                setPendingPartnerCount,
                 setAdminScopeLabel,
                 headerActionTick,
               }}

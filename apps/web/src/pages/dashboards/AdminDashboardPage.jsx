@@ -4,10 +4,13 @@ import {
   AlertTriangle,
   ArrowRightLeft,
   CheckCircle2,
+  Copy,
   Download,
   Edit3,
+  ExternalLink,
   Eye,
   EyeOff,
+  Mail,
   Plus,
   RefreshCw,
   Save,
@@ -106,6 +109,7 @@ export function AdminDashboardPage() {
     rawTab === 'predictive' || rawTab === 'yield' ? 'inventory' : rawTab;
   const setSearchParams = outletCtx.setSearchParams;
   const setLowStockAlertCount = outletCtx.setLowStockAlertCount;
+  const setPendingPartnerCount = outletCtx.setPendingPartnerCount;
   const setAdminScopeLabel = outletCtx.setAdminScopeLabel;
   const headerActionTick = outletCtx.headerActionTick || 0;
 
@@ -196,6 +200,24 @@ export function AdminDashboardPage() {
   const [auditActionFilter, setAuditActionFilter] = useState('ALL');
   const [auditSearch, setAuditSearch] = useState('');
 
+  // ---------------- VIEW 6: PARTNER REQUESTS STATE ----------------
+  const [partnerRequests, setPartnerRequests] = useState([]);
+  const [partnerReqFilter, setPartnerReqFilter] = useState('pending');
+  const [partnerReqLoading, setPartnerReqLoading] = useState(false);
+  const [approvingApp, setApprovingApp] = useState(null);
+  const [approveForm, setApproveForm] = useState({
+    role: 'nurse',
+    branch_id: 'sta-maria',
+    default_password: '',
+    review_notes: '',
+  });
+  const [approveSubmitting, setApproveSubmitting] = useState(false);
+  const [approvedCredentials, setApprovedCredentials] = useState(null);
+  const [rejectingApp, setRejectingApp] = useState(null);
+  const [rejectNotes, setRejectNotes] = useState('');
+  const [rejectSubmitting, setRejectSubmitting] = useState(false);
+  const [copiedCreds, setCopiedCreds] = useState(false);
+
   // ---------------- DATA FETCHERS ----------------
   const fetchOverview = useCallback(async () => {
     setOverviewLoading(true);
@@ -278,6 +300,24 @@ export function AdminDashboardPage() {
     }
   }, [auditBranchFilter, auditActionFilter, auditSearch]);
 
+  const fetchPartnerRequests = useCallback(async () => {
+    setPartnerReqLoading(true);
+    setError(null);
+    try {
+      const res = await api.get(
+        `/admin/partner-applications?status=${encodeURIComponent(partnerReqFilter)}`
+      );
+      setPartnerRequests(Array.isArray(res?.data?.data) ? res.data.data : []);
+      if (typeof setPendingPartnerCount === 'function' && typeof res?.data?.pendingCount === 'number') {
+        setPendingPartnerCount(res.data.pendingCount);
+      }
+    } catch (err) {
+      setError(err?.userMessage || err?.message || 'Failed to load Partner Requests.');
+    } finally {
+      setPartnerReqLoading(false);
+    }
+  }, [partnerReqFilter, setPendingPartnerCount]);
+
   const openBranchLedgerDrawer = useCallback(async (branchId) => {
     setDrawerBranchId(branchId);
     setDrawerLedger(null);
@@ -297,9 +337,18 @@ export function AdminDashboardPage() {
     if (activeTab === 'matrix') fetchOverview();
     else if (activeTab === 'inventory') fetchInventory();
     else if (activeTab === 'staff') fetchStaff();
+    else if (activeTab === 'partner_requests') fetchPartnerRequests();
     else if (activeTab === 'branch_settings') fetchBranchSettingsData();
     else if (activeTab === 'audit') fetchAuditLogs();
-  }, [activeTab, fetchOverview, fetchInventory, fetchStaff, fetchBranchSettingsData, fetchAuditLogs]);
+  }, [
+    activeTab,
+    fetchOverview,
+    fetchInventory,
+    fetchStaff,
+    fetchPartnerRequests,
+    fetchBranchSettingsData,
+    fetchAuditLogs,
+  ]);
 
   // Sync Branch Settings form when branch changes
   const activeBranchList = adminBranches.length > 0 ? adminBranches : branches;
@@ -616,8 +665,74 @@ export function AdminDashboardPage() {
     if (activeTab === 'matrix') fetchOverview();
     else if (activeTab === 'inventory') fetchInventory();
     else if (activeTab === 'staff') fetchStaff();
+    else if (activeTab === 'partner_requests') fetchPartnerRequests();
     else if (activeTab === 'branch_settings') fetchBranchSettingsData();
     else if (activeTab === 'audit') fetchAuditLogs();
+  };
+
+  const openApproveModal = (app) => {
+    const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+    const rand2 = Math.random().toString(36).slice(2, 6).toUpperCase();
+    setApprovingApp(app);
+    setApproveForm({
+      role: app.partner_type || 'nurse',
+      branch_id:
+        app.partner_type === 'franchise'
+          ? ''
+          : app.preferred_branch_id || activeBranchList[0]?.id || 'sta-maria',
+      default_password: `VABC-${rand}-${rand2}`,
+      review_notes: '',
+    });
+  };
+
+  const handleConfirmApprove = async (e) => {
+    e.preventDefault();
+    if (!approvingApp?.id) return;
+    setApproveSubmitting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await api.post(
+        `/admin/partner-applications/${encodeURIComponent(approvingApp.id)}/approve`,
+        {
+          role: approveForm.role,
+          branch_id: approveForm.branch_id || null,
+          default_password: approveForm.default_password.trim(),
+          review_notes: approveForm.review_notes.trim() || null,
+        }
+      );
+      setApprovingApp(null);
+      setCopiedCreds(false);
+      setApprovedCredentials(res?.data?.credentials || null);
+      setNotice(`Approved ${approvingApp.full_name} and created their Supabase staff account.`);
+      await fetchPartnerRequests();
+    } catch (err) {
+      setError(err?.userMessage || err?.message || 'Approval failed.');
+    } finally {
+      setApproveSubmitting(false);
+    }
+  };
+
+  const handleConfirmReject = async (e) => {
+    e.preventDefault();
+    if (!rejectingApp?.id) return;
+    setRejectSubmitting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await api.post(
+        `/admin/partner-applications/${encodeURIComponent(rejectingApp.id)}/reject`,
+        { review_notes: rejectNotes.trim() || null }
+      );
+      setNotice(`Rejected application for ${rejectingApp.full_name}.`);
+      setRejectingApp(null);
+      setRejectNotes('');
+      await fetchPartnerRequests();
+    } catch (err) {
+      setError(err?.userMessage || err?.message || 'Rejection failed.');
+    } finally {
+      setRejectSubmitting(false);
+    }
   };
 
   return (
@@ -1841,6 +1956,132 @@ export function AdminDashboardPage() {
       )}
 
       {/* =====================================================================
+          VIEW 6: PARTNER REQUESTS (APPROVAL & GMAIL CREDENTIALS DELIVERY)
+         ===================================================================== */}
+      {activeTab === 'partner_requests' && (
+        <div className="space-y-5">
+          <div className={`${cardClass} flex flex-wrap items-center justify-between gap-3 p-4`}>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { id: 'pending', label: 'Pending' },
+                { id: 'approved', label: 'Approved' },
+                { id: 'rejected', label: 'Rejected' },
+                { id: 'all', label: 'All' },
+              ].map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setPartnerReqFilter(id)}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-bold vco-transition ${
+                    partnerReqFilter === id ? 'bg-[#00142F] text-white' : 'bg-[#F5F3F6]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={fetchPartnerRequests}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#C4C6CF] px-3 py-1.5 text-xs font-bold hover:bg-[#F5F3F6]"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${partnerReqLoading ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
+          </div>
+
+          <div className={`${cardClass} overflow-hidden`}>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[880px] text-left text-sm">
+                <thead className={`${bandClass} border-b border-[#C4C6CF]/70 text-[11px] font-bold uppercase`}>
+                  <tr>
+                    <th className="px-5 py-3">Applicant &amp; Gmail</th>
+                    <th className="px-4 py-3">Type</th>
+                    <th className="px-4 py-3">Branch / Area</th>
+                    <th className="px-4 py-3">PRC License</th>
+                    <th className="px-4 py-3">Message</th>
+                    <th className="px-4 py-3">Submitted</th>
+                    <th className="px-5 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#C4C6CF]/50">
+                  {partnerRequests.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-5 py-8 text-center text-xs opacity-70">
+                        {partnerReqLoading
+                          ? 'Loading partner requests...'
+                          : `No ${partnerReqFilter} partner applications found.`}
+                      </td>
+                    </tr>
+                  ) : (
+                    partnerRequests.map((app) => (
+                      <tr key={app.id}>
+                        <td className="px-5 py-3.5">
+                          <p className="font-bold">{app.full_name}</p>
+                          <p className="vco-mono text-xs opacity-75">{app.gmail}</p>
+                          <p className="vco-mono text-[11px] opacity-65">{app.phone}</p>
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <span className="rounded-full bg-[#00142F]/10 px-2.5 py-0.5 text-[11px] font-bold uppercase text-[#00142F]">
+                            {app.partner_type}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3.5 text-xs">
+                          {app.preferred_branch_name || app.proposed_location || 'Any Branch'}
+                        </td>
+                        <td className="vco-mono px-4 py-3.5 text-xs">
+                          {app.prc_license_number || '—'}
+                        </td>
+                        <td className="max-w-[220px] truncate px-4 py-3.5 text-xs opacity-80" title={app.message || ''}>
+                          {app.message || '—'}
+                        </td>
+                        <td className="vco-mono px-4 py-3.5 text-xs">
+                          {formatDateTime(app.created_at)}
+                        </td>
+                        <td className="px-5 py-3.5 text-right">
+                          {app.status === 'pending' ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openApproveModal(app)}
+                                className="rounded-lg bg-[#1B6B50] px-3 py-1.5 text-xs font-bold text-white hover:opacity-90"
+                              >
+                                Approve &amp; Create Account
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRejectingApp(app);
+                                  setRejectNotes('');
+                                }}
+                                className="rounded-lg border border-[#BA1A1A]/40 px-2.5 py-1.5 text-xs font-bold text-[#BA1A1A] hover:bg-[#BA1A1A]/10"
+                              >
+                                Reject
+                              </button>
+                            </div>
+                          ) : (
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
+                                app.status === 'approved'
+                                  ? 'bg-[#A3EFCD] text-[#006D30]'
+                                  : 'bg-[#BA1A1A]/15 text-[#BA1A1A]'
+                              }`}
+                            >
+                              {app.status}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
           VIEW 5: AUDIT LOG
          ===================================================================== */}
       {activeTab === 'audit' && (
@@ -2115,6 +2356,192 @@ export function AdminDashboardPage() {
                   className="rounded-lg bg-[#00142F] px-4 py-2 text-xs font-bold text-white"
                 >
                   Create Branch
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          APPROVE PARTNER MODAL + ONE-TIME CREDENTIALS DIALOG + REJECT MODAL
+         ===================================================================== */}
+      {approvingApp && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+          <div className={`${cardClass} w-full max-w-md p-6 space-y-4`}>
+            <div className="flex items-center justify-between border-b border-[#C4C6CF]/70 pb-3">
+              <h3 className="vco-display text-lg font-bold">Approve &amp; Create Partner Account</h3>
+              <button type="button" onClick={() => setApprovingApp(null)}>
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs opacity-80">
+              Applicant: <strong>{approvingApp.full_name}</strong> ({approvingApp.gmail})
+            </p>
+            <form onSubmit={handleConfirmApprove} className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-bold">Assigned Role</label>
+                  <select
+                    value={approveForm.role}
+                    onChange={(e) => setApproveForm((p) => ({ ...p, role: e.target.value }))}
+                    className={inputClass}
+                  >
+                    <option value="nurse">Nurse (RN)</option>
+                    <option value="doctor">Doctor (MD)</option>
+                    <option value="franchise">Franchise Partner</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold">Assigned Branch</label>
+                  <select
+                    value={approveForm.branch_id}
+                    onChange={(e) => setApproveForm((p) => ({ ...p, branch_id: e.target.value }))}
+                    className={inputClass}
+                  >
+                    {approveForm.role === 'franchise' && (
+                      <option value="">Global / Pending Branch</option>
+                    )}
+                    {activeBranchList.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.short_name || b.shortName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold">
+                  Default Temporary Password (editable, min 8 chars)
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={8}
+                  value={approveForm.default_password}
+                  onChange={(e) =>
+                    setApproveForm((p) => ({ ...p, default_password: e.target.value }))
+                  }
+                  className={`${inputClass} vco-mono`}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold">Review Notes (optional)</label>
+                <input
+                  type="text"
+                  placeholder="Verified PRC / Franchise approval note"
+                  value={approveForm.review_notes}
+                  onChange={(e) => setApproveForm((p) => ({ ...p, review_notes: e.target.value }))}
+                  className={inputClass}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setApprovingApp(null)}
+                  className="rounded-lg border border-[#C4C6CF] px-4 py-2 text-xs font-bold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={approveSubmitting}
+                  className="rounded-lg bg-[#1B6B50] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                >
+                  {approveSubmitting ? 'Creating Account...' : 'Approve & Create Account'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {approvedCredentials && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+          <div className={`${cardClass} w-full max-w-lg p-6 space-y-4`}>
+            <div className="flex items-center justify-between border-b border-[#C4C6CF]/70 pb-3">
+              <h3 className="vco-display text-lg font-bold text-[#006D30]">
+                Account Created — Send Default Credentials
+              </h3>
+              <button type="button" onClick={() => setApprovedCredentials(null)}>
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs opacity-80">
+              {approvedCredentials.emailSentAutomatically
+                ? 'An approval email with these credentials was automatically sent to the applicant.'
+                : 'Copy these one-time credentials or click "Send via Gmail" below to deliver them directly to the applicant.'}
+            </p>
+            <div className="space-y-1.5 rounded-xl border border-[#C4C6CF] bg-[#F5F3F6] p-4 vco-mono text-xs">
+              <p>Portal: {approvedCredentials.loginUrl}</p>
+              <p>Gmail: {approvedCredentials.email}</p>
+              <p>Temp Password: {approvedCredentials.password}</p>
+              <p>Role: {approvedCredentials.role} · Branch: {approvedCredentials.branchName}</p>
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const text = `Victorio ABC Staff Portal\nURL: ${approvedCredentials.loginUrl}\nGmail: ${approvedCredentials.email}\nTemporary Password: ${approvedCredentials.password}\nRole: ${approvedCredentials.role}\nBranch: ${approvedCredentials.branchName}`;
+                  navigator.clipboard?.writeText(text);
+                  setCopiedCreds(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#C4C6CF] px-4 py-2 text-xs font-bold"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                <span>{copiedCreds ? 'Copied!' : 'Copy Credentials'}</span>
+              </button>
+              <a
+                href={approvedCredentials.gmailComposeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#00142F] px-4 py-2 text-xs font-bold text-white"
+              >
+                <Mail className="h-3.5 w-3.5" />
+                <span>Send via Gmail</span>
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {rejectingApp && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+          <div className={`${cardClass} w-full max-w-md p-6 space-y-4`}>
+            <div className="flex items-center justify-between border-b border-[#C4C6CF]/70 pb-3">
+              <h3 className="vco-display text-lg font-bold text-[#BA1A1A]">
+                Reject Partner Application
+              </h3>
+              <button type="button" onClick={() => setRejectingApp(null)}>
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs opacity-80">
+              Rejecting application from <strong>{rejectingApp.full_name}</strong> ({rejectingApp.gmail}).
+            </p>
+            <form onSubmit={handleConfirmReject} className="space-y-3">
+              <textarea
+                rows={3}
+                placeholder="Optional review notes / reason for rejection..."
+                value={rejectNotes}
+                onChange={(e) => setRejectNotes(e.target.value)}
+                className={inputClass}
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRejectingApp(null)}
+                  className="rounded-lg border border-[#C4C6CF] px-4 py-2 text-xs font-bold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={rejectSubmitting}
+                  className="rounded-lg bg-[#BA1A1A] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                >
+                  {rejectSubmitting ? 'Rejecting...' : 'Confirm Reject'}
                 </button>
               </div>
             </form>

@@ -5,7 +5,11 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/api/v1/admin/:path*",
+      "source": "/api/health",
+      "destination": "/api/admin"
+    },
+    {
+      "source": "/api/v1/:path*",
       "destination": "/api/admin"
     },
     {

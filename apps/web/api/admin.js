@@ -13,18 +13,42 @@ import partnerByIdHandler from './_handlers/partners/[id].js';
 import faqsHandler from './_handlers/faqs.js';
 import faqByIdHandler from './_handlers/faqs/[id].js';
 import auditLogsHandler from './_handlers/audit-logs.js';
+import partnerAppsHandler from './_handlers/partner-applications.js';
+import publicPartnerAppsHandler from './_handlers/public-partner-applications.js';
+import accountProfileHandler from './_handlers/account-profile.js';
+
+function applyCors(req, res) {
+  const origin = String(req.headers?.origin || '');
+  const isAllowed =
+    !origin ||
+    origin === 'https://victorio-abc-ph.vercel.app' ||
+    /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin) ||
+    /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+
+  if (isAllowed && origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type, Authorization, X-Branch-Id, X-Branch-Slug, X-Server-Tenant-Id'
+  );
+}
 
 /**
- * Single Consolidated Vercel Serverless Function for all `/api/v1/admin/*` routes.
- * Keeps total Serverless Functions well within Vercel Hobby's 12-function deployment limit.
+ * Single Consolidated Vercel Serverless Function for all `/api/*` routes
+ * (`/api/health`, `/api/v1/public/*`, `/api/v1/account/*`, `/api/v1/admin/*`).
+ * Keeps total Serverless Functions at 1 (well within Vercel Hobby's 12-function limit).
  */
 export default async function handler(req, res) {
+  applyCors(req, res);
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+
   const url = new URL(req.url || '/', 'http://localhost');
-  const rawPath = url.pathname
-    .replace(/^\/api\/v1\/admin\/?/, '')
-    .replace(/^\/api\/admin\/?/, '')
-    .replace(/\/+$/, '');
-  const segments = rawPath ? rawPath.split('/').filter(Boolean) : [];
+  const pathname = url.pathname.replace(/\/+$/, '');
 
   // Ensure req.query contains all URL search params
   req.query = { ...(req.query || {}) };
@@ -32,6 +56,30 @@ export default async function handler(req, res) {
     if (req.query[k] === undefined) req.query[k] = v;
   }
 
+  // Health endpoint
+  if (pathname === '/api/health' || pathname === '/api/v1/health') {
+    return res.status(200).json({
+      ok: true,
+      service: 'victorio-abc-api',
+      timestamp: new Date().toISOString(),
+    });
+  }
+
+  // Public Partner Application endpoint
+  if (pathname === '/api/v1/public/partner-applications') {
+    return publicPartnerAppsHandler(req, res);
+  }
+
+  // Authenticated Staff / Partner Self-Service Account Profile endpoint
+  if (pathname === '/api/v1/account/profile') {
+    return accountProfileHandler(req, res);
+  }
+
+  // Admin API routes (`/api/v1/admin/*`)
+  const adminPath = pathname
+    .replace(/^\/api\/v1\/admin\/?/, '')
+    .replace(/^\/api\/admin\/?/, '');
+  const segments = adminPath ? adminPath.split('/').filter(Boolean) : [];
   const [resource, id, sub] = segments;
 
   if (resource === 'overview' && !id) {
@@ -72,8 +120,13 @@ export default async function handler(req, res) {
   if (resource === 'audit-logs' && !id) {
     return auditLogsHandler(req, res);
   }
+  if (resource === 'partner-applications') {
+    if (id) req.query.id = decodeURIComponent(id);
+    if (sub) req.query.action = decodeURIComponent(sub);
+    return partnerAppsHandler(req, res);
+  }
 
   return res.status(404).json({
-    error: `Unknown admin API route: /api/v1/admin/${rawPath}`,
+    error: `Unknown API route: ${pathname}`,
   });
 }

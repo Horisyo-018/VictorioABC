@@ -12,6 +12,7 @@ import { ServicesPage } from './pages/ServicesPage';
 import { MobileAppGuidePage } from './pages/MobileAppGuidePage';
 import { BranchesPage } from './pages/BranchesPage';
 import { PartnersPage } from './pages/PartnersPage';
+import { PartnerWithUsPage } from './pages/PartnerWithUsPage';
 import { RoadmapPage } from './pages/RoadmapPage';
 import { TriageGuidePage } from './pages/TriageGuidePage';
 import { ProtocolsPage } from './pages/ProtocolsPage';
@@ -59,6 +60,7 @@ export default function App() {
           <Route path="/services" element={<ServicesPage />} />
           <Route path="/mobile-app" element={<MobileAppGuidePage />} />
           <Route path="/branches" element={<BranchesPage />} />
+          <Route path="/partner-with-us" element={<PartnerWithUsPage />} />
           <Route path="/partners" element={<GatedPartnersRoute />} />
           <Route path="/faq" element={<GatedFaqRoute />} />
           <Route path="/contact" element={<Navigate to="/branches" replace />} />
@@ -87,10 +89,11 @@ export default function App() {
               <Route path="analytics" element={<AnalyticsPage />} />
             </Route>
 
-            <Route element={<ProtectedRoute allowedRoles={[ROLES.NURSE, ROLES.DOCTOR]} />}>
+            <Route element={<ProtectedRoute allowedRoles={[ROLES.NURSE, ROLES.DOCTOR, ROLES.FRANCHISE]} />}>
               <Route path="dashboard/nurse" element={<ClinicalDashboardPage />} />
               <Route path="dashboard/doctor" element={<ClinicalDashboardPage />} />
               <Route path="dashboard/clinical" element={<ClinicalDashboardPage />} />
+              <Route path="dashboard/franchise" element={<ClinicalDashboardPage />} />
             </Route>
 
             <Route path="patients" element={<PatientsPage />} />
