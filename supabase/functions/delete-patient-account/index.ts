@@ -69,8 +69,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
     );
   }
 
-  const role = String(profileRow?.role ?? "patient").trim().toLowerCase();
-  if (STAFF_ROLES.has(role)) {
+  const profileRole = String(profileRow?.role ?? "patient").trim().toLowerCase();
+  const appMetaRole = String(user.app_metadata?.role ?? "").trim().toLowerCase();
+  if (STAFF_ROLES.has(profileRole) || STAFF_ROLES.has(appMetaRole)) {
     return jsonResponse(
       {
         ok: false,

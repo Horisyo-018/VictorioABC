@@ -1,6 +1,70 @@
+import crypto from 'node:crypto';
+import { z } from 'zod';
 import { getSupabaseAdmin, parseBody } from './_adminAuth.js';
 
-const ALLOWED_PARTNER_TYPES = ['nurse', 'doctor', 'franchise'];
+const PartnerApplicationSchema = z.object({
+  full_name: z
+    .string()
+    .trim()
+    .min(2, 'Full name must be at least 2 characters.')
+    .max(120, 'Full name must be at most 120 characters.'),
+  gmail: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(254, 'Email address is too long.')
+    .regex(
+      /^[a-z0-9.+]+@gmail\.com$/i,
+      'A valid @gmail.com address is required so we can send your approval credentials.'
+    ),
+  phone: z
+    .string()
+    .trim()
+    .max(20, 'Phone number must be at most 20 characters.')
+    .refine(
+      (val) => val.replace(/\D/g, '').length >= 10,
+      'A valid mobile or contact number is required.'
+    ),
+  partner_type: z.enum(['nurse', 'doctor', 'franchise'], {
+    error: 'Partnership type must be nurse, doctor, or franchise.',
+  }),
+  preferred_branch_id: z.string().trim().max(64).nullish(),
+  proposed_location: z.string().trim().max(200).nullish(),
+  prc_license_number: z.string().trim().max(40).nullish(),
+  message: z.string().trim().max(1500).nullish(),
+  turnstile_token: z.string().trim().max(2048).nullish(),
+});
+
+function getClientIp(req) {
+  const forwarded = req.headers?.['x-forwarded-for'] || req.headers?.['X-Forwarded-For'];
+  if (forwarded) {
+    const first = String(forwarded).split(',')[0].trim();
+    if (first) return first;
+  }
+  const realIp = req.headers?.['x-real-ip'] || req.headers?.['X-Real-IP'];
+  if (realIp) return String(realIp).trim();
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+async function verifyTurnstileToken(token, remoteIp, secretKey) {
+  const form = new URLSearchParams({
+    secret: secretKey,
+    response: token,
+  });
+  if (remoteIp && remoteIp !== 'unknown') {
+    form.set('remoteip', remoteIp);
+  }
+  const resp = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form.toString(),
+  });
+  if (!resp.ok) {
+    return false;
+  }
+  const data = await resp.json().catch(() => null);
+  return Boolean(data?.success);
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -17,38 +81,32 @@ export default async function handler(req, res) {
   }
 
   try {
-    const body = parseBody(req);
-    const fullName = String(body.full_name || '').trim();
-    const gmail = String(body.gmail || '').trim().toLowerCase();
-    const phone = String(body.phone || '').trim();
-    const partnerType = String(body.partner_type || '').trim().toLowerCase();
-    const preferredBranchId = body.preferred_branch_id
-      ? String(body.preferred_branch_id).trim()
-      : null;
-    const proposedLocation = body.proposed_location
-      ? String(body.proposed_location).trim()
-      : null;
-    const prcLicenseNumber = body.prc_license_number
-      ? String(body.prc_license_number).trim()
-      : null;
-    const message = body.message ? String(body.message).trim() : null;
+    const rawBody = parseBody(req);
+    const parsed = PartnerApplicationSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues?.[0];
+      return res.status(400).json({
+        error: firstIssue?.message || 'Invalid partner application payload.',
+      });
+    }
 
-    if (!fullName) {
-      return res.status(400).json({ error: 'Full name is required.' });
-    }
-    if (!/^[^\s@]+@gmail\.com$/i.test(gmail)) {
-      return res.status(400).json({
-        error: 'A valid @gmail.com address is required so we can send your approval credentials.',
-      });
-    }
-    if (!phone || phone.replace(/\D/g, '').length < 10) {
-      return res.status(400).json({ error: 'A valid mobile or contact number is required.' });
-    }
-    if (!ALLOWED_PARTNER_TYPES.includes(partnerType)) {
-      return res.status(400).json({
-        error: 'Partnership type must be nurse, doctor, or franchise.',
-      });
-    }
+    const {
+      full_name: fullName,
+      gmail,
+      phone,
+      partner_type: partnerType,
+      preferred_branch_id: rawPreferredBranchId,
+      proposed_location: rawProposedLocation,
+      prc_license_number: rawPrcLicenseNumber,
+      message: rawMessage,
+      turnstile_token: turnstileToken,
+    } = parsed.data;
+
+    const preferredBranchId = rawPreferredBranchId || null;
+    const proposedLocation = rawProposedLocation || null;
+    const prcLicenseNumber = rawPrcLicenseNumber || null;
+    const message = rawMessage || null;
+
     if ((partnerType === 'nurse' || partnerType === 'doctor') && !prcLicenseNumber) {
       return res.status(400).json({
         error: 'PRC License Number is required for Nurse and Doctor applicants.',
@@ -60,11 +118,54 @@ export default async function handler(req, res) {
       });
     }
 
-    // Prevent duplicate pending application for the same Gmail
+    const clientIp = getClientIp(req);
+    const turnstileSecret = (process.env.TURNSTILE_SECRET_KEY || '').trim();
+    if (turnstileSecret) {
+      if (!turnstileToken) {
+        return res.status(400).json({
+          error: 'Human verification is required. Please complete the Turnstile check.',
+        });
+      }
+      const verified = await verifyTurnstileToken(turnstileToken, clientIp, turnstileSecret);
+      if (!verified) {
+        return res.status(400).json({
+          error: 'Human verification failed or expired. Please try again.',
+        });
+      }
+    }
+
+    // Server-side rate limiting via Supabase RPC (5 requests / hour per IP+Gmail)
+    const keyHash = crypto
+      .createHash('sha256')
+      .update(`${clientIp}:${gmail}`)
+      .digest('hex');
+
+    const { data: rateRes, error: rateErr } = await supabaseAdmin.rpc('check_public_rate_limit', {
+      p_bucket: 'partner_application',
+      p_key_hash: keyHash,
+      p_limit: 5,
+      p_window_secs: 3600,
+    });
+
+    if (rateErr) {
+      // Degrade gracefully if RPC is not yet deployed, while logging for observability
+      console.error('check_public_rate_limit RPC failed:', rateErr.message);
+    } else if (rateRes && rateRes.allowed === false) {
+      const resetAtMs = rateRes.reset_at ? Date.parse(rateRes.reset_at) : NaN;
+      const retryAfterSecs = Number.isFinite(resetAtMs)
+        ? Math.max(1, Math.ceil((resetAtMs - Date.now()) / 1000))
+        : 3600;
+      res.setHeader('Retry-After', String(retryAfterSecs));
+      return res.status(429).json({
+        error: 'Too many partnership applications submitted. Please try again later.',
+      });
+    }
+
+    // Prevent duplicate pending application for the same normalized Gmail
     const { data: existingPending, error: checkErr } = await supabaseAdmin
       .from('partner_applications')
       .select('id, status')
-      .ilike('gmail', gmail)
+      .eq('gmail', gmail)
       .eq('status', 'pending')
       .limit(1);
 

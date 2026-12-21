@@ -9,12 +9,14 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@marsidev/react-turnstile": "^1.7.0",
     "@supabase/supabase-js": "^2.119.2",
     "axios": "^1.21.1",
     "lucide-react": "^1.81.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.7"
+    "react-router-dom": "^7.18.7",
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^6.3.0",

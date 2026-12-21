@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.victorioabc.victorio_abc_mobile"
-    compileSdk = maxOf(flutter.compileSdkVersion, 35)
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

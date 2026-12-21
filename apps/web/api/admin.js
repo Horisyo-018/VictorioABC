@@ -19,11 +19,12 @@ import accountProfileHandler from './_handlers/account-profile.js';
 
 function applyCors(req, res) {
   const origin = String(req.headers?.origin || '');
+  const allowLocalhost = process.env.VERCEL_ENV !== 'production';
   const isAllowed =
     !origin ||
     origin === 'https://victorio-abc-ph.vercel.app' ||
-    /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin) ||
-    /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+    /^https:\/\/victorio-abc-ph-[a-z0-9-]+\.vercel\.app$/i.test(origin) ||
+    (allowLocalhost && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin));
 
   if (isAllowed && origin) {
     res.setHeader('Access-Control-Allow-Origin', origin);

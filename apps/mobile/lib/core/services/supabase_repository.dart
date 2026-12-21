@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/models.dart';
+import 'app_logger.dart';
 
 /// Auth result carrying either the authenticated user ID or an error message.
 class AuthOperationResult {
@@ -60,7 +61,8 @@ class SupabaseRepository {
           .map(ClinicBranch.fromSupabase)
           .toList();
       return list.isEmpty ? null : list;
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(error, stack, tag: 'SupabaseRepository.fetchActiveBranches');
       return null;
     }
   }
@@ -75,7 +77,8 @@ class SupabaseRepository {
           .maybeSingle();
       if (row == null) return null;
       return SiteSettings.fromJson(row);
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(error, stack, tag: 'SupabaseRepository.fetchSiteSettings');
       return null;
     }
   }
@@ -92,7 +95,8 @@ class SupabaseRepository {
           .whereType<Map<String, dynamic>>()
           .map(SiteFaq.fromJson)
           .toList();
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(error, stack, tag: 'SupabaseRepository.fetchSiteFaqs');
       return null;
     }
   }
@@ -132,14 +136,23 @@ class SupabaseRepository {
                 'This account is registered for Clinic Staff. Please use the Victorio ABC Staff Web Portal.',
           );
         }
-      } catch (_) {
-        // Ignore if profiles row is not yet readable
+      } catch (error, stack) {
+        AppLogger.capture(
+          error,
+          stack,
+          tag: 'SupabaseRepository.signInWithPassword.roleCheck',
+        );
       }
 
       return AuthOperationResult(userId: user.id);
     } on AuthException catch (e) {
       return AuthOperationResult(errorMessage: e.message);
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(
+        error,
+        stack,
+        tag: 'SupabaseRepository.signInWithPassword',
+      );
       return const AuthOperationResult(
         errorMessage: 'Unable to reach Victorio ABC server. Use Preview mode offline.',
       );
@@ -190,8 +203,12 @@ class SupabaseRepository {
           'branch_id': homeBranch.id,
           'is_active': true,
         });
-      } catch (_) {
-        // Graceful fallback if profiles table/policy differs
+      } catch (error, stack) {
+        AppLogger.capture(
+          error,
+          stack,
+          tag: 'SupabaseRepository.signUpPatient.profilesUpsert',
+        );
       }
 
       try {
@@ -210,14 +227,19 @@ class SupabaseRepository {
           },
           onConflict: 'user_id',
         );
-      } catch (_) {
-        // Graceful fallback until mobile patient SQL migration is applied
+      } catch (error, stack) {
+        AppLogger.capture(
+          error,
+          stack,
+          tag: 'SupabaseRepository.signUpPatient.patientsUpsert',
+        );
       }
 
       return AuthOperationResult(userId: user.id);
     } on AuthException catch (e) {
       return AuthOperationResult(errorMessage: e.message);
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(error, stack, tag: 'SupabaseRepository.signUpPatient');
       return const AuthOperationResult(
         errorMessage: 'Could not register online. Try Preview mode offline.',
       );
@@ -227,8 +249,8 @@ class SupabaseRepository {
   Future<void> signOut() async {
     try {
       await _client.auth.signOut();
-    } catch (_) {
-      // Ignore network error on local sign out
+    } catch (error, stack) {
+      AppLogger.capture(error, stack, tag: 'SupabaseRepository.signOut');
     }
   }
 
@@ -401,8 +423,12 @@ class SupabaseRepository {
                     ),
                 ];
               }
-            } catch (_) {
-              // Graceful fallback if pep_doses is unavailable
+            } catch (error, stack) {
+              AppLogger.capture(
+                error,
+                stack,
+                tag: 'SupabaseRepository.loadPatientBundle.pepDoses',
+              );
             }
           }
         }
@@ -420,7 +446,12 @@ class SupabaseRepository {
         marketingOptIn: patientRow?['marketing_opt_in'] as bool?,
         schemaReady: schemaReady,
       );
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(
+        error,
+        stack,
+        tag: 'SupabaseRepository.loadPatientBundle',
+      );
       return const PatientCloudBundle(schemaReady: false);
     }
   }
@@ -432,7 +463,12 @@ class SupabaseRepository {
   ) async {
     try {
       return await _client.from(table).select().eq(column, value).maybeSingle();
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(
+        error,
+        stack,
+        tag: 'SupabaseRepository._safeSelectSingle.$table',
+      );
       return null;
     }
   }
@@ -449,7 +485,12 @@ class SupabaseRepository {
           .eq(column, value)
           .order('created_at', ascending: false);
       return (rows as List<dynamic>).whereType<Map<String, dynamic>>().toList();
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(
+        error,
+        stack,
+        tag: 'SupabaseRepository._safeSelectList.$table',
+      );
       return null;
     }
   }
@@ -490,7 +531,12 @@ class SupabaseRepository {
         onConflict: 'user_id',
       );
       return true;
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(
+        error,
+        stack,
+        tag: 'SupabaseRepository.upsertPatientProfileAndMedical',
+      );
       return false;
     }
   }
@@ -501,15 +547,16 @@ class SupabaseRepository {
   }) async {
     try {
       await _client
-          .from('profiles')
-          .update(<String, dynamic>{'branch_id': branchId})
-          .eq('id', userId);
-      await _client
           .from('patients')
           .update(<String, dynamic>{'branch_id': branchId})
           .eq('user_id', userId);
       return true;
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(
+        error,
+        stack,
+        tag: 'SupabaseRepository.updatePreferredBranch',
+      );
       return false;
     }
   }
@@ -539,13 +586,17 @@ class SupabaseRepository {
           .whereType<Map<String, dynamic>>()
           .map(SlotAvailability.fromRpcJson)
           .toList();
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(
+        error,
+        stack,
+        tag: 'SupabaseRepository.fetchBranchSlotAvailability',
+      );
       return null;
     }
   }
 
-  /// Calls atomic `public.book_clinic_slot` RPC, falling back to `insertAppointment`
-  /// if the Phase 2 migration is not yet deployed on the remote DB.
+  /// Calls atomic `public.book_clinic_slot` RPC. Fails closed on error.
   Future<bool> bookClinicSlotRpc({
     required String userId,
     required ClinicAppointment appointment,
@@ -575,13 +626,13 @@ class SupabaseRepository {
         return res['ok'] != false;
       }
       return true;
-    } catch (_) {
-      return insertAppointment(
-        userId: userId,
-        appointment: appointment,
-        branchId: branchId,
-        patientRowId: patientRowId,
+    } catch (error, stack) {
+      AppLogger.capture(
+        error,
+        stack,
+        tag: 'SupabaseRepository.bookClinicSlotRpc',
       );
+      return false;
     }
   }
 
@@ -607,7 +658,12 @@ class SupabaseRepository {
         'status': appointment.status,
       });
       return true;
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(
+        error,
+        stack,
+        tag: 'SupabaseRepository.insertAppointment',
+      );
       return false;
     }
   }
@@ -623,7 +679,12 @@ class SupabaseRepository {
           .eq('user_id', userId)
           .eq('appointment_code', appointmentCode);
       return true;
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(
+        error,
+        stack,
+        tag: 'SupabaseRepository.cancelAppointment',
+      );
       return false;
     }
   }
@@ -636,7 +697,12 @@ class SupabaseRepository {
           .eq('user_id', userId)
           .eq('is_read', false);
       return true;
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(
+        error,
+        stack,
+        tag: 'SupabaseRepository.markAllNotificationsRead',
+      );
       return false;
     }
   }
@@ -664,7 +730,12 @@ class SupabaseRepository {
         onConflict: 'user_id,token',
       );
       return true;
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(
+        error,
+        stack,
+        tag: 'SupabaseRepository.upsertDeviceToken',
+      );
       return false;
     }
   }
@@ -683,7 +754,12 @@ class SupabaseRepository {
           .eq('user_id', userId)
           .eq('token', token);
       return true;
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(
+        error,
+        stack,
+        tag: 'SupabaseRepository.deactivateDeviceToken',
+      );
       return false;
     }
   }
@@ -706,7 +782,12 @@ class SupabaseRepository {
     try {
       await _client.from('patients').update(payload).eq('user_id', userId);
       return true;
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(
+        error,
+        stack,
+        tag: 'SupabaseRepository.updateReminderPreferences',
+      );
       return false;
     }
   }
@@ -723,7 +804,12 @@ class SupabaseRepository {
         ok: false,
         errorMessage: err ?? 'Unable to delete account right now.',
       );
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(
+        error,
+        stack,
+        tag: 'SupabaseRepository.deletePatientAccount',
+      );
       return (
         ok: false,
         errorMessage: 'Unable to delete account right now. Please try again.',
@@ -779,7 +865,12 @@ class SupabaseRepository {
           )
           .subscribe();
       return channel;
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(
+        error,
+        stack,
+        tag: 'SupabaseRepository.subscribeToPatientRealtime',
+      );
       return null;
     }
   }
@@ -787,8 +878,12 @@ class SupabaseRepository {
   Future<void> unsubscribeRealtime(RealtimeChannel channel) async {
     try {
       await _client.removeChannel(channel);
-    } catch (_) {
-      // Ignore cleanup error on sign-out / dispose
+    } catch (error, stack) {
+      AppLogger.capture(
+        error,
+        stack,
+        tag: 'SupabaseRepository.unsubscribeRealtime',
+      );
     }
   }
 

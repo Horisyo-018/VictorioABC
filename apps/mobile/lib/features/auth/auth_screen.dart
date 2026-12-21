@@ -49,10 +49,8 @@ class _AuthScreenState extends State<AuthScreen>
 
   late final AnimationController _welcomeIntroCtrl;
 
-  final _loginIdentifierCtrl = TextEditingController(
-    text: 'maria.santos@example.ph',
-  );
-  final _loginPasswordCtrl = TextEditingController(text: '••••••••');
+  final _loginIdentifierCtrl = TextEditingController();
+  final _loginPasswordCtrl = TextEditingController();
 
   final _fullNameCtrl = TextEditingController();
   final _signUpEmailCtrl = TextEditingController();
@@ -680,6 +678,7 @@ class _AuthScreenState extends State<AuthScreen>
                   },
                   decoration: InputDecoration(
                     labelText: s.emailPhonePatientId,
+                    hintText: 'name@example.ph',
                     prefixIcon: const Icon(CupertinoIcons.person),
                   ),
                 ),
@@ -695,6 +694,7 @@ class _AuthScreenState extends State<AuthScreen>
                   },
                   decoration: InputDecoration(
                     labelText: s.password,
+                    hintText: '••••••••',
                     prefixIcon: const Icon(CupertinoIcons.lock),
                     suffixIcon: IconButton(
                       tooltip:

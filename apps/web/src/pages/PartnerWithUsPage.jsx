@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Turnstile } from '@marsidev/react-turnstile';
 import {
   Stethoscope,
   Syringe,
@@ -79,6 +80,9 @@ export function PartnerWithUsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [submittedRecord, setSubmittedRecord] = useState(null);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const turnstileRef = useRef(null);
+  const turnstileSiteKey = (import.meta.env.VITE_TURNSTILE_SITE_KEY || '').trim();
 
   const isClinical = form.partner_type === 'nurse' || form.partner_type === 'doctor';
 
@@ -112,6 +116,10 @@ export function PartnerWithUsPage() {
       setError('Please enter your proposed city or area for a Franchise / Branch Partnership.');
       return;
     }
+    if (turnstileSiteKey && !turnstileToken) {
+      setError('Please complete the human verification check before submitting.');
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -126,10 +134,15 @@ export function PartnerWithUsPage() {
           form.partner_type === 'franchise' ? form.proposed_location.trim() : null,
         prc_license_number: isClinical ? form.prc_license_number.trim() : null,
         message: form.message.trim() || null,
+        turnstile_token: turnstileToken || null,
       });
 
+      turnstileRef.current?.reset();
+      setTurnstileToken('');
       setSubmittedRecord(res?.data?.application || { full_name: fullName, gmail, partner_type: form.partner_type });
     } catch (err) {
+      turnstileRef.current?.reset();
+      setTurnstileToken('');
       setError(
         err?.userMessage ||
           err?.message ||
@@ -394,6 +407,18 @@ export function PartnerWithUsPage() {
                   />
                 </div>
               </div>
+
+              {turnstileSiteKey && (
+                <div className="pt-1">
+                  <Turnstile
+                    ref={turnstileRef}
+                    siteKey={turnstileSiteKey}
+                    onSuccess={(token) => setTurnstileToken(token)}
+                    onExpire={() => setTurnstileToken('')}
+                    onError={() => setTurnstileToken('')}
+                  />
+                </div>
+              )}
 
               {error && (
                 <div

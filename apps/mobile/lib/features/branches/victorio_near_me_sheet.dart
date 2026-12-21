@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/app_strings.dart';
 import '../../core/config/models.dart';
+import '../../core/services/app_logger.dart';
 import '../../core/services/app_state.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -621,7 +622,12 @@ class _NearestBranchCard extends StatelessWidget {
                       mode: LaunchMode.externalApplication,
                     );
                     if (!ok) onDirections();
-                  } catch (_) {
+                  } catch (error, stack) {
+                    AppLogger.capture(
+                      error,
+                      stack,
+                      tag: 'VictorioNearMeSheet.launchMaps',
+                    );
                     onDirections();
                   }
                 },

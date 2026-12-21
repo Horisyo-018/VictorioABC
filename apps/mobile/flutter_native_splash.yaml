@@ -1,0 +1,11 @@
+flutter_native_splash:
+  color: "#F6FAFD"
+  color_dark: "#0B1623"
+  image: "assets/images/victorio_abc_logo.png"
+  android_12:
+    color: "#F6FAFD"
+    color_dark: "#0B1623"
+    image: "assets/images/victorio_abc_logo.png"
+    icon_background_color: "#F6FAFD"
+    icon_background_color_dark: "#0B1623"
+  web: false

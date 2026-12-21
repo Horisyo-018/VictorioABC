@@ -4,6 +4,7 @@ import 'package:timezone/data/latest_10y.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../config/models.dart';
+import 'app_logger.dart';
 
 const String vabcReminderChannelId = 'vabc_pep_reminders';
 const String vabcReminderChannelName = 'PEP Dose & Visit Reminders';
@@ -368,8 +369,8 @@ class LocalDoseReminderService implements DoseReminderScheduler {
         await androidPlugin?.requestNotificationsPermission();
       }
       _initialized = true;
-    } catch (_) {
-      // Safe no-op in unsupported or headless test environments.
+    } catch (error, stack) {
+      AppLogger.capture(error, stack, tag: 'LocalDoseReminderService.initialize');
     }
   }
 
@@ -409,7 +410,12 @@ class LocalDoseReminderService implements DoseReminderScheduler {
             body: plan.body,
             payload: plan.payload,
           );
-        } catch (_) {
+        } catch (error, stack) {
+          AppLogger.capture(
+            error,
+            stack,
+            tag: 'LocalDoseReminderService.zonedScheduleExact',
+          );
           await _plugin.zonedSchedule(
             id: plan.id,
             scheduledDate: plan.scheduledAt,
@@ -421,8 +427,8 @@ class LocalDoseReminderService implements DoseReminderScheduler {
           );
         }
       }
-    } catch (_) {
-      // Safe no-op on platform error.
+    } catch (error, stack) {
+      AppLogger.capture(error, stack, tag: 'LocalDoseReminderService.syncPlans');
     }
   }
 
@@ -446,8 +452,12 @@ class LocalDoseReminderService implements DoseReminderScheduler {
         notificationDetails: _details(isUrgent: isUrgent),
         payload: payload,
       );
-    } catch (_) {
-      // Safe no-op on platform error.
+    } catch (error, stack) {
+      AppLogger.capture(
+        error,
+        stack,
+        tag: 'LocalDoseReminderService.showImmediate',
+      );
     }
   }
 
@@ -456,8 +466,8 @@ class LocalDoseReminderService implements DoseReminderScheduler {
     if (!_isSupportedMobilePlatform) return;
     try {
       await _plugin.cancelAll();
-    } catch (_) {
-      // Safe no-op on platform error.
+    } catch (error, stack) {
+      AppLogger.capture(error, stack, tag: 'LocalDoseReminderService.cancelAll');
     }
   }
 }

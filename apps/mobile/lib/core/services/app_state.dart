@@ -35,6 +35,9 @@ class VabcAppState extends ChangeNotifier {
     if (preGrantDemoPermissions) {
       _grantedPermissions.addAll(DemoPermission.values);
     }
+    if (startAuthenticated) {
+      _seedDemoFixtures();
+    }
     VabcMotion.hapticsEnabled = _hapticsEnabled;
     VabcMotion.forceReduceMotion = _reduceMotionDemo;
   }
@@ -103,7 +106,35 @@ class VabcAppState extends ChangeNotifier {
   SiteSettings _siteSettings = const SiteSettings();
   List<SiteFaq> _siteFaqs = const <SiteFaq>[];
 
-  PatientProfile _patient = const PatientProfile(
+  static const PatientProfile _blankPatient = PatientProfile(
+    patientUid: '',
+    fullName: '',
+    phone: '',
+    email: '',
+    barangay: '',
+    municipality: '',
+    homeBranchCode: 'VABC-BLW',
+    homeBranchName: 'Baliwag',
+  );
+
+  static const PatientMedicalInfo _blankMedicalInfo = PatientMedicalInfo(
+    dateOfBirth: '',
+    ageYears: 0,
+    sex: 'Female',
+    weightKg: 0.0,
+    bloodType: '',
+    emergencyContactName: '',
+    emergencyContactPhone: '',
+    allergies: <String>[],
+    otherAllergiesNotes: '',
+    hasPriorRabiesVaccine: false,
+    priorRabiesVaccineDetails: '',
+    lastTetanusShot: '',
+    currentMedications: '',
+    conditions: <String>[],
+  );
+
+  static const PatientProfile _demoPatient = PatientProfile(
     patientUid: 'VABC-2026-00481',
     fullName: 'Maria Santos',
     phone: '+63 917 555 0148',
@@ -114,7 +145,7 @@ class VabcAppState extends ChangeNotifier {
     homeBranchName: 'Baliwag',
   );
 
-  PatientMedicalInfo _medicalInfo = const PatientMedicalInfo(
+  static const PatientMedicalInfo _demoMedicalInfo = PatientMedicalInfo(
     dateOfBirth: 'May 14, 1998',
     ageYears: 28,
     sex: 'Female',
@@ -130,6 +161,10 @@ class VabcAppState extends ChangeNotifier {
     currentMedications: 'None',
     conditions: <String>['Asthma'],
   );
+
+  PatientProfile _patient = _blankPatient;
+
+  PatientMedicalInfo _medicalInfo = _blankMedicalInfo;
 
   final List<ClinicBranch> _branches = <ClinicBranch>[
     const ClinicBranch(
@@ -342,10 +377,10 @@ class VabcAppState extends ChangeNotifier {
     ),
   ];
 
-  final List<PepDose> _pepDoses = List<PepDose>.of(_defaultPepDoses);
+  final List<PepDose> _pepDoses = <PepDose>[];
 
-  final List<ClinicAppointment> _appointments = <ClinicAppointment>[
-    const ClinicAppointment(
+  static const List<ClinicAppointment> _defaultAppointments = <ClinicAppointment>[
+    ClinicAppointment(
       id: 'APT-2026-304',
       branchCode: 'VABC-STM',
       branchName: 'Sta. Maria',
@@ -354,7 +389,7 @@ class VabcAppState extends ChangeNotifier {
       timeSlot: '02:00 PM',
       status: 'Booked',
     ),
-    const ClinicAppointment(
+    ClinicAppointment(
       id: 'APT-2026-288',
       branchCode: 'VABC-BLW',
       branchName: 'Baliwag',
@@ -363,7 +398,7 @@ class VabcAppState extends ChangeNotifier {
       timeSlot: '10:00 AM',
       status: 'Completed',
     ),
-    const ClinicAppointment(
+    ClinicAppointment(
       id: 'APT-2026-271',
       branchCode: 'VABC-BLW',
       branchName: 'Baliwag',
@@ -374,8 +409,10 @@ class VabcAppState extends ChangeNotifier {
     ),
   ];
 
-  final List<AppNotification> _notifications = <AppNotification>[
-    const AppNotification(
+  final List<ClinicAppointment> _appointments = <ClinicAppointment>[];
+
+  static const List<AppNotification> _defaultNotifications = <AppNotification>[
+    AppNotification(
       id: 'NTF-1',
       title: 'PEP Dose 3 (Day 7) Due Today',
       body:
@@ -385,7 +422,7 @@ class VabcAppState extends ChangeNotifier {
       isRead: false,
       isUrgent: true,
     ),
-    const AppNotification(
+    AppNotification(
       id: 'NTF-2',
       title: 'Cross-Branch Booking Confirmed',
       body:
@@ -394,7 +431,7 @@ class VabcAppState extends ChangeNotifier {
       channels: <String>['Push', 'Email'],
       isRead: false,
     ),
-    const AppNotification(
+    AppNotification(
       id: 'NTF-3',
       title: 'Dose 2 Recorded in EHR',
       body:
@@ -404,6 +441,22 @@ class VabcAppState extends ChangeNotifier {
       isRead: true,
     ),
   ];
+
+  final List<AppNotification> _notifications = <AppNotification>[];
+
+  void _seedDemoFixtures() {
+    _patient = _demoPatient;
+    _medicalInfo = _demoMedicalInfo;
+    _pepDoses
+      ..clear()
+      ..addAll(_defaultPepDoses);
+    _appointments
+      ..clear()
+      ..addAll(_defaultAppointments);
+    _notifications
+      ..clear()
+      ..addAll(_defaultNotifications);
+  }
 
   bool get isAuthenticated => _isAuthenticated;
   bool get isDemoPreview => _isDemoPreview;
@@ -857,6 +910,7 @@ class VabcAppState extends ChangeNotifier {
 
   /// Offline capstone demo login.
   void signInDemo() {
+    _seedDemoFixtures();
     _isDemoPreview = true;
     _liveUserId = null;
     _isAuthenticated = true;
@@ -1021,11 +1075,41 @@ class VabcAppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _resetPatientSessionState() {
+    _liveUserId = null;
+    _livePatientRowId = null;
+    _isDemoPreview = false;
+    _isAppLocked = false;
+    _biometricLockDemo = false;
+    _patient = _blankPatient;
+    _medicalInfo = _blankMedicalInfo;
+    _appointments.clear();
+    _notifications.clear();
+    _pepDoses.clear();
+    _completedOnboardingSteps.clear();
+    _grantedPermissions.clear();
+    _slotAvailabilityCache.clear();
+    _acceptedPolicyVersion = null;
+    _acceptedPolicyAt = null;
+    _pepRemindersEnabled = true;
+    _marketingOptIn = false;
+    _isOfflineMode = false;
+    _isAuthenticated = false;
+    _currentTab = 0;
+    unawaited(cache?.clearPatientData() ?? Future<void>.value());
+    unawaited(_rescheduleLocalReminders());
+  }
+
   Future<bool> deleteAccount() async {
     _lastDeleteError = null;
     final uid = _liveUserId;
     final token = _activePushToken;
-    if (uid != null && !_isOfflineMode && repository != null) {
+    if (uid != null && (_isOfflineMode || repository == null)) {
+      _lastDeleteError = 'Internet connection required to erase your account.';
+      notifyListeners();
+      return false;
+    }
+    if (uid != null && repository != null) {
       if (token != null && token.isNotEmpty) {
         await repository!.deactivateDeviceToken(userId: uid, token: token);
       }
@@ -1038,69 +1122,9 @@ class VabcAppState extends ChangeNotifier {
         notifyListeners();
         return false;
       }
-    } else if (uid != null) {
-      if (token != null && token.isNotEmpty) {
-        unawaited(
-          repository?.deactivateDeviceToken(userId: uid, token: token) ??
-              Future<void>.value(),
-        );
-      }
-      unawaited(_stopRealtimeSync());
-      unawaited(repository?.signOut() ?? Future<void>.value());
     }
 
-    _liveUserId = null;
-    _livePatientRowId = null;
-    _isDemoPreview = false;
-    _isAppLocked = false;
-    _biometricLockDemo = false;
-    _patient = const PatientProfile(
-      patientUid: 'VABC-2026-00481',
-      fullName: 'Maria Santos',
-      phone: '+63 917 555 0148',
-      email: 'maria.santos@example.ph',
-      barangay: 'Poblacion',
-      municipality: 'Baliwag, Bulacan',
-      homeBranchCode: 'VABC-BLW',
-      homeBranchName: 'Baliwag',
-    );
-    _medicalInfo = const PatientMedicalInfo(
-      dateOfBirth: 'May 14, 1998',
-      ageYears: 28,
-      sex: 'Female',
-      weightKg: 56.0,
-      bloodType: 'O+',
-      emergencyContactName: 'Roberto Santos',
-      emergencyContactPhone: '+63 917 555 0112',
-      allergies: <String>['Penicillin'],
-      otherAllergiesNotes: '',
-      hasPriorRabiesVaccine: false,
-      priorRabiesVaccineDetails: '',
-      lastTetanusShot: '2023 (Booster)',
-      currentMedications: 'None',
-      conditions: <String>['Asthma'],
-    );
-    _appointments.removeWhere(
-      (a) =>
-          a.id != 'APT-2026-304' &&
-          a.id != 'APT-2026-288' &&
-          a.id != 'APT-2026-271',
-    );
-    _completedOnboardingSteps.clear();
-    _grantedPermissions.clear();
-    _slotAvailabilityCache.clear();
-    _acceptedPolicyVersion = null;
-    _acceptedPolicyAt = null;
-    _pepRemindersEnabled = true;
-    _marketingOptIn = false;
-    _isOfflineMode = false;
-    _isAuthenticated = false;
-    _currentTab = 0;
-    _pepDoses
-      ..clear()
-      ..addAll(_defaultPepDoses);
-    unawaited(cache?.clearPatientData() ?? Future<void>.value());
-    unawaited(_rescheduleLocalReminders());
+    _resetPatientSessionState();
     notifyListeners();
     return true;
   }
@@ -1115,13 +1139,7 @@ class VabcAppState extends ChangeNotifier {
     if (uid != null) {
       await repository?.signOut();
     }
-    _liveUserId = null;
-    _livePatientRowId = null;
-    _isDemoPreview = false;
-    _isAppLocked = false;
-    _isAuthenticated = false;
-    _currentTab = 0;
-    await _rescheduleLocalReminders();
+    _resetPatientSessionState();
     notifyListeners();
   }
 
@@ -1295,69 +1313,7 @@ class VabcAppState extends ChangeNotifier {
 
   void resetDemoData() {
     _slotAvailabilityCache.clear();
-    _appointments
-      ..clear()
-      ..addAll(const <ClinicAppointment>[
-        ClinicAppointment(
-          id: 'APT-2026-304',
-          branchCode: 'VABC-STM',
-          branchName: 'Sta. Maria',
-          visitType: 'Follow-Up PEP Dose (Day 7)',
-          dateLabel: 'Today · Dec 06, 2026',
-          timeSlot: '02:00 PM',
-          status: 'Booked',
-        ),
-        ClinicAppointment(
-          id: 'APT-2026-288',
-          branchCode: 'VABC-BLW',
-          branchName: 'Baliwag',
-          visitType: 'Follow-Up PEP Dose (Day 3)',
-          dateLabel: 'Dec 02, 2026',
-          timeSlot: '10:00 AM',
-          status: 'Completed',
-        ),
-        ClinicAppointment(
-          id: 'APT-2026-271',
-          branchCode: 'VABC-BLW',
-          branchName: 'Baliwag',
-          visitType: 'Initial Bite Assessment (Day 0)',
-          dateLabel: 'Nov 29, 2026',
-          timeSlot: '09:30 AM',
-          status: 'Completed',
-        ),
-      ]);
-    _notifications
-      ..clear()
-      ..addAll(const <AppNotification>[
-        AppNotification(
-          id: 'NTF-1',
-          title: 'PEP Dose 3 (Day 7) Due Today',
-          body:
-              'Present QR Pass VABC-2026-00481 at VABC-STM Sta. Maria (02:00 PM) or any active Victorio ABC branch.',
-          timestampLabel: '07:00 AM · Automated Daily Reminder',
-          channels: <String>['SMS', 'Email', 'Push'],
-          isRead: false,
-          isUrgent: true,
-        ),
-        AppNotification(
-          id: 'NTF-2',
-          title: 'Cross-Branch Booking Confirmed',
-          body:
-              'Your Day 7 PEP dose visit at Victorio ABC Sta. Maria (VABC-STM) is confirmed for 02:00 PM.',
-          timestampLabel: 'Yesterday · 04:15 PM',
-          channels: <String>['Push', 'Email'],
-          isRead: false,
-        ),
-        AppNotification(
-          id: 'NTF-3',
-          title: 'Dose 2 Recorded in EHR',
-          body:
-              'Day 3 ARV dose logged at VABC-BLW Baliwag. Day 7 and Day 28 schedule automatically updated.',
-          timestampLabel: 'Dec 02, 2026 · 10:22 AM',
-          channels: <String>['Push'],
-          isRead: true,
-        ),
-      ]);
+    _seedDemoFixtures();
     notifyListeners();
   }
 

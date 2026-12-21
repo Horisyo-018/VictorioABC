@@ -4,6 +4,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 
+import 'app_logger.dart';
+
 /// Top-level FCM background message handler registered on startup.
 @pragma('vm:entry-point')
 Future<void> vabcFirebaseBackgroundHandler(RemoteMessage message) async {
@@ -11,8 +13,12 @@ Future<void> vabcFirebaseBackgroundHandler(RemoteMessage message) async {
     if (Firebase.apps.isEmpty) {
       await Firebase.initializeApp();
     }
-  } catch (_) {
-    // Missing Firebase config degrades gracefully without crashing background isolate.
+  } catch (error, stack) {
+    AppLogger.capture(
+      error,
+      stack,
+      tag: 'FirebasePushMessaging.backgroundHandler',
+    );
   }
 }
 
@@ -55,7 +61,8 @@ class FirebasePushMessagingService implements PushMessagingClient {
       if (Firebase.apps.isEmpty) {
         await Firebase.initializeApp();
       }
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(error, stack, tag: 'FirebasePushMessaging.initializeApp');
       return null;
     }
 
@@ -92,7 +99,8 @@ class FirebasePushMessagingService implements PushMessagingClient {
       });
 
       return await messaging.getToken();
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(error, stack, tag: 'FirebasePushMessaging.getToken');
       return null;
     }
   }

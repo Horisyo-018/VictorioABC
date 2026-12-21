@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:local_auth/local_auth.dart';
 
+import 'app_logger.dart';
+
 /// Abstract biometric authentication client for testability.
 abstract class BiometricAuthClient {
   Future<bool> isSupported();
@@ -32,7 +34,8 @@ class LocalBiometricAuthService implements BiometricAuthClient {
       return await _auth.canCheckBiometrics;
     } on LocalAuthException {
       return false;
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(error, stack, tag: 'LocalBiometricAuthService.isSupported');
       return false;
     }
   }
@@ -50,7 +53,12 @@ class LocalBiometricAuthService implements BiometricAuthClient {
       );
     } on LocalAuthException {
       return false;
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(
+        error,
+        stack,
+        tag: 'LocalBiometricAuthService.authenticate',
+      );
       return false;
     }
   }

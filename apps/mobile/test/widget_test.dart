@@ -106,6 +106,11 @@ void main() {
       expect(find.text('Email, Mobile Number, or Patient ID'), findsOneWidget);
       expect(find.textContaining('Privacy Policy'), findsNothing);
 
+      final signInFields = find.byType(TextField);
+      await tester.enterText(signInFields.at(0), 'patient@example.ph');
+      await tester.enterText(signInFields.at(1), 'secret123');
+      await tester.pumpAndSettle();
+
       final signInSubmit = find.widgetWithText(ElevatedButton, 'Sign In');
       await tester.ensureVisible(signInSubmit);
       await tester.pumpAndSettle();
@@ -929,6 +934,11 @@ void main() {
       );
       expect(find.text(en.qrWorksAllBranches), findsOneWidget);
       expect(find.text('Sign Up'), findsOneWidget);
+
+      final signInFields = find.byType(TextField);
+      await tester.enterText(signInFields.at(0), 'patient@example.ph');
+      await tester.enterText(signInFields.at(1), 'secret123');
+      await tester.pumpAndSettle();
 
       final signInSubmit = find.widgetWithText(ElevatedButton, 'Sign In');
       expect(signInSubmit, findsOneWidget);

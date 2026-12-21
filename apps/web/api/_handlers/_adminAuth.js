@@ -58,9 +58,7 @@ export async function requireAdmin(req, res) {
   }
 
   const caller = userData.user;
-  const metaRole = String(
-    caller.app_metadata?.role || caller.user_metadata?.role || ''
-  ).toLowerCase();
+  const metaRole = String(caller.app_metadata?.role || '').toLowerCase();
 
   const { data: profileRow, error: profileErr } = await supabaseAdmin
     .from('profiles')

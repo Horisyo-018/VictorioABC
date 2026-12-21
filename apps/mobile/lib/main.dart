@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'core/config/supabase_config.dart';
+import 'core/services/app_logger.dart';
 import 'core/services/app_state.dart';
 import 'core/services/biometric_auth_service.dart';
 import 'core/services/dose_reminder_service.dart';
@@ -23,7 +24,8 @@ Future<void> main() async {
         anonKey: SupabaseConfig.anonKey,
       );
       repository = SupabaseRepository(Supabase.instance.client);
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.capture(error, stack, tag: 'main.SupabaseInitialize');
       repository = null;
     }
   }

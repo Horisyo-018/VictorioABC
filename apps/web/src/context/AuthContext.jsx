@@ -103,61 +103,26 @@ export function AuthProvider({ children }) {
       .eq('id', userId)
       .maybeSingle();
 
-    const resolvedUser =
-      typeof authUser === 'object' && authUser
-        ? authUser
-        : (await supabase.auth.getUser()).data?.user;
-    const meta = resolvedUser?.user_metadata || {};
-
-    if (!error && data) {
-      const role = String(data.role || meta.role || 'patient').toLowerCase();
-      const rawBranch = data.branch_id !== undefined ? data.branch_id : meta.branch_id;
-      const prcLicense =
-        data.prc_license_number ||
-        meta.prc_license_number ||
-        data.license_number ||
-        meta.license_number ||
-        null;
-      return {
-        ...data,
-        role,
-        branch_id:
-          role === ROLES.ADMIN || role === ROLES.PATIENT
-            ? normalizeBranchSlug(rawBranch) || null
-            : normalizeBranchSlug(rawBranch),
-        license_number: prcLicense,
-        prc_license_number: prcLicense,
-        prc_expiry_date: data.prc_expiry_date || meta.prc_expiry_date || '2028-06-30',
-        theme_preference: data.theme_preference || meta.theme_preference || 'light',
-        must_change_password: Boolean(data.must_change_password ?? meta.must_change_password),
-        notification_prefs:
-          data.notification_prefs || meta.notification_prefs || DEFAULT_NOTIF_PREFS,
-      };
+    if (error || !data) {
+      return null;
     }
 
-    if (resolvedUser && meta.role) {
-      const role = String(meta.role).toLowerCase();
-      const prcLicense = meta.prc_license_number || meta.license_number || null;
-      return {
-        id: resolvedUser.id,
-        email: resolvedUser.email || null,
-        full_name: meta.full_name || resolvedUser.email || 'Victorio ABC User',
-        role,
-        branch_id:
-          role === ROLES.ADMIN || role === ROLES.PATIENT
-            ? normalizeBranchSlug(meta.branch_id) || null
-            : normalizeBranchSlug(meta.branch_id),
-        license_number: prcLicense,
-        prc_license_number: prcLicense,
-        prc_expiry_date: meta.prc_expiry_date || '2028-06-30',
-        theme_preference: meta.theme_preference || 'light',
-        must_change_password: Boolean(meta.must_change_password),
-        notification_prefs: meta.notification_prefs || DEFAULT_NOTIF_PREFS,
-        is_active: meta.is_active !== false,
-      };
-    }
-
-    return null;
+    const role = String(data.role || 'patient').toLowerCase();
+    const prcLicense = data.prc_license_number || data.license_number || null;
+    return {
+      ...data,
+      role,
+      branch_id:
+        role === ROLES.ADMIN || role === ROLES.PATIENT
+          ? normalizeBranchSlug(data.branch_id) || null
+          : normalizeBranchSlug(data.branch_id),
+      license_number: prcLicense,
+      prc_license_number: prcLicense,
+      prc_expiry_date: data.prc_expiry_date || '2028-06-30',
+      theme_preference: data.theme_preference || 'light',
+      must_change_password: Boolean(data.must_change_password),
+      notification_prefs: data.notification_prefs || DEFAULT_NOTIF_PREFS,
+    };
   }, []);
 
   const syncProfilePreferencesToState = useCallback((loadedProfile) => {
