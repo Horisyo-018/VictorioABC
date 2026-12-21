@@ -26,7 +26,7 @@ class AppGuideFloatingButton extends StatelessWidget {
 
     final s = VabcStrings.of(context);
     final done = state.completedOnboardingCount;
-    const total = 5;
+    final total = OnboardingStep.values.length;
     final highContrast = MediaQuery.highContrastOf(context);
 
     final badge = Container(
@@ -102,14 +102,12 @@ class _AppGuideSheet extends StatelessWidget {
     switch (step) {
       case OnboardingStep.viewQrPass:
         state.setTab(1);
-      case OnboardingStep.tryWoundCheck:
-        state.setTab(2);
       case OnboardingStep.findNearMe:
         openVictorioNearMe(context, state, allowBooking: true);
       case OnboardingStep.completeMedicalInfo:
-        state.setTab(4);
-      case OnboardingStep.checkVisits:
         state.setTab(3);
+      case OnboardingStep.checkVisits:
+        state.setTab(2);
     }
   }
 

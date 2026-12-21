@@ -145,18 +145,23 @@ class _AppointmentTile extends StatelessWidget {
                   color: p.navyText,
                 ),
           ),
-          if (appointment.hasAttachedTriage) ...<Widget>[
+          if (appointment.dependentName.isNotEmpty ||
+              appointment.visitNote.isNotEmpty) ...<Widget>[
             const SizedBox(height: 8),
             AccentInfoStrip(
-              accentColor: p.mintText,
-              backgroundColor: p.mintSoft,
+              accentColor: p.ceruleanText,
+              backgroundColor: p.ceruleanSoft,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               child: Text(
-                s.triageAttachedNote,
+                [
+                  if (appointment.dependentName.isNotEmpty)
+                    'For ${appointment.dependentName}',
+                  if (appointment.visitNote.isNotEmpty) appointment.visitNote,
+                ].join(' · '),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: p.mintText,
+                  color: p.ceruleanText,
                 ),
               ),
             ),

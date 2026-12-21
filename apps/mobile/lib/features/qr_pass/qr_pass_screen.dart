@@ -7,7 +7,6 @@ import '../../core/services/app_state.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/clinical_tag.dart';
-import '../../core/widgets/doh_category_badge.dart';
 import '../../core/widgets/ios_motion.dart';
 import '../../core/widgets/qr_pass_matrix.dart';
 import '../../core/widgets/vabc_card.dart';
@@ -51,7 +50,6 @@ class _QrPassScreenState extends State<QrPassScreen> {
     final patient = widget.state.patient;
     final medical = widget.state.medicalInfo;
     final nextDose = widget.state.nextScheduledDose;
-    final attachedTriage = widget.state.attachedPendingTriage;
     final boostActive = _manualBrightnessBoost ?? widget.state.autoBoostQr;
     final hasAllergy = medical.allergiesDisplay != 'None known';
 
@@ -336,44 +334,6 @@ class _QrPassScreenState extends State<QrPassScreen> {
             ],
           ),
         ),
-        if (attachedTriage != null) ...<Widget>[
-          const SizedBox(height: 16),
-          DashedBorderBox(
-            backgroundColor: p.surface,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        s.linkedPreVisitTriage,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    InlineStatusLabel(
-                      label: s.triageStatus(attachedTriage.status),
-                      color: p.navyText,
-                      icon: Icons.hourglass_top_rounded,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                DohCategoryBadge(category: attachedTriage.aiCategory),
-                const SizedBox(height: 8),
-                Text(
-                  s.triagePreviewDetails(
-                    attachedTriage.biteSite,
-                    attachedTriage.animalType,
-                    attachedTriage.confidencePercent,
-                  ),
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-              ],
-            ),
-          ),
-        ],
       ],
     );
   }

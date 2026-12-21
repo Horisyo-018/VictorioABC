@@ -161,9 +161,26 @@ class ProfileScreen extends StatelessWidget {
                           patient.fullName,
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
-                        Text(
-                          patient.patientUid,
-                          style: VabcTheme.monoIdStyleOf(context),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: <Widget>[
+                            Text(
+                              patient.patientUid,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: VabcTheme.monoIdStyleOf(context),
+                            ),
+                            InlineStatusLabel(
+                              label: state.isLiveConnected
+                                  ? s.liveSyncBadge
+                                  : s.previewModeBadge,
+                              color: state.isLiveConnected
+                                  ? p.mintText
+                                  : p.ceruleanText,
+                            ),
+                          ],
                         ),
                         Text(
                           '${s.homePrefix}: ${patient.homeBranchCode} · ${patient.homeBranchName}',
@@ -245,6 +262,18 @@ class ProfileScreen extends StatelessWidget {
                 subtitle: s.dohGuideSubtitle,
                 onTap: () => showFirstAidGuideSheet(context),
               ),
+              if (state.siteSettings.showFaq &&
+                  state.siteFaqs.isNotEmpty) ...<Widget>[
+                const Divider(indent: 58),
+                _IosSettingsRow(
+                  icon: CupertinoIcons.question_circle_fill,
+                  iconBg: p.ceruleanSoft,
+                  iconColor: p.ceruleanText,
+                  title: s.clinicFaqTitle,
+                  subtitle: s.clinicFaqSub,
+                  onTap: () => _showFaqSheet(context, state),
+                ),
+              ],
             ],
           ),
         ),
@@ -404,6 +433,53 @@ class ProfileScreen extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+  Future<void> _showFaqSheet(
+    BuildContext context,
+    VabcAppState state,
+  ) {
+    final s = state.strings;
+    return showVabcSheet<void>(
+      context: context,
+      builder: (sheetCtx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              VabcSheetChrome(
+                title: s.clinicFaqTitle,
+                subtitle: s.clinicFaqSub,
+              ),
+              const SizedBox(height: 12),
+              ...state.siteFaqs.map(
+                (faq) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: VabcCard(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          faq.question,
+                          style: Theme.of(sheetCtx).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          faq.answer,
+                          style: Theme.of(sheetCtx).textTheme.bodyMedium,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

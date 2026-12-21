@@ -512,6 +512,7 @@ class _DeleteAccountSheet extends StatefulWidget {
 class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
   final _confirmCtrl = TextEditingController();
   String? _errorText;
+  bool _isDeleting = false;
 
   @override
   void dispose() {
@@ -519,7 +520,8 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
     super.dispose();
   }
 
-  void _confirmDelete() {
+  Future<void> _confirmDelete() async {
+    if (_isDeleting) return;
     final p = VabcColors.of(context);
     final s = VabcStrings.of(context);
     if (_confirmCtrl.text.trim().toUpperCase() != 'DELETE') {
@@ -528,14 +530,27 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
       });
       return;
     }
-    Navigator.of(context).pop();
-    widget.state.deleteAccount();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: p.snackBarBg,
-        content: Text(s.accountDeletedToast),
-      ),
-    );
+    setState(() {
+      _isDeleting = true;
+      _errorText = null;
+    });
+    final ok = await widget.state.deleteAccount();
+    if (!mounted) return;
+    if (ok) {
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: p.snackBarBg,
+          content: Text(s.accountDeletedToast),
+        ),
+      );
+    } else {
+      setState(() {
+        _isDeleting = false;
+        _errorText =
+            widget.state.lastDeleteError ?? 'Unable to delete account right now.';
+      });
+    }
   }
 
   @override
@@ -614,12 +629,21 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
             TactileButton(
               heavyHaptic: true,
               child: ElevatedButton.icon(
-                onPressed: _confirmDelete,
+                onPressed: _isDeleting ? null : _confirmDelete,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: VabcColors.cat3Fg,
                   foregroundColor: Colors.white,
                 ),
-                icon: const Icon(CupertinoIcons.trash),
+                icon: _isDeleting
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(CupertinoIcons.trash),
                 label: Text(s.deleteConfirmBtn),
               ),
             ),

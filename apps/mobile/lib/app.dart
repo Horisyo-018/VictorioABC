@@ -7,7 +7,8 @@ import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/ios_motion.dart';
 import 'core/widgets/phone_preview_frame.dart';
-import 'core/widgets/victorio_logo.dart';
+import 'core/widgets/victorio_home_logo.dart';
+import 'features/appointments/book_visit_sheet.dart';
 import 'features/auth/auth_screen.dart';
 import 'features/branches/victorio_near_me_sheet.dart';
 import 'features/home/home_screen.dart';
@@ -16,7 +17,6 @@ import 'features/onboarding/app_guide_sheet.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/qr_pass/qr_pass_screen.dart';
 import 'features/visits/visits_screen.dart';
-import 'features/wound_triage/wound_check_screen.dart';
 
 /// Root Victorio ABC Patient Mobile Application with desktop Chrome phone preview.
 class VictorioAbcApp extends StatefulWidget {
@@ -33,19 +33,79 @@ class VictorioAbcApp extends StatefulWidget {
   State<VictorioAbcApp> createState() => _VictorioAbcAppState();
 }
 
-class _VictorioAbcAppState extends State<VictorioAbcApp> {
+class _VictorioAbcAppState extends State<VictorioAbcApp>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final VabcAppState _ownedState;
+  late final bool _launchedAuthenticated;
+  late final AnimationController _splashCtrl;
+  bool _splashDone = false;
+  bool _wasAuthenticated = false;
+  bool _playAuthMorph = false;
+  bool _splashStarted = false;
+  bool _wasBackgrounded = false;
 
   VabcAppState get _state => widget.state ?? _ownedState;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _ownedState = VabcAppState();
+    _launchedAuthenticated = _state.isAuthenticated;
+    _wasAuthenticated = _launchedAuthenticated;
+    _playAuthMorph = !_launchedAuthenticated;
+    _splashDone = !_launchedAuthenticated;
+    _splashCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 550),
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed && mounted && !_splashDone) {
+          setState(() => _splashDone = true);
+        }
+      });
+    _state.addListener(_onAuthChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_splashStarted) return;
+    _splashStarted = true;
+    if (_launchedAuthenticated) {
+      if (VabcMotion.reduceMotion(context)) {
+        _splashCtrl.value = 1.0;
+        _splashDone = true;
+      } else {
+        _splashCtrl.forward();
+      }
+    }
+  }
+
+  void _onAuthChanged() {
+    final nowAuth = _state.isAuthenticated;
+    if (_wasAuthenticated && !nowAuth) {
+      _playAuthMorph = false;
+    }
+    _wasAuthenticated = nowAuth;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      _wasBackgrounded = true;
+    } else if (state == AppLifecycleState.resumed && _wasBackgrounded) {
+      _wasBackgrounded = false;
+      if (_state.isAuthenticated && _state.biometricLockDemo) {
+        _state.lockApp();
+      }
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _state.removeListener(_onAuthChanged);
+    _splashCtrl.dispose();
     if (widget.state == null) {
       _ownedState.dispose();
     }
@@ -77,19 +137,181 @@ class _VictorioAbcAppState extends State<VictorioAbcApp> {
                 switchInCurve: VabcMotion.easeOut,
                 switchOutCurve: Curves.easeIn,
                 child: _state.isAuthenticated
-                    ? KeyedSubtree(
-                        key: const ValueKey<String>('shell'),
-                        child: PatientShell(state: _state),
-                      )
+                    ? (!_splashDone
+                        ? KeyedSubtree(
+                            key: const ValueKey<String>('returning-splash'),
+                            child: _ReturningPatientSplash(
+                              animation: _splashCtrl,
+                            ),
+                          )
+                        : (_state.isAppLocked
+                            ? KeyedSubtree(
+                                key: const ValueKey<String>('biometric-lock'),
+                                child: _BiometricLockOverlay(state: _state),
+                              )
+                            : KeyedSubtree(
+                                key: const ValueKey<String>('shell'),
+                                child: PatientShell(state: _state),
+                              )))
                     : KeyedSubtree(
                         key: const ValueKey<String>('auth'),
-                        child: AuthScreen(state: _state),
+                        child: AuthScreen(
+                          state: _state,
+                          playOpeningMorph: _playAuthMorph,
+                        ),
                       ),
               ),
             ),
           ),
         );
       },
+    );
+  }
+}
+
+class _BiometricLockOverlay extends StatelessWidget {
+  const _BiometricLockOverlay({required this.state});
+
+  final VabcAppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = VabcColors.of(context);
+    final s = state.strings;
+
+    return Scaffold(
+      backgroundColor: p.canvas,
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: VabcFrostedBar(
+              opacity: p.isDark ? 0.86 : 0.92,
+              blurSigma: 24,
+              border: Border.all(color: p.border, width: 0.75),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    const VictorioHomeLogo(size: 72, elevated: true),
+                    const SizedBox(height: 18),
+                    Text(
+                      s.biometricLockTitle,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: p.heading,
+                          ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      s.biometricLockSub,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 22),
+                    SizedBox(
+                      width: double.infinity,
+                      child: TactileButton(
+                        child: ElevatedButton.icon(
+                          onPressed: () => state.unlockWithBiometrics(),
+                          icon: const Icon(
+                            CupertinoIcons.lock_open_fill,
+                            size: 18,
+                          ),
+                          label: Text(s.biometricLockTitle),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextButton(
+                      onPressed: () => state.signOut(),
+                      child: Text(
+                        s.signOutPreview,
+                        style: TextStyle(color: p.ceruleanText),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReturningPatientSplash extends StatelessWidget {
+  const _ReturningPatientSplash({required this.animation});
+
+  final Animation<double> animation;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = VabcColors.of(context);
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: VabcMotion.easeOut,
+    );
+
+    return Scaffold(
+      backgroundColor: p.canvas,
+      body: Center(
+        child: AnimatedBuilder(
+          animation: curved,
+          builder: (context, _) {
+            final t = curved.value.clamp(0.0, 1.0);
+            final scale = 0.90 + (0.10 * t);
+            return Opacity(
+              opacity: t,
+              child: Transform.scale(
+                scale: scale,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Stack(
+                      alignment: Alignment.center,
+                      children: <Widget>[
+                        Container(
+                          width: 176,
+                          height: 176,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: RadialGradient(
+                              colors: <Color>[
+                                VabcColors.cerulean.withValues(
+                                  alpha: p.isDark ? 0.24 : 0.16,
+                                ),
+                                VabcColors.mint.withValues(
+                                  alpha: p.isDark ? 0.14 : 0.12,
+                                ),
+                                Colors.transparent,
+                              ],
+                              stops: const <double>[0.0, 0.58, 1.0],
+                            ),
+                          ),
+                        ),
+                        const VictorioHomeLogo(size: 112, elevated: true),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Victorio ABC',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.35,
+                            color: p.heading,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 }
@@ -131,7 +353,7 @@ class PatientShell extends StatelessWidget {
                   height: 58,
                   child: Row(
                     children: <Widget>[
-                      const VictorioLogo(size: 34, showTextRing: false),
+                      const VictorioHomeLogo(size: 36),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
@@ -248,14 +470,10 @@ class PatientShell extends StatelessWidget {
           ),
           _TabTransitionPane(
             active: state.currentTab == 2,
-            child: WoundCheckScreen(state: state),
-          ),
-          _TabTransitionPane(
-            active: state.currentTab == 3,
             child: VisitsScreen(state: state),
           ),
           _TabTransitionPane(
-            active: state.currentTab == 4,
+            active: state.currentTab == 3,
             child: ProfileScreen(state: state),
           ),
         ],
@@ -267,6 +485,7 @@ class PatientShell extends StatelessWidget {
         child: _PatientBottomBar(
           currentTab: state.currentTab,
           onSelectTab: state.setTab,
+          onOpenBooking: () => showBookVisitSheet(context, state),
         ),
       ),
     );
@@ -351,14 +570,15 @@ class _PatientBottomBar extends StatelessWidget {
   const _PatientBottomBar({
     required this.currentTab,
     required this.onSelectTab,
+    required this.onOpenBooking,
   });
 
   final int currentTab;
   final ValueChanged<int> onSelectTab;
+  final VoidCallback onOpenBooking;
 
   @override
   Widget build(BuildContext context) {
-    final isScannerActive = currentTab == 2;
     final reduce = VabcMotion.reduceMotion(context);
     final p = VabcColors.of(context);
     final s = VabcStrings.of(context);
@@ -440,24 +660,15 @@ class _PatientBottomBar extends StatelessWidget {
                             alignment: Alignment.bottomCenter,
                             child: Padding(
                               padding: const EdgeInsets.only(bottom: 5),
-                              child: AnimatedDefaultTextStyle(
-                                duration: reduce
-                                    ? Duration.zero
-                                    : VabcMotion.quick,
+                              child: Text(
+                                s.navBook,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 10.5,
                                   letterSpacing: -0.05,
-                                  fontWeight: isScannerActive
-                                      ? FontWeight.w700
-                                      : FontWeight.w600,
-                                  color: isScannerActive
-                                      ? p.heading
-                                      : p.ceruleanText,
-                                ),
-                                child: Text(
-                                  s.navScan,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                  fontWeight: FontWeight.w600,
+                                  color: p.ceruleanText,
                                 ),
                               ),
                             ),
@@ -468,8 +679,8 @@ class _PatientBottomBar extends StatelessWidget {
                             icon: CupertinoIcons.calendar,
                             activeIcon: CupertinoIcons.calendar_today,
                             label: s.navVisits,
-                            selected: currentTab == 3,
-                            onTap: () => onSelectTab(3),
+                            selected: currentTab == 2,
+                            onTap: () => onSelectTab(2),
                           ),
                         ),
                         Expanded(
@@ -477,8 +688,8 @@ class _PatientBottomBar extends StatelessWidget {
                             icon: CupertinoIcons.person,
                             activeIcon: CupertinoIcons.person_fill,
                             label: s.navProfile,
-                            selected: currentTab == 4,
-                            onTap: () => onSelectTab(4),
+                            selected: currentTab == 3,
+                            onTap: () => onSelectTab(3),
                           ),
                         ),
                       ],
@@ -489,11 +700,11 @@ class _PatientBottomBar extends StatelessWidget {
               Positioned(
                 top: 0,
                 child: TactilePress(
-                  onTap: () => onSelectTab(2),
+                  onTap: onOpenBooking,
                   pressScale: 0.93,
                   heavyHaptic: true,
                   semanticButton: true,
-                  semanticLabel: s.woundCheckSemantic,
+                  semanticLabel: s.bookVisit,
                   child: AnimatedContainer(
                     duration: reduce ? Duration.zero : VabcMotion.quick,
                     curve: VabcMotion.easeOut,
@@ -501,31 +712,23 @@ class _PatientBottomBar extends StatelessWidget {
                     height: 58,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      gradient: LinearGradient(
+                      gradient: const LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: isScannerActive
-                            ? const <Color>[
-                                VabcColors.navy,
-                                VabcColors.navyDark,
-                              ]
-                            : const <Color>[
-                                VabcColors.cerulean,
-                                VabcColors.ceruleanHover,
-                              ],
+                        colors: <Color>[
+                          VabcColors.cerulean,
+                          VabcColors.ceruleanHover,
+                        ],
                       ),
                       border: Border.all(
-                        color: isScannerActive
-                            ? VabcColors.mint
-                            : (p.isDark ? p.surfaceElevated : p.surface),
+                        color: p.isDark ? p.surfaceElevated : p.surface,
                         width: 3.0,
                       ),
                       boxShadow: <BoxShadow>[
                         BoxShadow(
-                          color: (isScannerActive
-                                  ? VabcColors.navyDark
-                                  : VabcColors.ceruleanHover)
-                              .withValues(alpha: p.isDark ? 0.42 : 0.30),
+                          color: VabcColors.ceruleanHover.withValues(
+                            alpha: p.isDark ? 0.42 : 0.30,
+                          ),
                           blurRadius: 14,
                           offset: const Offset(0, 5),
                         ),
@@ -536,10 +739,10 @@ class _PatientBottomBar extends StatelessWidget {
                         ),
                       ],
                     ),
-                    child: Icon(
-                      Icons.document_scanner_rounded,
+                    child: const Icon(
+                      CupertinoIcons.calendar_badge_plus,
                       size: 26,
-                      color: isScannerActive ? VabcColors.mint : Colors.white,
+                      color: Colors.white,
                     ),
                   ),
                 ),

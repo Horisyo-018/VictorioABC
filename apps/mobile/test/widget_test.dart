@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:victorio_abc_mobile/app.dart';
 import 'package:victorio_abc_mobile/core/config/app_strings.dart';
 import 'package:victorio_abc_mobile/core/config/models.dart';
@@ -8,13 +9,14 @@ import 'package:victorio_abc_mobile/core/services/app_state.dart';
 import 'package:victorio_abc_mobile/core/theme/app_colors.dart';
 import 'package:victorio_abc_mobile/core/widgets/clinical_tag.dart';
 import 'package:victorio_abc_mobile/core/widgets/qr_pass_matrix.dart';
+import 'package:victorio_abc_mobile/core/widgets/victorio_home_logo.dart';
 import 'package:victorio_abc_mobile/core/widgets/victorio_logo.dart';
 import 'package:victorio_abc_mobile/features/appointments/book_visit_sheet.dart';
+import 'package:victorio_abc_mobile/features/auth/auth_screen.dart';
 import 'package:victorio_abc_mobile/features/branches/victorio_near_me_sheet.dart';
 import 'package:victorio_abc_mobile/features/profile/medical_profile_editor_screen.dart';
 import 'package:victorio_abc_mobile/features/profile/profile_screen.dart';
 import 'package:victorio_abc_mobile/features/settings/settings_screen.dart';
-import 'package:victorio_abc_mobile/features/wound_triage/wound_check_screen.dart';
 
 /// Scrolls a scrollable view in controlled steps until [target]'s center sits
 /// clearly between frosted top/bottom bars, then taps it.
@@ -95,25 +97,26 @@ void main() {
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
 
-      // Open Sign In view -> verify Google demo button & no Privacy Policy clutter
+      // Open Sign In view -> verify Email/Password Sign In & no Privacy Policy clutter
       await tester.ensureVisible(find.text('Sign In'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Sign In'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Continue with Google (Demo)'), findsOneWidget);
+      expect(find.text('Email, Mobile Number, or Patient ID'), findsOneWidget);
       expect(find.textContaining('Privacy Policy'), findsNothing);
 
-      await tester.ensureVisible(find.text('Continue with Google (Demo)'));
+      final signInSubmit = find.widgetWithText(ElevatedButton, 'Sign In');
+      await tester.ensureVisible(signInSubmit);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Continue with Google (Demo)'));
+      await tester.tap(signInSubmit);
       await tester.pumpAndSettle();
 
       expect(state.isAuthenticated, isTrue);
       expect(find.text('Home'), findsOneWidget);
 
       // Sign out and verify discreet top-right Preview button on Welcome
-      state.signOut();
+      await state.signOut();
       await tester.pumpAndSettle();
       expect(find.text('Preview'), findsOneWidget);
       await tester.tap(find.text('Preview'));
@@ -123,7 +126,7 @@ void main() {
   );
 
   testWidgets(
-    'progressive 3-step Sign Up shows progress bar, Google demo prefill, unchecked clickwrap & preserves summary on in-app legal preview',
+    'progressive 3-step Sign Up validates email/password, unchecked clickwrap & preserves summary on in-app legal preview',
     (tester) async {
       final state = VabcAppState();
       await tester.pumpWidget(VictorioAbcApp(state: state));
@@ -137,21 +140,18 @@ void main() {
       // Step 1 of 3
       expect(find.text('Create Account'), findsOneWidget);
       expect(find.text('Step 1 of 3'), findsOneWidget);
-      expect(find.text('Sign up with Google (Demo)'), findsOneWidget);
-
-      // Google demo sign-up prefills & advances directly to Step 2
-      await tester.tap(find.text('Sign up with Google (Demo)'));
-      await tester.pumpAndSettle();
-      expect(find.text('Step 2 of 3'), findsOneWidget);
-
-      // Step back to Step 1 and verify manual entry & validation
-      await tester.tap(find.text('Previous'));
-      await tester.pumpAndSettle();
-      expect(find.text('Step 1 of 3'), findsOneWidget);
 
       await tester.enterText(
         find.widgetWithText(TextField, 'Full Name'),
         'Juan Dela Cruz',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Email Address'),
+        'juan.delacruz@example.ph',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Password (min 6 chars)'),
+        '123',
       );
       await tester.enterText(
         find.widgetWithText(TextField, 'Mobile Number'),
@@ -159,6 +159,20 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.text('Continue'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Please enter a password with at least 6 characters.'),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Password (min 6 chars)'),
+        'Secret123!',
+      );
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Continue'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Continue'));
@@ -234,64 +248,24 @@ void main() {
   );
 
   testWidgets(
-    'center circular Wound Check opens Camera-first in Category II/III mode, supports Just-in-Time camera permission, and switches to Category I',
+    'AI Wound Check is removed, center circular Book button opens booking wizard, and QR Pass renders real QrImageView',
     (tester) async {
       final state = VabcAppState(startAuthenticated: true);
       await tester.pumpWidget(VictorioAbcApp(state: state));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.bySemanticsLabel('Wound Check'));
+      expect(find.text('Wound Check'), findsNothing);
+      expect(find.text('Scan'), findsNothing);
+      expect(find.text('Book'), findsOneWidget);
+
+      await tester.tap(find.text('QR Pass'));
       await tester.pumpAndSettle();
+      expect(find.byType(QrImageView), findsOneWidget);
 
-      // Category II / III is active first, showing the Camera Viewfinder and clean History row.
-      expect(find.text('Category II / III'), findsOneWidget);
-      expect(find.text('Category I'), findsOneWidget);
-      expect(find.text('Camera Viewfinder Preview'), findsOneWidget);
-      expect(find.text('History'), findsOneWidget);
-      expect(find.text('History (2)'), findsNothing);
-
-      final woundScrollable = find
-          .descendant(
-            of: find.byType(WoundCheckScreen),
-            matching: find.byType(Scrollable),
-          )
-          .first;
-
-      final captureBtn = find.bySemanticsLabel('Capture & Preview');
-      expect(captureBtn, findsOneWidget);
-      await _scrollToSafeBandAndTap(tester, captureBtn, woundScrollable);
-
-      expect(find.text('Allow Camera Access'), findsOneWidget);
-      await tester.tap(find.text('Continue'));
+      await tester.tap(find.bySemanticsLabel('Book Visit'));
       await tester.pumpAndSettle();
-
-      final attachBtn = find.text('Attach to QR Pass & Book Visit');
-      await tester.scrollUntilVisible(
-        attachBtn,
-        140,
-        scrollable: woundScrollable,
-      );
-      await tester.pumpAndSettle();
-      expect(attachBtn, findsOneWidget);
-
-      // Switch to Category I mode (pinned above scroll) -> shows intact-skin questions and submits calmly
-      await tester.tap(find.text('Category I'));
-      await tester.pumpAndSettle();
-
-      final cat1Scrollable = find
-          .descendant(
-            of: find.byType(WoundCheckScreen),
-            matching: find.byType(Scrollable),
-          )
-          .first;
-      final cat1Btn = find.text(
-        'Submit Category I Assessment (No Photo Needed)',
-      );
-      await _scrollToSafeBandAndTap(tester, cat1Btn, cat1Scrollable);
-
-      // Peak-End calm confirmation sheet appears for Category I
-      expect(find.text('Low-Risk Check Logged'), findsOneWidget);
-      await tester.tap(find.text('Done'));
+      expect(find.textContaining('Step 1 of 4'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
     },
   );
@@ -391,15 +365,15 @@ void main() {
   );
 
   testWidgets(
-    'App Guide button tracks 5 steps and disappears once all 5 are complete',
+    'App Guide button tracks 4 steps and disappears once all 4 are complete',
     (tester) async {
       final state = VabcAppState(startAuthenticated: true);
       await tester.pumpWidget(VictorioAbcApp(state: state));
       await tester.pumpAndSettle();
 
-      expect(find.text('Guide · 0/5'), findsOneWidget);
+      expect(find.text('Guide · 0/4'), findsOneWidget);
 
-      await tester.tap(find.text('Guide · 0/5'));
+      await tester.tap(find.text('Guide · 0/4'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Get to Know Victorio ABC'), findsOneWidget);
 
@@ -705,12 +679,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Digital QR Vaccination Passport'), findsOneWidget);
 
-      await tester.tap(find.bySemanticsLabel('Suri ng Sugat'));
-      await tester.pumpAndSettle();
-      expect(find.text('Category II / III'), findsOneWidget);
-      expect(find.text('Category I'), findsOneWidget);
-      await tester.tap(find.text('Category I'));
-      await tester.pumpAndSettle();
+      expect(find.text('Mag-book'), findsOneWidget);
 
       await tester.tap(find.text('Bisita'));
       await tester.pumpAndSettle();
@@ -780,7 +749,34 @@ void main() {
 
       state.setSelectedArea('Antipolo');
       expect(state.branchesByDistance.first.branch.name, 'Mayamot');
-      expect(state.branchesByDistance.first.branch.code, 'BR-007');
+      expect(state.branchesByDistance.first.branch.code, 'VABC-MYM');
+
+      final parsed = ClinicBranch.fromSupabase(<String, dynamic>{
+        'id': 'mayamot',
+        'short_name': 'Mayamot',
+        'branch_code': 'VABC-MYM',
+        'area': 'Antipolo',
+        'address': 'Marcos Highway, Antipolo',
+        'phone': '09453311310',
+        'branch_config': <String, dynamic>{
+          'pricing': <String, dynamic>{
+            'pvrv_dose': 700,
+            'erig_200iu': 1950,
+          },
+        },
+      });
+      expect(parsed.code, 'VABC-MYM');
+      expect(parsed.pricing.pvrvDose, 700);
+      expect(parsed.pricing.erig200Iu, 1950);
+
+      final settings = SiteSettings.fromJson(<String, dynamic>{
+        'announcement_banner': 'Baliwag & Sta. Maria open until 6 PM today.',
+        'emergency_hotline': '0945 437 8284',
+        'show_faq': true,
+      });
+      expect(settings.announcementBanner,
+          'Baliwag & Sta. Maria open until 6 PM today.');
+      expect(settings.showFaq, isTrue);
     },
   );
 
@@ -803,7 +799,7 @@ void main() {
       expect(find.textContaining('Step 2 of 4'), findsOneWidget);
       await tester.enterText(find.byType(TextField).first, 'Mayamot');
       await tester.pumpAndSettle();
-      await tester.tap(find.text('BR-007 · Mayamot (Antipolo)'));
+      await tester.tap(find.text('VABC-MYM · Mayamot (Antipolo)'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
@@ -824,13 +820,13 @@ void main() {
 
       expect(find.textContaining('Step 4 of 4'), findsOneWidget);
       expect(find.text('What to bring'), findsOneWidget);
-      expect(find.text('BR-007 · Mayamot (Antipolo)'), findsOneWidget);
+      expect(find.text('VABC-MYM · Mayamot (Antipolo)'), findsOneWidget);
 
       await tester.tap(find.text('Confirm Clinic Appointment'));
       await tester.pumpAndSettle();
 
       expect(find.text('Appointment Confirmed'), findsOneWidget);
-      expect(state.appointments.first.branchCode, 'BR-007');
+      expect(state.appointments.first.branchCode, 'VABC-MYM');
       expect(state.appointments.first.timeSlot, '03:00 PM');
     },
   );
@@ -882,6 +878,231 @@ void main() {
           );
         }
       }
+    },
+  );
+
+  testWidgets(
+    'already-logged-in launch path displays VictorioHomeLogo splash and enters PatientShell without showing AuthScreen',
+    (tester) async {
+      final state = VabcAppState(startAuthenticated: true);
+      await tester.pumpWidget(VictorioAbcApp(state: state));
+      await tester.pump(const Duration(milliseconds: 220));
+
+      expect(find.byType(VictorioHomeLogo), findsOneWidget);
+      expect(find.text('Victorio ABC'), findsOneWidget);
+      expect(find.byType(AuthScreen), findsNothing);
+
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PatientShell), findsOneWidget);
+      expect(find.byType(AuthScreen), findsNothing);
+      expect(find.text('Home'), findsOneWidget);
+      expect(find.byType(VictorioHomeLogo), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'logged-out opening animation morphs VictorioLogo into welcome dock and redesigned Sign In works cleanly',
+    (tester) async {
+      final en = VabcStrings.ofLanguage(AppLanguage.en);
+      final state = VabcAppState();
+      await tester.pumpWidget(VictorioAbcApp(state: state));
+      await tester.pump(const Duration(milliseconds: 250));
+
+      expect(find.byType(AuthScreen), findsOneWidget);
+      expect(find.byType(VictorioLogo), findsOneWidget);
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('Need Urgent Care Right Now?'), findsOneWidget);
+      expect(find.text('Sign In'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Sign In'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sign In'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(VictorioLogo), findsOneWidget);
+      expect(
+        find.text('${en.openCountLabel(10)} · ${en.bulacanBranches}'),
+        findsOneWidget,
+      );
+      expect(find.text(en.qrWorksAllBranches), findsOneWidget);
+      expect(find.text('Sign Up'), findsOneWidget);
+
+      final signInSubmit = find.widgetWithText(ElevatedButton, 'Sign In');
+      expect(signInSubmit, findsOneWidget);
+      await tester.ensureVisible(signInSubmit);
+      await tester.pumpAndSettle();
+      await tester.tap(signInSubmit);
+      await tester.pumpAndSettle();
+
+      expect(state.isAuthenticated, isTrue);
+      expect(find.byType(PatientShell), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'booking wizard generates dynamic rolling dates from today, tracks live seat capacity per branch slot, and blocks full slots',
+    (tester) async {
+      final state = VabcAppState(startAuthenticated: true);
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      const months = <String>[
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec',
+      ];
+      final expectedTodayDay = today.day.toString().padLeft(2, '0');
+      final expectedTodayMonth = months[today.month - 1];
+      final mayamot = state.activeBranches.firstWhere(
+        (b) => b.code == 'VABC-MYM',
+      );
+
+      // Fill all 4 seats of 08:30 AM at Mayamot for today
+      for (var i = 0; i < VabcAppState.defaultSlotCapacity; i++) {
+        final ok = state.bookAppointment(
+          branch: mayamot,
+          visitType: 'PrEP Vaccination',
+          dateLabel: 'Today · $expectedTodayMonth $expectedTodayDay',
+          timeSlot: '08:30 AM',
+          scheduledDate: today,
+        );
+        expect(ok, isTrue);
+      }
+
+      // 5th booking for the same full slot is blocked by local capacity guard
+      final overflowOk = state.bookAppointment(
+        branch: mayamot,
+        visitType: 'PrEP Vaccination',
+        dateLabel: 'Today · $expectedTodayMonth $expectedTodayDay',
+        timeSlot: '08:30 AM',
+        scheduledDate: today,
+      );
+      expect(overflowOk, isFalse);
+
+      final avail = state.slotAvailabilityFor(mayamot, today);
+      expect(avail.first.slotLabel, '08:30 AM');
+      expect(avail.first.remainingSeats, 0);
+      expect(avail.first.isAvailable, isFalse);
+      expect(avail[1].slotLabel, '10:00 AM');
+      expect(avail[1].remainingSeats, VabcAppState.defaultSlotCapacity);
+
+      await tester.pumpWidget(VictorioAbcApp(state: state));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Book Visit'));
+      await tester.pumpAndSettle();
+
+      // Step 1 -> Step 2 (Mayamot) -> Step 3 (Schedule)
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'Mayamot');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('VABC-MYM · Mayamot (Antipolo)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      // Dynamic today chip + Month grid toggle
+      expect(find.text('Today'), findsOneWidget);
+      expect(find.text(expectedTodayDay), findsOneWidget);
+      expect(find.text(expectedTodayMonth), findsWidgets);
+      expect(find.text('Month'), findsOneWidget);
+      await tester.tap(find.text('Month'));
+      await tester.pumpAndSettle();
+      expect(find.text('Strip'), findsOneWidget);
+
+      // 08:30 AM shows Full and is blocked; 10:00 AM is auto-selected with 4 left
+      expect(find.text('Full'), findsOneWidget);
+      expect(find.text('4 left'), findsWidgets);
+
+      // Tapping full 08:30 AM slot does not switch away from auto-selected 10:00 AM
+      final sheetList = find
+          .descendant(
+            of: find.byType(BookVisitSheet),
+            matching: find.byType(ListView),
+          )
+          .first;
+      await tester.drag(sheetList, const Offset(0, -180));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('08:30 AM'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('10:00 AM'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'initial bite assessment booking optionally auto-schedules Day 3, Day 7, and Day 28 PEP follow-ups',
+    (tester) async {
+      final state = VabcAppState(startAuthenticated: true);
+      final initialCount = state.appointments.length;
+
+      await tester.pumpWidget(VictorioAbcApp(state: state));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Book Visit'));
+      await tester.pumpAndSettle();
+
+      // Select Initial Bite Assessment in Step 1
+      await tester.tap(find.text('Initial Bite Assessment'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      // Step 2 -> Step 3 -> Step 4
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Auto-reserve PEP Follow-Ups (Days 3, 7, 28)'),
+        findsWidgets,
+      );
+
+      final sheetList = find
+          .descendant(
+            of: find.byType(BookVisitSheet),
+            matching: find.byType(ListView),
+          )
+          .first;
+      await tester.drag(sheetList, const Offset(0, -140));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(Switch).first);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Confirm Clinic Appointment'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Appointment Confirmed'), findsOneWidget);
+      // 1 primary Day 0 + 3 follow-ups (Day 3, Day 7, Day 28) = 4 new appointments
+      expect(state.appointments.length, initialCount + 4);
+
+      final series = state.appointments.take(4).toList();
+      final seriesId = series.first.pepSeriesId;
+      expect(seriesId, isNotNull);
+      for (final apt in series) {
+        expect(apt.pepSeriesId, seriesId);
+        expect(apt.status, 'Booked');
+      }
+      expect(
+        series.map((a) => a.pepDayOffset).toSet(),
+        <int?>{0, 3, 7, 28},
+      );
     },
   );
 }

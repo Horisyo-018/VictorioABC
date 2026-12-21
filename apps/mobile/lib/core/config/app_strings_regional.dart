@@ -629,6 +629,18 @@ Map<String, String> _phLang({
     'clinicNoteHint': triageSubtitle,
     'whatToBringTitle': viewQrPass,
     'whatToBringBody': 'QR Pass · Valid ID',
+    'navBook': bookVisit,
+    'emailLabel': emailPhoneId,
+    'passwordLabel': 'Password (6+)',
+    'errPasswordShort': 'Password: 6+',
+    'callBtn': mobileNumber,
+    'mapsBtn': directions,
+    'fbPageBtn': 'FB Page',
+    'clinicPricingLabel': 'PVRV · ERIG',
+    'clinicFaqTitle': 'FAQ',
+    'clinicFaqSub': closestOpenClinic,
+    'previewModeBadge': preview,
+    'liveSyncBadge': synced,
   };
 }
 

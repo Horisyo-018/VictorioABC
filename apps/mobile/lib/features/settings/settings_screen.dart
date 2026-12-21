@@ -485,7 +485,19 @@ class SettingsScreen extends StatelessWidget {
                       title: s.biometricLockTitle,
                       subtitle: s.biometricLockSub,
                       value: state.biometricLockDemo,
-                      onChanged: state.setBiometricLockDemo,
+                      onChanged: (bool value) async {
+                        final ok = await state.toggleBiometricLock(value);
+                        if (!ok && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              backgroundColor: p.snackBarBg,
+                              content: Text(
+                                '${s.biometricLockTitle}: unavailable or cancelled.',
+                              ),
+                            ),
+                          );
+                        }
+                      },
                     ),
                     const Divider(indent: 58),
                     _SettingsSwitchRow(

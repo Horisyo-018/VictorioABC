@@ -13,16 +13,6 @@ Future<bool> ensureDemoPermission(
 
   final s = state.strings;
   final (title, message, icon) = switch (permission) {
-    DemoPermission.camera => (
-        s.allowCamera,
-        s.cameraRationale,
-        Icons.camera_alt_outlined,
-      ),
-    DemoPermission.photos => (
-        s.allowPhotos,
-        s.photosRationale,
-        Icons.photo_library_outlined,
-      ),
     DemoPermission.location => (
         s.allowLocation,
         s.locationRationale,

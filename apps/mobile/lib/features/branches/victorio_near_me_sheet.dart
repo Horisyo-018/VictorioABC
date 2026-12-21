@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/app_strings.dart';
 import '../../core/config/models.dart';
@@ -575,7 +576,71 @@ class _NearestBranchCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 3),
+          Text(
+            '${s.clinicPricingLabel}: PVRV ₱${branch.pricing.pvrvDose} · ERIG ₱${branch.pricing.erig200Iu}',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontFeatures: VabcTheme.tabular,
+                  color: p.textSecondary,
+                ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              VabcSoftActionButton(
+                label: s.callBtn,
+                icon: CupertinoIcons.phone_fill,
+                onTap: () {
+                  final digits = branch.contactNo.replaceAll(
+                    RegExp(r'\s+'),
+                    '',
+                  );
+                  if (digits.isNotEmpty) {
+                    launchUrl(Uri(scheme: 'tel', path: digits));
+                  }
+                },
+              ),
+              VabcSoftActionButton(
+                label: s.mapsBtn,
+                icon: Icons.directions_outlined,
+                tone: VabcActionTone.neutral,
+                onTap: () async {
+                  final q = Uri.encodeComponent(
+                    branch.mapsQuery.isNotEmpty
+                        ? branch.mapsQuery
+                        : branch.address,
+                  );
+                  final uri = Uri.parse(
+                    'https://www.google.com/maps/search/?api=1&query=$q',
+                  );
+                  try {
+                    final ok = await launchUrl(
+                      uri,
+                      mode: LaunchMode.externalApplication,
+                    );
+                    if (!ok) onDirections();
+                  } catch (_) {
+                    onDirections();
+                  }
+                },
+              ),
+              if (branch.facebookUrl.isNotEmpty)
+                VabcSoftActionButton(
+                  label: s.fbPageBtn,
+                  icon: Icons.public_rounded,
+                  tone: VabcActionTone.neutral,
+                  onTap: () {
+                    final uri = Uri.tryParse(branch.facebookUrl);
+                    if (uri != null) {
+                      launchUrl(uri, mode: LaunchMode.externalApplication);
+                    }
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
           Row(
             children: <Widget>[
               Expanded(

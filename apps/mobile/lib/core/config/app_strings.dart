@@ -344,6 +344,18 @@ class VabcStrings {
   String get clinicNoteHint => t('clinicNoteHint');
   String get whatToBringTitle => t('whatToBringTitle');
   String get whatToBringBody => t('whatToBringBody');
+  String get navBook => t('navBook');
+  String get emailLabel => t('emailLabel');
+  String get passwordLabel => t('passwordLabel');
+  String get errPasswordShort => t('errPasswordShort');
+  String get callBtn => t('callBtn');
+  String get mapsBtn => t('mapsBtn');
+  String get fbPageBtn => t('fbPageBtn');
+  String get clinicPricingLabel => t('clinicPricingLabel');
+  String get clinicFaqTitle => t('clinicFaqTitle');
+  String get clinicFaqSub => t('clinicFaqSub');
+  String get previewModeBadge => t('previewModeBadge');
+  String get liveSyncBadge => t('liveSyncBadge');
 
   // Visits, PEP & Appointments
   String get visitsEyebrow => t('visitsEyebrow');
@@ -570,12 +582,6 @@ class VabcStrings {
         DohCategory.cat3 => t('cat3Summary'),
       };
 
-  String triageStatus(TriageVerificationStatus status) => switch (status) {
-        TriageVerificationStatus.pendingVerification => t('statusPendingVerify'),
-        TriageVerificationStatus.providerVerified => t('statusProviderVerified'),
-        TriageVerificationStatus.overriddenByProvider => t('statusOverridden'),
-      };
-
   String pepStatus(PepDoseStatus status) => switch (status) {
         PepDoseStatus.completed => t('doseCompleted'),
         PepDoseStatus.dueToday => t('doseDueToday'),
@@ -623,7 +629,6 @@ class VabcStrings {
 
   String onboardingTitle(OnboardingStep step) => switch (step) {
         OnboardingStep.viewQrPass => t('stepQrTitle'),
-        OnboardingStep.tryWoundCheck => t('stepWoundTitle'),
         OnboardingStep.findNearMe => t('stepNearMeTitle'),
         OnboardingStep.completeMedicalInfo => t('stepMedInfoTitle'),
         OnboardingStep.checkVisits => t('stepVisitsTitle'),
@@ -631,7 +636,6 @@ class VabcStrings {
 
   String onboardingSubtitle(OnboardingStep step) => switch (step) {
         OnboardingStep.viewQrPass => t('stepQrSub'),
-        OnboardingStep.tryWoundCheck => t('stepWoundSub'),
         OnboardingStep.findNearMe => t('stepNearMeSub'),
         OnboardingStep.completeMedicalInfo => t('stepMedInfoSub'),
         OnboardingStep.checkVisits => t('stepVisitsSub'),
@@ -639,7 +643,6 @@ class VabcStrings {
 
   String onboardingAction(OnboardingStep step) => switch (step) {
         OnboardingStep.viewQrPass => t('stepQrAction'),
-        OnboardingStep.tryWoundCheck => t('stepWoundAction'),
         OnboardingStep.findNearMe => t('stepNearMeAction'),
         OnboardingStep.completeMedicalInfo => t('stepMedInfoAction'),
         OnboardingStep.checkVisits => t('stepVisitsAction'),
@@ -761,7 +764,7 @@ const Map<String, String> _en = <String, String>{
   'errConfirmAge': 'Please confirm you are 18+ or registering as a parent or guardian.',
   'homeEyebrow': 'Patient Health Summary',
   'helloPatient': 'Hello, {name}',
-  'offlineBanner': 'Offline Mode: QR Pass, Medical Info QR, and Wound Check preview stay available.',
+  'offlineBanner': 'Offline Mode: QR Pass, Medical Info QR, and cached clinic records stay available.',
   'nextDoseHeader': 'Next Dose: Dose {dose} ({day})',
   'pepCompleteHeader': 'PEP Regimen Complete',
   'dosesCompletedOf': '{done} of {total} doses completed',
@@ -945,7 +948,7 @@ const Map<String, String> _en = <String, String>{
   'privacyBannerBody': 'Victorio Animal Bite Center protects your clinical records, wound images, and contact details across all active branches.',
   'termsSheetSubtitle': 'Victorio ABC Patient Portal · Effective 2026',
   'termsBannerTitle': 'Clinical Safety & Acceptable Use',
-  'termsBannerBody': 'By creating a Patient Portal account, you agree to provide accurate health/allergy data and understand that pre-visit AI wound checks never replace clinician diagnosis.',
+  'termsBannerBody': 'By creating a Patient Portal account, you agree to provide accurate health and allergy data for safe clinic vaccination.',
   'clinicalPrivacyStandards': 'Clinical Privacy Standards',
   'notifSheetTitle': 'Notifications & Privacy',
   'notifSheetSubtitle': 'Manage essential clinical dose reminders separately from promotional updates.',
@@ -961,7 +964,7 @@ const Map<String, String> _en = <String, String>{
   'supportSentToast': 'Support note logged (demo). Contact support@victorioabc.ph or (044) 766-1021.',
   'sendSupportNote': 'Send Support Note (Demo)',
   'deleteAccountSubtitle': 'Permanently remove your Patient Portal account and locally cached EHR preview.',
-  'deleteAccountWarning': 'Deleting your account clears your Digital QR Pass, medical allergy summary, appointments, and triage history from this device.',
+  'deleteAccountWarning': 'Deleting your account clears your Digital QR Pass, medical allergy summary, and appointment records from this device.',
   'typeDeleteConfirm': 'Type DELETE to confirm',
   'deleteEmptyError': 'Type DELETE in uppercase to confirm account deletion.',
   'deleteConfirmBtn': 'Permanently Delete Account',
@@ -1003,7 +1006,7 @@ const Map<String, String> _en = <String, String>{
   'resetGuideSub': 'Show the floating bottom-right onboarding guide again',
   'guideResetToast': '5-Step App Guide reset and visible again.',
   'restoreDemoDataTitle': 'Restore Sample Records',
-  'restoreDemoDataSub': 'Reset sample appointments, notifications & triage list',
+  'restoreDemoDataSub': 'Reset sample appointments & notifications',
   'demoDataRestoredToast': 'Sample clinic appointments and records restored.',
   'clearCacheTitle': 'Clear Local Offline Cache (Demo)',
   'clearCacheSub': 'Keep account signed in, clear temporary preview drafts',
@@ -1076,17 +1079,17 @@ const Map<String, String> _en = <String, String>{
   'optImmunocompromised': 'Immunocompromised',
   'optPregnant': 'Pregnant / Breastfeeding',
   'priv1Title': '1. Health & Identity Data We Collect',
-  'priv1Body': 'We collect your name, date of birth, sex, weight (needed for Rabies Immunoglobulin dosing), contact details, emergency contact, known allergies, prior rabies/tetanus vaccination history, and pre-visit wound triage answers or photos.',
+  'priv1Body': 'We collect your name, date of birth, sex, weight (needed for Rabies Immunoglobulin dosing), contact details, emergency contact, known allergies, and prior rabies/tetanus vaccination history.',
   'priv2Title': '2. Cross-Branch Care Continuity',
   'priv2Body': 'Your Patient ID, Digital QR Pass, PEP schedule, and medical intake summary are accessible to authorized Victorio ABC nurses and physicians across all active branches so you can receive follow-up doses at any branch without restarting treatment.',
-  'priv3Title': '3. Wound Photo & AI Triage Safeguards',
-  'priv3Body': 'Wound photos are stripped of GPS EXIF metadata, stored in private encrypted storage, and used solely for preliminary exposure staging. Every AI suggestion remains Pending Verification until a licensed healthcare provider confirms or overrides it.',
+  'priv3Title': '3. Clinical Record & QR Safeguards',
+  'priv3Body': 'Your Digital QR Pass and clinical intake details are stored in private encrypted storage and used solely for clinic check-in and cross-branch PEP scheduling.',
   'priv4Title': '4. Offline QR Cache & Reminders',
   'priv4Body': 'Your Digital QR Pass and medical intake summary are cached locally on your device so clinic staff can scan them even during weak internet connectivity. Essential PEP alerts and optional clinic promos are controlled separately in Preferences.',
   'priv5Title': '5. Your Rights, Deletion & Prototype Notice',
   'priv5Body': 'Under RA 10173, you can access, correct, or permanently delete your account inside Profile Settings at any time. Note: This mobile build is a local UI demo using sample data with no server transmission.',
   'term1Title': '1. Clinical Non-Diagnosis Disclaimer',
-  'term1Body': 'The Victorio ABC AI Pre-Visit Wound Check gives preliminary Category I, II, or III staging only. A licensed Victorio ABC nurse or doctor must physically inspect and verify every exposure before administering PEP or RIG.',
+  'term1Body': 'A licensed Victorio ABC nurse or physician physically inspects and verifies every patient exposure in clinic before administering PEP or RIG.',
   'term2Title': '2. Cross-Branch Appointments & QR Pass',
   'term2Body': 'Your Digital QR Vaccination Passport lets any active Victorio ABC branch access your allergy and PEP schedule. Arrive on your scheduled Day 0, Day 3, Day 7, or Day 28 date for continuous protection.',
   'term3Title': '3. Accurate Allergy & Age Information',
@@ -1144,6 +1147,18 @@ const Map<String, String> _en = <String, String>{
   'clinicNoteHint': 'e.g., bite time, wound wash, or questions',
   'whatToBringTitle': 'What to bring',
   'whatToBringBody': 'Digital QR Pass · Valid ID · Past vaccine card (if any)',
+  'navBook': 'Book',
+  'emailLabel': 'Email Address',
+  'passwordLabel': 'Password (min 6 chars)',
+  'errPasswordShort': 'Please enter a password with at least 6 characters.',
+  'callBtn': 'Call',
+  'mapsBtn': 'Maps',
+  'fbPageBtn': 'FB Page',
+  'clinicPricingLabel': 'Clinic Rates',
+  'clinicFaqTitle': 'Clinic FAQs',
+  'clinicFaqSub': 'Common questions synced from Victorio ABC',
+  'previewModeBadge': 'Preview Mode',
+  'liveSyncBadge': 'Live Synced',
 };
 
 const Map<String, String> _tl = <String, String>{
@@ -1216,7 +1231,7 @@ const Map<String, String> _tl = <String, String>{
   'errConfirmAge': 'Kumpirmahin na ikaw ay 18+ o nagrerehistro bilang magulang o tagapangalaga.',
   'homeEyebrow': 'Buod ng Kalusugan',
   'helloPatient': 'Kamusta, {name}',
-  'offlineBanner': 'Offline Mode: Magagamit pa rin ang QR Pass, Medical Info QR, at paunang suri ng sugat.',
+  'offlineBanner': 'Offline Mode: Magagamit pa rin ang QR Pass, Medical Info QR, at naka-cache na tala.',
   'nextDoseHeader': 'Susunod na Bakuna: Dose {dose} ({day})',
   'pepCompleteHeader': 'Kumpleto na ang Bakunang PEP',
   'dosesCompletedOf': '{done} sa {total} na dose ang tapos na',
@@ -1400,7 +1415,7 @@ const Map<String, String> _tl = <String, String>{
   'privacyBannerBody': 'Pinoprotektahan ng Victorio Animal Bite Center ang iyong medikal na talaan at impormasyon sa lahat ng sangay.',
   'termsSheetSubtitle': 'Victorio ABC Patient Portal · Epektibo 2026',
   'termsBannerTitle': 'Kaligtasang Klinikal at Wastong Paggamit',
-  'termsBannerBody': 'Sa paggawa ng account, sumasang-ayon kang magbigay ng tamang impormasyon at nauunawaan na ang AI check ay gabay lamang.',
+  'termsBannerBody': 'Sa paggawa ng account, sumasang-ayon kang magbigay ng tamang impormasyon sa kalusugan at allergy.',
   'clinicalPrivacyStandards': 'Mga Pamantayan sa Privacy',
   'notifSheetTitle': 'Mga Paalala at Privacy',
   'notifSheetSubtitle': 'Hiwalay na pamahalaan ang mahahalagang paalala sa bakuna at mga promo.',
@@ -1534,14 +1549,14 @@ const Map<String, String> _tl = <String, String>{
   'priv1Body': 'Kinokolekta namin ang iyong pangalan, kaarawan, timbang (para sa sukat ng RIG), kontak, allergy, nakaraang bakuna, at sagot sa paunang suri.',
   'priv2Title': '2. Pagpapatuloy ng Gamutan sa Bawat Sangay',
   'priv2Body': 'Magagamit ng mga nars at doktor sa lahat ng bukas na sangay ng Victorio ABC ang iyong QR Pass at iskedyul ng PEP.',
-  'priv3Title': '3. Pangangalaga sa Larawan ng Sugat at AI',
-  'priv3Body': 'Tinatanggal ang GPS EXIF mula sa mga larawan at naka-encrypt ang imbakan. Ang mungkahi ng AI ay palaging sinusuri ng lisensyadong staff.',
+  'priv3Title': '3. Pangangalaga sa Tala ng Klinika at QR',
+  'priv3Body': 'Ang iyong Digital QR Pass at impormasyong medikal ay naka-encrypt at ginagamit lamang para sa check-in at PEP schedule.',
   'priv4Title': '4. Offline na QR Cache at Mga Paalala',
   'priv4Body': 'Naka-imbak sa device ang iyong QR Pass upang mabasa kahit mahina ang signal. Hiwalay ang mga paalala sa mga promo.',
   'priv5Title': '5. Mga Karapatan at Paalala sa Demo',
   'priv5Body': 'Sa ilalim ng RA 10173, maaari mong itama o burahin ang iyong account anumang oras. Ang app na ito ay lokal na UI demo lamang.',
   'term1Title': '1. Hindi Panghuling Diagnosis ang AI',
-  'term1Body': 'Gabay lamang ang paunang suri ng sugat. Kailangan ang pisikal na pagsusuri ng lisensyadong nars o doktor ng Victorio ABC.',
+  'term1Body': 'Ang lisensyadong nars o doktor ng Victorio ABC ay palaging nagsasagawa ng pisikal na pagsusuri bago magbigay ng PEP o RIG.',
   'term2Title': '2. Pagbisita sa Iba-ibang Sangay',
   'term2Body': 'Pinahihintulutan ng Digital QR Pass ang tuloy-tuloy na bakuna sa Araw 0, 3, 7, at 28 sa alinmang bukas na sangay.',
   'term3Title': '3. Tamang Timbang at Allergy',
@@ -1599,6 +1614,18 @@ const Map<String, String> _tl = <String, String>{
   'clinicNoteHint': 'hal., oras ng kagat, paghugas, o tanong',
   'whatToBringTitle': 'Mga dapat dalhin',
   'whatToBringBody': 'Digital QR Pass · Valid ID · Dating vaccine card (kung mayroon)',
+  'navBook': 'Mag-book',
+  'emailLabel': 'Email Address',
+  'passwordLabel': 'Password (hindi bababa sa 6 na karakter)',
+  'errPasswordShort': 'Maglagay ng password na may hindi bababa sa 6 na karakter.',
+  'callBtn': 'Tawagan',
+  'mapsBtn': 'Mapa',
+  'fbPageBtn': 'FB Page',
+  'clinicPricingLabel': 'Presyo ng Klinika',
+  'clinicFaqTitle': 'Mga Madalas Itanong (FAQ)',
+  'clinicFaqSub': 'Gabay mula sa Victorio ABC',
+  'previewModeBadge': 'Preview Mode',
+  'liveSyncBadge': 'Naka-sync',
 };
 
 const Map<String, String> _ceb = <String, String>{
@@ -1671,7 +1698,7 @@ const Map<String, String> _ceb = <String, String>{
   'errConfirmAge': 'Kumpirmaha nga 18+ ka o nagrehistro isip ginikanan o tigbantay.',
   'homeEyebrow': 'Sumada sa Panglawas',
   'helloPatient': 'Kumusta, {name}',
-  'offlineBanner': 'Offline Mode: Magamit gihapon ang QR Pass, Medical Info QR, ug paunang susi sa samad.',
+  'offlineBanner': 'Offline Mode: Magamit gihapon ang QR Pass, Medical Info QR, ug na-cache nga rekord.',
   'nextDoseHeader': 'Sunod nga Bakuna: Dose {dose} ({day})',
   'pepCompleteHeader': 'Kompleto na ang Bakunang PEP',
   'dosesCompletedOf': '{done} sa {total} ka dose ang nahuman',
@@ -1855,7 +1882,7 @@ const Map<String, String> _ceb = <String, String>{
   'privacyBannerBody': 'Giprotektahan sa Victorio Animal Bite Center ang imong medikal nga rekord sa tanang sanga.',
   'termsSheetSubtitle': 'Victorio ABC Patient Portal · Epektibo 2026',
   'termsBannerTitle': 'Kaluwasan ug Husto nga Paggamit',
-  'termsBannerBody': 'Sa paghimo ug account, mouyon ka sa paghatag ug sakto nga impormasyon ug nasabtan nga giya lang ang AI.',
+  'termsBannerBody': 'Sa paghimo ug account, mouyon ka sa paghatag ug sakto nga impormasyon sa panglawas ug allergy.',
   'clinicalPrivacyStandards': 'Mga Sukdanan sa Privacy',
   'notifSheetTitle': 'Mga Pahinumdom ug Privacy',
   'notifSheetSubtitle': 'Lainlaina pagdumala ang pahinumdom sa bakuna ug opsyonal nga promo.',
@@ -1989,14 +2016,14 @@ const Map<String, String> _ceb = <String, String>{
   'priv1Body': 'Gikolekta namo ang imong pangalan, adlawng natawhan, timbang (para sa RIG), kontak, allergy, miaging bakuna, ug tubag sa triage.',
   'priv2Title': '2. Padayon nga Pag-atiman sa Tanan Sanga',
   'priv2Body': 'Makita sa mga nars ug doktor sa tanang abli nga sanga sa Victorio ABC ang imong QR Pass ug iskedyul.',
-  'priv3Title': '3. Seguridad sa Litrato ug AI Triage',
-  'priv3Body': 'Gitangtang ang GPS EXIF sa matag litrato ug naka-encrypt. Ang matag AI nga sugyot susihon sa lisensyadong staff.',
+  'priv3Title': '3. Seguridad sa Rekord ug QR Pass',
+  'priv3Body': 'Ang imong Digital QR Pass ug impormasyong medikal naka-encrypt ug gigamit lang alang sa check-in ug PEP schedule.',
   'priv4Title': '4. Offline QR Cache ug Pahinumdom',
   'priv4Body': 'Nakatago sa device ang imong QR Pass aron ma-scan bisan walay signal.',
   'priv5Title': '5. Mga Katungod ug Demo Notice',
   'priv5Body': 'Ubos sa RA 10173, mahimo nimong usbon o papason ang account bisan kanus-a. Kini nga app lokal nga demo lamang.',
   'term1Title': '1. Dili Pinal nga Diagnosis ang AI',
-  'term1Body': 'Ang paunang pagsusi giya lamang. Kinahanglan gihapon ang aktuwal nga eksaminasyon sa doktor o nars.',
+  'term1Body': 'Ang lisensyadong doktor o nars sa Victorio ABC kanunay nga mosusi sa pasyente sa klinika sa dili pa mohatag ug PEP o RIG.',
   'term2Title': '2. Bisita sa Bisan Asang Sanga',
   'term2Body': 'Ang Digital QR Pass makapahimo sa padayon nga bakuna sa Adlaw 0, 3, 7, ug 28 sa bisan asang abli nga sanga.',
   'term3Title': '3. Husto nga Timbang ug Allergy',
@@ -2054,6 +2081,18 @@ const Map<String, String> _ceb = <String, String>{
   'clinicNoteHint': 'pananglitan, oras sa pinaakan o pangutana',
   'whatToBringTitle': 'Unsa ang dad-on',
   'whatToBringBody': 'Digital QR Pass · Valid ID · Karaang vaccine card (kon naa)',
+  'navBook': 'Mag-book',
+  'emailLabel': 'Email Address',
+  'passwordLabel': 'Password (labing menos 6 ka karakter)',
+  'errPasswordShort': 'Pagbutang ug password nga labing menos 6 ka karakter.',
+  'callBtn': 'Tawag',
+  'mapsBtn': 'Mapa',
+  'fbPageBtn': 'FB Page',
+  'clinicPricingLabel': 'Presyo sa Klinika',
+  'clinicFaqTitle': 'Mga Pangutana (FAQ)',
+  'clinicFaqSub': 'Giya gikan sa Victorio ABC',
+  'previewModeBadge': 'Preview Mode',
+  'liveSyncBadge': 'Naka-sync',
 };
 
 const Map<String, String> _ilo = <String, String>{
@@ -2126,7 +2165,7 @@ const Map<String, String> _ilo = <String, String>{
   'errConfirmAge': 'Pasingkedan a 18+ tawenakon wenno nagannak/agay-aywan.',
   'homeEyebrow': 'Pakabuklan ti Salun-at',
   'helloPatient': 'Kablaaw, {name}',
-  'offlineBanner': 'Offline Mode: Magamit latta ti QR Pass, Medical Info QR, ken sukimat ti sugat.',
+  'offlineBanner': 'Offline Mode: Magamit latta ti QR Pass, Medical Info QR, ken rekord ti klinika.',
   'nextDoseHeader': 'Sumaruno a Bakuna: Dose {dose} ({day})',
   'pepCompleteHeader': 'Nalpasen ti Bakuna a PEP',
   'dosesCompletedOf': '{done} iti {total} a dose ti nalpasen',
@@ -2444,14 +2483,14 @@ const Map<String, String> _ilo = <String, String>{
   'priv1Body': 'Urnongen mi ti nagan, petsa ti pannakayanak, timbang (para iti RIG), kontak, allergy, ken sungbat iti triage.',
   'priv2Title': '2. Agtultuloy a Taripato iti Sangay',
   'priv2Body': 'Mabalin a kitaen dagiti nars ken doktor kadagiti amin a lukat a sangay ti QR Pass ken iskedyul mo.',
-  'priv3Title': '3. Salaknib iti Ladawan ken AI',
-  'priv3Body': 'Maikkat ti GPS EXIF ken ma-encrypt. Amin nga AI preview ket sukimaten ti lisensyado a staff.',
+  'priv3Title': '3. Salaknib iti Rekord ken QR Pass',
+  'priv3Body': 'Na-encrypt ti Digital QR Pass ken impormasyon medikal mo para iti check-in ken PEP schedule laeng.',
   'priv4Title': '4. Offline QR Cache ken Palagip',
   'priv4Body': 'Natahir iti device ti QR Pass tapno ma-scan uray nakapuy ti signal.',
   'priv5Title': '5. Karbengan ken Demo Notice',
   'priv5Body': 'Iti baba ti RA 10173, mabalin nga ikkaten ti account uray kaano. Daytoy ket lokal a demo laeng.',
   'term1Title': '1. Saan a Pinal a Diagnosis ti AI',
-  'term1Body': 'Giya laeng ti AI wound check. Kasapulan ti aktual a panagsukimat ti doktor wenno nars.',
+  'term1Body': 'Masapul ti aktual a panagsukimat ti lisensyado a doktor wenno nars ti Victorio ABC sakbay a mangted ti PEP wenno RIG.',
   'term2Title': '2. Panagbisita iti Aniaman a Sangay',
   'term2Body': 'Palubosan ti QR Pass ti agtultuloy a bakuna iti Aldaw 0, 3, 7, ken 28.',
   'term3Title': '3. Umno a Timbang ken Allergy',
@@ -2509,4 +2548,16 @@ const Map<String, String> _ilo = <String, String>{
   'clinicNoteHint': 'kas koma, oras ti kagat wenno saludsod',
   'whatToBringTitle': 'Dagiti masapul nga awiten',
   'whatToBringBody': 'Digital QR Pass · Valid ID · Daan a vaccine card (no adda)',
+  'navBook': 'Ag-book',
+  'emailLabel': 'Email Address',
+  'passwordLabel': 'Password (saan a basbassit ngem 6 a letra)',
+  'errPasswordShort': 'Mangikabil ti password nga addaan iti saan a basbassit ngem 6 a letra.',
+  'callBtn': 'Tumawag',
+  'mapsBtn': 'Mapa',
+  'fbPageBtn': 'FB Page',
+  'clinicPricingLabel': 'Presio ti Klinika',
+  'clinicFaqTitle': 'Masansan a Saludsod (FAQ)',
+  'clinicFaqSub': 'Giya manipud Victorio ABC',
+  'previewModeBadge': 'Preview Mode',
+  'liveSyncBadge': 'Naka-sync',
 };

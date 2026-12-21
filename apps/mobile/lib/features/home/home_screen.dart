@@ -9,6 +9,7 @@ import '../../core/widgets/clinical_tag.dart';
 import '../../core/widgets/doh_category_badge.dart';
 import '../../core/widgets/ios_motion.dart';
 import '../../core/widgets/vabc_card.dart';
+import '../../core/widgets/victorio_home_logo.dart';
 import '../appointments/book_visit_sheet.dart';
 import '../branches/victorio_near_me_sheet.dart';
 import '../profile/profile_screen.dart';
@@ -26,7 +27,7 @@ class HomeScreen extends StatelessWidget {
     final pad = MediaQuery.paddingOf(context);
     final patient = state.patient;
     final nextDose = state.nextScheduledDose;
-    final attachedTriage = state.attachedPendingTriage;
+    final announcement = state.siteSettings.announcementBanner;
     final completed = state.completedDosesCount;
     final total = state.pepDoses.length;
     final pct = total > 0 ? ((completed * 100) / total).round() : 100;
@@ -37,28 +38,65 @@ class HomeScreen extends StatelessWidget {
       children: <Widget>[
         // Chunk 1: Calm Identity Greeting
         VabcEntrance(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
-              VabcSectionHeader(
-                title: s.homeEyebrow,
-                padding: const EdgeInsets.only(bottom: 4),
-              ),
-              Text(
-                s.helloPatient(patient.fullName),
-                style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                      fontSize: 25,
-                      letterSpacing: -0.55,
+              const VictorioHomeLogo(size: 42),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    VabcSectionHeader(
+                      title: s.homeEyebrow,
+                      padding: const EdgeInsets.only(bottom: 4),
                     ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${patient.patientUid} · ${patient.homeBranchCode} ${patient.homeBranchName}',
-                style: VabcTheme.monoIdStyleOf(context).copyWith(fontSize: 12.5),
+                    Text(
+                      s.helloPatient(patient.fullName),
+                      style: Theme.of(context).textTheme.displayLarge?.copyWith(
+                            fontSize: 25,
+                            letterSpacing: -0.55,
+                          ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${patient.patientUid} · ${patient.homeBranchCode} ${patient.homeBranchName}',
+                      style: VabcTheme.monoIdStyleOf(context)
+                          .copyWith(fontSize: 12.5),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
+        if (announcement.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 12),
+          AccentInfoStrip(
+            accentColor: p.ceruleanText,
+            backgroundColor: p.ceruleanSoft,
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  CupertinoIcons.speaker_2_fill,
+                  size: 17,
+                  color: p.ceruleanText,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    announcement,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: p.heading,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         if (state.isOfflineMode) ...<Widget>[
           const SizedBox(height: 12),
           AccentInfoStrip(
@@ -249,46 +287,6 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
         ),
-        if (attachedTriage != null) ...<Widget>[
-          const SizedBox(height: 16),
-          TactilePress(
-            onTap: () => state.setTab(1),
-            child: DashedBorderBox(
-              backgroundColor: p.surface,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: Text(
-                          s.attachedToQrPass,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      InlineStatusLabel(
-                        label: s.triageStatus(attachedTriage.status),
-                        color: p.navyText,
-                        icon: Icons.hourglass_top_rounded,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  DohCategoryBadge(category: attachedTriage.aiCategory),
-                  const SizedBox(height: 8),
-                  Text(
-                    s.nurseVerifiesOnScan(
-                      attachedTriage.biteSite,
-                      attachedTriage.animalType,
-                    ),
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
         const SizedBox(height: 22),
         // Chunk 3: Focused 2-Item Quick Actions Group (Hick's & Miller's Laws)
         VabcSectionHeader(title: s.quickActions),
