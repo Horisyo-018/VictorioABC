@@ -65,7 +65,7 @@ export function ProtocolsPage() {
               Clinical Rabies, PEP, ERIG &amp; Tetanus Protocols
             </h1>
             <p className="text-sm text-white/85 sm:text-base">
-              Standardized clinical decision protocols enforced across all 7 Victorio Animal Bite Center branches.
+              Standardized clinical decision protocols enforced across all 10 Victorio Animal Bite Center branches.
             </p>
           </div>
 

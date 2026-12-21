@@ -89,8 +89,8 @@ export function HomePage() {
           {siteSettings.announcement_banner}
         </div>
       )}
-      {/* 1. CLEAN HERO SECTION WITH SCALED-UP DOGS & CATS ARTWORK */}
-      <section className="relative overflow-hidden bg-[#464B71] py-10 text-white shadow-md sm:py-12 lg:py-14">
+      {/* 1. FULL-SCALE BOTTOM-RIGHT HERO PETS WITH DANGLING PAWS OVER BOTTOM LEDGE */}
+      <section className="relative overflow-x-clip overflow-y-visible bg-[#464B71] pt-10 pb-0 text-white shadow-md sm:pt-12 lg:py-16">
         <div
           aria-hidden="true"
           className="pointer-events-none select-none absolute -bottom-16 -right-12 z-0 h-[320px] w-[360px] rounded-full blur-2xl sm:h-[440px] sm:w-[520px] lg:h-[580px] lg:w-[700px]"
@@ -100,85 +100,83 @@ export function HomePage() {
           }}
         />
 
-        <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid items-center gap-8 lg:grid-cols-12">
-            {/* Left 7 Columns: Headline, Clinical Value Proposition & Primary Patient CTAs */}
-            <div className="space-y-5 lg:col-span-7">
-              <div className="inline-flex flex-wrap items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 text-xs font-extrabold text-[#7CD5C7] ring-1 ring-[#7CD5C7]/40">
-                <ShieldCheck className="h-4 w-4" />
-                <span>
-                  DOH &amp; WHO-Compliant Animal Bite Treatment Network • {branches.length} Official Branches
-                </span>
-              </div>
-
-              <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl">
-                Compassionate, Intelligent{' '}
-                <span className="text-[#7CD5C7]">
-                  Animal Bite &amp; Rabies Protection
-                </span>
-              </h1>
-
-              <p className="max-w-2xl text-sm leading-relaxed text-white/90 sm:text-base lg:text-lg">
-                {siteSettings?.hero_subheadline}
-              </p>
-
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Link
-                  to="/services"
-                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#118AB2] px-6 py-3 text-sm font-extrabold text-white shadow-md transition hover:bg-[#0D6E8E] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#7CD5C7]"
-                >
-                  <Syringe className="h-4 w-4" />
-                  <span>Explore Services</span>
-                </Link>
-
-                <Link
-                  to="/branches"
-                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#7CD5C7] px-6 py-3 text-sm font-extrabold text-[#464B71] shadow-md transition hover:bg-[#68c7b8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white"
-                >
-                  <MapPin className="h-4 w-4" />
-                  <span>Find Nearest Branch</span>
-                </Link>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3 pt-2 text-xs">
-                <div className="rounded-2xl border border-white/15 bg-white/10 p-3 backdrop-blur-xs">
-                  <p className="font-extrabold text-[#7CD5C7]">7 Official Clinics</p>
-                  <p className="mt-0.5 text-[11px] text-white/80">
-                    Bulacan &amp; Caloocan
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-white/15 bg-white/10 p-3 backdrop-blur-xs">
-                  <p className="font-extrabold text-[#7CD5C7]">2.0°C – 8.0°C</p>
-                  <p className="mt-0.5 text-[11px] text-white/80">
-                    Monitored Cold-Chain
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-white/15 bg-white/10 p-3 backdrop-blur-xs">
-                  <p className="font-extrabold text-[#7CD5C7]">PhilHealth ABTP</p>
-                  <p className="mt-0.5 text-[11px] text-white/80">
-                    PRC-Signed Registry
-                  </p>
-                </div>
-              </div>
+        <div className="relative z-20 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          {/* Protected Left Hero Text Column (lg:max-w-[50%]) */}
+          <div className="relative z-20 space-y-5 lg:max-w-[50%]">
+            <div className="inline-flex flex-wrap items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 text-xs font-extrabold text-[#7CD5C7] ring-1 ring-[#7CD5C7]/40">
+              <ShieldCheck className="h-4 w-4" />
+              <span>
+                DOH &amp; WHO-Compliant Animal Bite Treatment Network • {branches.length} Official Branches
+              </span>
             </div>
 
-            {/* Right 5 Columns: Larger Hero Dogs & Cats Illustration Stage */}
-            <div className="relative flex items-end justify-center lg:col-span-5 lg:justify-end">
-              <img
-                src="/images/hero-pets.svg"
-                alt="Victorio ABC Companion Dogs and Cats Illustration"
-                loading="eager"
-                decoding="async"
-                data-testid="hero-pets-illustration"
-                className="pointer-events-none select-none relative z-10 h-auto w-[320px] max-w-full object-contain drop-shadow-2xl sm:w-[430px] lg:w-[540px] xl:w-[600px] lg:scale-110 lg:origin-bottom-right"
-              />
+            <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl">
+              Compassionate, Intelligent{' '}
+              <span className="text-[#7CD5C7]">
+                Animal Bite &amp; Rabies Protection
+              </span>
+            </h1>
+
+            <p className="max-w-2xl text-sm leading-relaxed text-white/90 sm:text-base lg:text-lg">
+              {siteSettings?.hero_subheadline}
+            </p>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Link
+                to="/services"
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#118AB2] px-6 py-3 text-sm font-extrabold text-white shadow-md transition hover:bg-[#0D6E8E] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#7CD5C7]"
+              >
+                <Syringe className="h-4 w-4" />
+                <span>Explore Services</span>
+              </Link>
+
+              <Link
+                to="/branches"
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#7CD5C7] px-6 py-3 text-sm font-extrabold text-[#464B71] shadow-md transition hover:bg-[#68c7b8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white"
+              >
+                <MapPin className="h-4 w-4" />
+                <span>Find Nearest Branch</span>
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 pt-2 text-xs">
+              <div className="rounded-2xl border border-white/15 bg-white/10 p-3 backdrop-blur-xs">
+                <p className="font-extrabold text-[#7CD5C7]">{branches.length} Official Clinics</p>
+                <p className="mt-0.5 text-[11px] text-white/80">
+                  Multi-Branch Network
+                </p>
+              </div>
+              <div className="rounded-2xl border border-white/15 bg-white/10 p-3 backdrop-blur-xs">
+                <p className="font-extrabold text-[#7CD5C7]">2.0°C – 8.0°C</p>
+                <p className="mt-0.5 text-[11px] text-white/80">
+                  Monitored Cold-Chain
+                </p>
+              </div>
+              <div className="rounded-2xl border border-white/15 bg-white/10 p-3 backdrop-blur-xs">
+                <p className="font-extrabold text-[#7CD5C7]">PhilHealth ABTP</p>
+                <p className="mt-0.5 text-[11px] text-white/80">
+                  PRC-Signed Registry
+                </p>
+              </div>
             </div>
           </div>
         </div>
+
+        {/* Flush Bottom-Right Enlarged Hero Pets with Dangling-Paws Ledge Overlap */}
+        <div className="pointer-events-none select-none relative z-30 mx-auto mt-6 -mb-6 flex w-full max-w-[520px] items-end justify-center lg:absolute lg:right-0 lg:-bottom-8 xl:-bottom-10 lg:m-0 lg:w-[50%] xl:w-[48%] lg:max-w-[780px] lg:justify-end">
+          <img
+            src="/images/hero-pets.svg"
+            alt="Victorio ABC Companion Dogs and Cats Illustration"
+            loading="eager"
+            decoding="async"
+            data-testid="hero-pets-illustration"
+            className="h-auto w-full object-contain object-bottom drop-shadow-[0_14px_18px_rgba(0,20,47,0.38)]"
+          />
+        </div>
       </section>
 
-      {/* 2. FEATURED CLINIC BRANCH CARD BELOW THE HERO */}
-      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      {/* 2. FEATURED CLINIC BRANCH CARD STRICTLY BELOW THE HERO (EXTRA TOP CLEARANCE FOR OVERHANGING PAWS) */}
+      <section className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 sm:pt-20 lg:px-8 lg:pt-24">
         <div
           data-testid="featured-branch-card"
           className="rounded-3xl border-2 border-[#118AB2] bg-white/95 p-6 shadow-md backdrop-blur-xs sm:p-8"
@@ -224,7 +222,7 @@ export function HomePage() {
                 to="/branches"
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#464B71] px-4 py-2 text-xs font-extrabold text-white transition hover:bg-[#343857]"
               >
-                <span>View All 7 Branches</span>
+                <span>View All {branches.length} Branches</span>
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </div>

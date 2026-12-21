@@ -49,7 +49,7 @@ const FIRST_AID_INFOGRAPHIC = [
     step: '4',
     title: 'Visit Nearest Branch',
     caption:
-      'Proceed immediately to any of our 7 Victorio ABC branches for physician WHO Category I–III evaluation.',
+      'Proceed immediately to any of our 10 Victorio ABC branches for physician WHO Category I–III evaluation.',
     icon: MapPin,
     accent: 'bg-[#464B71] text-[#7CD5C7]',
     ring: 'border-[#464B71]/30',

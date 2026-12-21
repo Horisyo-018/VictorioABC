@@ -57,7 +57,7 @@ export function PrivacyPolicyPage() {
               Healthcare Privacy &amp; Cookie Policy
             </h1>
             <p className="text-sm text-white/85">
-              How Victorio Animal Bite Center protects your browsing privacy and safeguards confidential clinical and rabies vaccination records across all 7 branches.
+              How Victorio Animal Bite Center protects your browsing privacy and safeguards confidential clinical and rabies vaccination records across All 10 Branches.
             </p>
           </div>
 
@@ -151,7 +151,7 @@ export function PrivacyPolicyPage() {
             </p>
             <p className="text-xs text-[#464B71]/80">
               <Link to="/contact" className="font-extrabold text-[#118AB2] underline">
-                View All 7 Official Branches
+                View All 10 Official Branches
               </Link>
             </p>
           </div>

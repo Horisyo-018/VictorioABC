@@ -27,7 +27,7 @@ const PEP_TIMELINE = [
     title: 'Second PEP Dose',
     tag: 'ID / IM / Booster',
     detail:
-      'Essential early immune response dose. Required for all regimens (Intradermal, Intramuscular, and 2-dose Repeat Exposure Booster). Eligible at any of our 7 branches via QR Pass.',
+      'Essential early immune response dose. Required for all regimens (Intradermal, Intramuscular, and 2-dose Repeat Exposure Booster). Eligible at any of our 10 branches via QR Pass.',
     highlight: 'bg-[#464B71] text-white ring-[#7CD5C7]',
   },
   {
@@ -115,7 +115,7 @@ export function RoadmapPage() {
               PEP Vaccination Roadmap (Day 0 to Day 28)
             </h1>
             <p className="text-sm text-white/85 sm:text-base">
-              Track every milestone of your WHO-aligned Anti-Rabies Post-Exposure Prophylaxis schedule across all 7 Victorio ABC branches.
+              Track every milestone of your WHO-aligned Anti-Rabies Post-Exposure Prophylaxis schedule across all 10 Victorio ABC branches.
             </p>
           </div>
 
@@ -266,10 +266,10 @@ export function RoadmapPage() {
         <div className="rounded-2xl border border-[#DDDCD4] bg-white/95 p-6 shadow-sm space-y-3">
           <div className="flex items-center gap-2 text-sm font-extrabold text-[#464B71]">
             <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-            <span>Cross-Branch Follow-Up Doses Across All 7 Clinics</span>
+            <span>Cross-Branch Follow-Up Doses Across All 10 Clinics</span>
           </div>
           <p className="text-xs leading-relaxed text-[#464B71]/85 sm:text-sm">
-            Started your Day 0 dose at <strong>{selectedPublicBranch.shortName}</strong>? You can present your Digital QR Pass at any of our 7 branches in Baliwag, Santa Maria, Pandi, DRT, Meycauayan (Camalig &amp; Poblacion), or Cefels Caloocan for your Day 3, Day 7, Day 14, or Day 28 dose.
+            Started your Day 0 dose at <strong>{selectedPublicBranch.shortName}</strong>? You can present your Digital QR Pass at any of our 10 branches in Baliwag, Santa Maria, Pandi, DRT, Meycauayan (Camalig &amp; Poblacion), or Cefels Caloocan for your Day 3, Day 7, Day 14, or Day 28 dose.
           </p>
         </div>
 

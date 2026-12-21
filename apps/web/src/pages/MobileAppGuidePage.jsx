@@ -23,7 +23,7 @@ const PEP_TIMELINE_DAYS = [
 const COMPANION_FAQ = [
   {
     q: 'Why does AI wound screening run on the mobile app instead of the website?',
-    a: 'Smartphone cameras provide direct macro focus and flash calibration for wound images, while your encrypted digital intake QR pass stays securely on your device for instant scanning at any of our 7 clinics.',
+    a: 'Smartphone cameras provide direct macro focus and flash calibration for wound images, while your encrypted digital intake QR pass stays securely on your device for instant scanning at any of our 10 CLINICS.',
   },
   {
     q: 'Is the AI preliminary category a final medical diagnosis?',
@@ -35,7 +35,7 @@ const COMPANION_FAQ = [
   },
   {
     q: 'Can I walk into a clinic even if I have not installed the mobile app yet?',
-    a: 'Absolutely. All 7 Victorio ABC branches accept immediate walk-in bite patients daily. Our triage nurses will register you on-site right away.',
+    a: 'Absolutely. All 10 Victorio ABC branches accept immediate walk-in bite patients daily. Our triage nurses will register you on-site right away.',
   },
 ];
 
@@ -138,7 +138,7 @@ export function MobileAppGuidePage() {
                       02
                     </span>
                     <span className="rounded-full bg-[#118AB2]/35 px-2 py-0.5 text-[10px] font-extrabold text-[#7CD5C7]">
-                      7 CLINICS
+                      10 CLINICS
                     </span>
                   </div>
 
@@ -161,7 +161,7 @@ export function MobileAppGuidePage() {
                     2. Scan at Clinic
                   </h2>
                   <p className="mt-1 text-[11px] leading-snug text-white/80">
-                    Present your intake QR pass at any of our 7 official branches.
+                    Present your intake QR pass at any of our 10 Official Branches.
                   </p>
                 </div>
               </div>

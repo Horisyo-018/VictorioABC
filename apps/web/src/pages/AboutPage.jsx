@@ -22,7 +22,7 @@ const PILLARS = [
     title: '7-Branch Connected Care Network',
     icon: Building2,
     description:
-      'Patients registered at any of our 7 branches in Baliwag, Santa Maria, Pandi, Doña Remedios Trinidad (DRT), Meycauayan (Camalig & Poblacion), and Cefels Caloocan can seamlessly receive follow-up Day 3, 7, 14, or 28 doses at any location.',
+      'Patients registered at any of our 10 branches in Baliwag, Santa Maria, Pandi, Doña Remedios Trinidad (DRT), Meycauayan (Camalig & Poblacion), and Cefels Caloocan can seamlessly receive follow-up Day 3, 7, 14, or 28 doses at any location.',
   },
   {
     title: 'Digital QR Pass & Dose Compliance Tracking',
@@ -71,7 +71,7 @@ export function AboutPage() {
               to="/contact"
               className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#118AB2] px-5 py-2.5 text-sm font-extrabold text-white"
             >
-              <span>View All 7 Branches</span>
+              <span>View All 10 Branches</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
@@ -104,7 +104,7 @@ export function AboutPage() {
               Multi-Tenant Clinic Network
             </span>
             <h2 className="mt-1.5 text-xl font-extrabold text-[#464B71] sm:text-2xl">
-              Our 7 Official Victorio ABC Branches
+              Our 10 Official Victorio ABC Branches
             </h2>
           </div>
           <p className="text-xs font-semibold text-[#464B71]/75">
