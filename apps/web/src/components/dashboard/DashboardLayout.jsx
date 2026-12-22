@@ -6,6 +6,7 @@ import {
   useNavigate,
   useSearchParams,
 } from 'react-router-dom';
+import { fetchNotifications } from '../../lib/clinicalSupabase';
 import {
   Building2,
   TrendingUp,
@@ -729,11 +730,10 @@ export function DashboardLayout() {
   const activeModuleMeta = modules.find((m) => m.tab === activeTab) || modules[0];
   const isAdminOps = role === ROLES.ADMIN;
 
-  const fetchNotifications = useCallback(async () => {
+  const fetchNotificationsList = useCallback(async () => {
     setNotifLoading(true);
     try {
-      const res = await api.get('/notifications');
-      const items = res?.data?.notifications || res?.data?.data || [];
+      const items = await fetchNotifications();
       setNotifications(Array.isArray(items) ? items : []);
     } catch {
       // keep existing notifications on transient error
@@ -743,10 +743,10 @@ export function DashboardLayout() {
   }, []);
 
   useEffect(() => {
-    fetchNotifications();
-    const interval = setInterval(fetchNotifications, 45000);
+    fetchNotificationsList();
+    const interval = setInterval(fetchNotificationsList, 45000);
     return () => clearInterval(interval);
-  }, [fetchNotifications]);
+  }, [fetchNotificationsList]);
 
   useEffect(() => {
     function handleOutside(e) {

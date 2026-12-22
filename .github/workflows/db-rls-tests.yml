@@ -1,0 +1,33 @@
+name: Supabase DB & RLS Tests
+
+on:
+  pull_request:
+    paths:
+      - 'supabase/**'
+      - '.github/workflows/db-rls-tests.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/**'
+      - '.github/workflows/db-rls-tests.yml'
+
+jobs:
+  db-rls-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start local Supabase stack
+        run: supabase start
+
+      - name: Lint database schema
+        run: supabase db lint
+
+      - name: Run pgTAP RLS & security tests
+        run: supabase test db

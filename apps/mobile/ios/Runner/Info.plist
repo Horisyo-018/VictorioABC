@@ -51,6 +51,17 @@
 		<true/>
 		<key>NSFaceIDUsageDescription</key>
 		<string>Victorio ABC uses Face ID to protect your medical QR vaccination passport and clinical records.</string>
+		<key>CFBundleURLTypes</key>
+		<array>
+			<dict>
+				<key>CFBundleTypeRole</key>
+				<string>Editor</string>
+				<key>CFBundleURLSchemes</key>
+				<array>
+					<string>io.supabase.victorioabc</string>
+				</array>
+			</dict>
+		</array>
 		<key>UILaunchStoryboardName</key>
 		<string>LaunchScreen</string>
 		<key>UIMainStoryboardFile</key>

@@ -1,0 +1,462 @@
+import { supabase } from './supabase';
+
+function unwrapRpc(data, error, fallbackMsg) {
+  if (error) {
+    throw new Error(error.message || fallbackMsg);
+  }
+  if (data && typeof data === 'object' && data.ok === false) {
+    throw new Error(data.error || fallbackMsg);
+  }
+  return data;
+}
+
+export function subscribeBranchClinicalRealtime(branchId, onChange) {
+  if (!branchId || typeof onChange !== 'function') {
+    return () => {};
+  }
+  const channel = supabase
+    .channel(`clinical-branch-${branchId}`)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'clinical_cases', filter: `branch_id=eq.${branchId}` },
+      () => onChange()
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'pep_doses', filter: `branch_id=eq.${branchId}` },
+      () => onChange()
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'vaccine_inventory', filter: `branch_id=eq.${branchId}` },
+      () => onChange()
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'reconstituted_vials', filter: `branch_id=eq.${branchId}` },
+      () => onChange()
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'patients', filter: `branch_id=eq.${branchId}` },
+      () => onChange()
+    )
+    .subscribe();
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}
+
+// ============================================================================
+// Phase 5A RPC Wrappers
+// ============================================================================
+
+export async function getBranchDashboardSummary(branchId) {
+  const { data, error } = await supabase.rpc('get_branch_dashboard_summary', {
+    p_branch_id: branchId,
+  });
+  return unwrapRpc(data, error, 'Failed to load branch dashboard summary.');
+}
+
+export async function openVaccineVial(branchId, inventoryId, totalDoses = 5, expiryHours = 6) {
+  const { data, error } = await supabase.rpc('open_vaccine_vial', {
+    p_branch_id: branchId,
+    p_inventory_id: inventoryId,
+    p_total_doses: totalDoses,
+    p_expiry_hours: expiryHours,
+  });
+  return unwrapRpc(data, error, 'Failed to open vaccine vial.');
+}
+
+export async function administerPepDose(doseId, vialId = null, notes = '') {
+  const { data, error } = await supabase.rpc('administer_pep_dose', {
+    p_dose_id: doseId,
+    p_vial_id: vialId,
+    p_notes: notes,
+  });
+  return unwrapRpc(data, error, 'Failed to administer PEP dose.');
+}
+
+export async function rescheduleOrMissPepDose(doseId, status, scheduledDate = null) {
+  const { data, error } = await supabase.rpc('reschedule_or_miss_pep_dose', {
+    p_dose_id: doseId,
+    p_status: status,
+    p_scheduled_date: scheduledDate,
+  });
+  return unwrapRpc(data, error, 'Failed to update PEP dose status.');
+}
+
+export async function recordColdChainLog(branchId, temperatureC, notes = '') {
+  const { data, error } = await supabase.rpc('record_cold_chain_log', {
+    p_branch_id: branchId,
+    p_temperature_c: Number(temperatureC),
+    p_notes: notes,
+  });
+  return unwrapRpc(data, error, 'Failed to record cold-chain reading.');
+}
+
+export async function logDefaulterCall(branchId, caseId, outcome) {
+  const { data, error } = await supabase.rpc('log_defaulter_call', {
+    p_branch_id: branchId,
+    p_case_id: caseId,
+    p_outcome: outcome,
+  });
+  return unwrapRpc(data, error, 'Failed to log defaulter callback.');
+}
+
+export async function verifyAiTriage(submissionId, verifiedCategory, status = 'verified') {
+  const { data, error } = await supabase.rpc('verify_ai_triage', {
+    p_submission_id: submissionId,
+    p_verified_category: verifiedCategory,
+    p_status: status,
+  });
+  return unwrapRpc(data, error, 'Failed to verify AI triage.');
+}
+
+export async function signoffDosingOrder(
+  caseId,
+  exposureCategory = null,
+  serviceType = null,
+  status = 'active'
+) {
+  const { data, error } = await supabase.rpc('signoff_dosing_order', {
+    p_case_id: caseId,
+    p_exposure_category: exposureCategory,
+    p_service_type: serviceType,
+    p_status: status,
+  });
+  return unwrapRpc(data, error, 'Failed to sign off dosing order.');
+}
+
+export async function recordAefiReport(branchId, caseId, severity, notes) {
+  const { data, error } = await supabase.rpc('record_aefi_report', {
+    p_branch_id: branchId,
+    p_case_id: caseId,
+    p_severity: severity,
+    p_notes: notes,
+  });
+  return unwrapRpc(data, error, 'Failed to record AEFI report.');
+}
+
+export async function triageCheckIn(
+  branchId,
+  patientId,
+  exposureCategory = 'Category II',
+  serviceType = 'PEP'
+) {
+  const { data, error } = await supabase.rpc('triage_check_in', {
+    p_branch_id: branchId,
+    p_patient_id: patientId,
+    p_exposure_category: exposureCategory,
+    p_service_type: serviceType,
+  });
+  return unwrapRpc(data, error, 'Failed to check in patient.');
+}
+
+export async function updateMyProfilePreferences(themePreference = null, notificationPrefs = null) {
+  const { data, error } = await supabase.rpc('update_my_profile_preferences', {
+    p_theme_preference: themePreference,
+    p_notification_prefs: notificationPrefs,
+  });
+  return unwrapRpc(data, error, 'Failed to update profile preferences.');
+}
+
+// ============================================================================
+// Direct Supabase Table Queries & CRUD
+// ============================================================================
+
+export async function fetchNotifications() {
+  const { data, error } = await supabase
+    .from('patient_notifications')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(50);
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+
+export async function fetchBranchInventory(branchId, { availableOnly = false } = {}) {
+  let q = supabase
+    .from('vaccine_inventory')
+    .select('*')
+    .order('expiry_date', { ascending: true });
+  if (branchId) q = q.eq('branch_id', branchId);
+  if (availableOnly) q = q.gt('quantity_vials', 0);
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  return (data || []).map((item, idx) => ({
+    ...item,
+    category: /erig|hrig/i.test(item.vaccine_type || item.vaccine_name || '')
+      ? 'erig'
+      : /tetanus/i.test(item.vaccine_type || item.vaccine_name || '')
+        ? 'tetanus'
+        : 'vaccine',
+    item_type: /erig|hrig/i.test(item.vaccine_type || item.vaccine_name || '')
+      ? 'erig'
+      : /tetanus/i.test(item.vaccine_type || item.vaccine_name || '')
+        ? 'tetanus'
+        : 'anti_rabies',
+    isRecommendedFefo: idx === 0 && Number(item.quantity_vials) > 0,
+  }));
+}
+
+export async function addInventoryBatch(branchId, payload) {
+  const { data, error } = await supabase
+    .from('vaccine_inventory')
+    .insert({
+      branch_id: branchId,
+      vaccine_name: payload.vaccine_name || 'PVRV (Verorab)',
+      vaccine_type: payload.vaccine_type || payload.item_type || 'anti_rabies',
+      lot_number: payload.lot_number,
+      quantity_vials: Number(payload.quantity_vials ?? 0),
+      unit_cost_php: Number(payload.unit_cost_php ?? 0),
+      expiry_date: payload.expiry_date,
+    })
+    .select()
+    .single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function updateInventoryBatch(id, payload) {
+  const { data, error } = await supabase
+    .from('vaccine_inventory')
+    .update({ ...payload, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .select()
+    .single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function deleteInventoryBatch(id) {
+  const { error } = await supabase.from('vaccine_inventory').delete().eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export async function fetchBranchPatients(branchId, { search = '' } = {}) {
+  let q = supabase
+    .from('patients')
+    .select('*')
+    .order('created_at', { ascending: false });
+  if (branchId) q = q.eq('branch_id', branchId);
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  const list = data || [];
+  if (!search.trim()) return list;
+  const term = search.trim().toLowerCase();
+  return list.filter(
+    (p) =>
+      String(p.full_name || '').toLowerCase().includes(term) ||
+      String(p.patient_uid || '').toLowerCase().includes(term) ||
+      String(p.phone || '').toLowerCase().includes(term)
+  );
+}
+
+export async function fetchPatientDetail(id) {
+  const { data, error } = await supabase
+    .from('patients')
+    .select('*, clinical_cases(*)')
+    .eq('id', id)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PATIENT_UID_RE = /^[A-Za-z0-9_-]{3,64}$/;
+
+export async function findPatientByQr(qrToken) {
+  const cleaned = String(qrToken || '').trim();
+  const isUuid = UUID_RE.test(cleaned);
+  const isUid = PATIENT_UID_RE.test(cleaned);
+  if (!isUuid && !isUid) {
+    return null;
+  }
+
+  const query = supabase.from('patients').select('*');
+  const { data, error } = await (isUuid ? query.eq('id', cleaned) : query.eq('patient_uid', cleaned)).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function createPatientRecord(branchId, payload) {
+  const { data, error } = await supabase
+    .from('patients')
+    .insert({
+      branch_id: branchId || payload.registered_branch_id || null,
+      full_name: payload.full_name,
+      phone: payload.phone || null,
+      email: payload.email || null,
+      date_of_birth: payload.birthdate || payload.date_of_birth || null,
+      age_years: payload.age ? Number(payload.age) : payload.age_years || null,
+      sex: payload.gender || payload.sex || null,
+      barangay: payload.barangay || null,
+      municipality: payload.municipality || null,
+    })
+    .select()
+    .single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function updatePatientRecord(id, payload) {
+  const { data, error } = await supabase
+    .from('patients')
+    .update({
+      full_name: payload.full_name,
+      phone: payload.phone || null,
+      date_of_birth: payload.birthdate || payload.date_of_birth || null,
+      sex: payload.gender || payload.sex || null,
+      barangay: payload.barangay || null,
+      municipality: payload.municipality || null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', id)
+    .select()
+    .single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function fetchBranchCases(branchId) {
+  let q = supabase
+    .from('clinical_cases')
+    .select('*, patient:patients(id, full_name, phone, patient_uid, age_years, sex, weight_kg)')
+    .order('created_at', { ascending: false });
+  if (branchId) q = q.eq('branch_id', branchId);
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  return (data || []).map((c) => ({
+    ...c,
+    case_number: c.id.slice(0, 8).toUpperCase(),
+  }));
+}
+
+export async function createClinicalCaseRecord(branchId, payload) {
+  const { data, error } = await supabase
+    .from('clinical_cases')
+    .insert({
+      branch_id: branchId,
+      patient_id: payload.patient_id,
+      exposure_category: payload.exposure_category || 'Category II',
+      service_type: payload.service_type || 'PEP',
+      status: payload.status || 'pending_triage',
+    })
+    .select()
+    .single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function updateClinicalCaseRecord(id, payload) {
+  const updateBody = {};
+  if (payload.status !== undefined) updateBody.status = payload.status;
+  if (payload.exposure_category !== undefined) updateBody.exposure_category = payload.exposure_category;
+  if (payload.service_type !== undefined) updateBody.service_type = payload.service_type;
+  if (payload.assigned_staff_id !== undefined) updateBody.assigned_staff_id = payload.assigned_staff_id;
+
+  const { data, error } = await supabase
+    .from('clinical_cases')
+    .update(updateBody)
+    .eq('id', id)
+    .select()
+    .single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function fetchBranchDoses(branchId, { status, doseNumber, search } = {}) {
+  let q = supabase
+    .from('pep_doses')
+    .select('*, clinical_case:clinical_cases(id, exposure_category, service_type, status, patient:patients(id, full_name, phone, patient_uid))')
+    .order('scheduled_date', { ascending: true });
+  if (branchId) q = q.eq('branch_id', branchId);
+  if (status && status !== 'ALL') q = q.eq('status', status.toLowerCase());
+  if (doseNumber && doseNumber !== 'ALL') {
+    const num = Number(String(doseNumber).replace(/\D/g, ''));
+    if (!Number.isNaN(num)) q = q.eq('dose_day', num);
+  }
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  const mapped = (data || []).map((d) => ({
+    ...d,
+    patient: d.clinical_case?.patient || null,
+    dose_number: `Day ${d.dose_day}`,
+    bite_case: d.clinical_case || null,
+  }));
+  if (!search || !search.trim()) return mapped;
+  const term = search.trim().toLowerCase();
+  return mapped.filter((d) =>
+    String(d.patient?.full_name || '').toLowerCase().includes(term)
+  );
+}
+
+export async function fetchNurseWorkspace(branchId) {
+  const [summary, inventory, cases, doses, vialsRes, coldRes, callsRes] = await Promise.all([
+    getBranchDashboardSummary(branchId),
+    fetchBranchInventory(branchId),
+    fetchBranchCases(branchId),
+    fetchBranchDoses(branchId),
+    supabase
+      .from('reconstituted_vials')
+      .select('*')
+      .eq('branch_id', branchId)
+      .eq('status', 'open')
+      .order('expires_at', { ascending: true }),
+    supabase
+      .from('cold_chain_logs')
+      .select('*')
+      .eq('branch_id', branchId)
+      .order('recorded_at', { ascending: false })
+      .limit(20),
+    supabase
+      .from('defaulter_call_logs')
+      .select('*')
+      .eq('branch_id', branchId)
+      .order('called_at', { ascending: false })
+      .limit(20),
+  ]);
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  return {
+    kpis: summary,
+    triageQueue: cases.filter((c) => c.status === 'pending_triage' || c.status === 'pending_doctor'),
+    dueDoses: doses.filter((d) => d.status !== 'administered' && d.scheduled_date <= todayStr),
+    activeVials: vialsRes.data || [],
+    fefoInventory: inventory,
+    coldChainLogs: coldRes.data || [],
+    defaulters: doses.filter((d) => d.status === 'missed' || (d.status === 'scheduled' && d.scheduled_date < todayStr)),
+    callLogs: callsRes.data || [],
+  };
+}
+
+export async function fetchDoctorWorkspace(branchId) {
+  const [summary, cases, aiRes, aefiRes] = await Promise.all([
+    getBranchDashboardSummary(branchId),
+    fetchBranchCases(branchId),
+    supabase
+      .from('ai_triage_submissions')
+      .select('*')
+      .eq('branch_id', branchId)
+      .order('created_at', { ascending: false })
+      .limit(50),
+    supabase
+      .from('aefi_reports')
+      .select('*')
+      .eq('branch_id', branchId)
+      .order('created_at', { ascending: false })
+      .limit(50),
+  ]);
+
+  return {
+    kpis: summary,
+    aiSubmissions: (aiRes.data || []).map((s) => ({
+      ...s,
+      ai_predicted_category: s.predicted_category,
+    })),
+    cases,
+    aefiReports: aefiRes.data || [],
+  };
+}

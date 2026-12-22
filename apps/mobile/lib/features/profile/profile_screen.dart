@@ -11,6 +11,7 @@ import '../../core/widgets/doh_category_badge.dart';
 import '../../core/widgets/ios_motion.dart';
 import '../../core/widgets/vabc_card.dart';
 import '../branches/victorio_near_me_sheet.dart';
+import '../family/family_profile_switcher_sheet.dart';
 import '../legal/privacy_policy_screen.dart';
 import '../settings/settings_screen.dart';
 import 'medical_profile_editor_screen.dart';
@@ -239,6 +240,18 @@ class ProfileScreen extends StatelessWidget {
                   medical.bloodType,
                 ),
                 onTap: () => openMedicalProfileEditor(context, state),
+              ),
+              const Divider(indent: 58),
+              _IosSettingsRow(
+                icon: CupertinoIcons.person_2_fill,
+                iconBg: p.ceruleanSoft,
+                iconColor: p.ceruleanText,
+                title:
+                    'Family & Dependents (${state.dependents.length}/${VabcAppState.maxDependents})',
+                subtitle: state.activeDependent != null
+                    ? 'Active: ${state.activeProfileName} (${state.activeDependent!.relationship})'
+                    : 'Manage children & dependent vaccination passes',
+                onTap: () => showFamilyProfileSwitcherSheet(context, state),
               ),
               const Divider(indent: 58),
               _IosSettingsRow(

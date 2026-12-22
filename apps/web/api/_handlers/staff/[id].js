@@ -62,6 +62,23 @@ export default async function handler(req, res) {
 
     if (updErr) return res.status(500).json({ error: updErr.message });
 
+    const nextIsActive = updated.is_active !== false;
+    await supabaseAdmin.auth.admin.updateUserById(id, {
+      app_metadata: {
+        role: updated.role,
+        branch_id: updated.branch_id ?? null,
+      },
+      ban_duration: nextIsActive ? 'none' : '876000h',
+    });
+
+    if (!nextIsActive) {
+      try {
+        await supabaseAdmin.auth.admin.signOut(id, 'global');
+      } catch {
+        // Non-blocking if user has no active sessions
+      }
+    }
+
     const statusChanged = existing.is_active !== updatePayload.is_active;
     await logAdminAudit(supabaseAdmin, {
       caller,

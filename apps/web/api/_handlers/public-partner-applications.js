@@ -63,7 +63,17 @@ async function verifyTurnstileToken(token, remoteIp, secretKey) {
     return false;
   }
   const data = await resp.json().catch(() => null);
-  return Boolean(data?.success);
+  if (!data?.success) {
+    return false;
+  }
+  const expectedHost = (process.env.TURNSTILE_EXPECTED_HOSTNAME || '').trim().toLowerCase();
+  if (expectedHost) {
+    const actualHost = String(data.hostname || '').trim().toLowerCase();
+    if (actualHost !== expectedHost) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export default async function handler(req, res) {
@@ -134,10 +144,10 @@ export default async function handler(req, res) {
       }
     }
 
-    // Server-side rate limiting via Supabase RPC (5 requests / hour per IP+Gmail)
+    // Server-side rate limiting via Supabase RPC (5 requests / hour per client IP)
     const keyHash = crypto
       .createHash('sha256')
-      .update(`${clientIp}:${gmail}`)
+      .update(clientIp)
       .digest('hex');
 
     const { data: rateRes, error: rateErr } = await supabaseAdmin.rpc('check_public_rate_limit', {

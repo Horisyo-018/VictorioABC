@@ -15,7 +15,13 @@ import {
   FileText,
   X,
 } from 'lucide-react';
-import { api } from '../lib/api';
+import {
+  createPatientRecord,
+  fetchBranchPatients,
+  fetchPatientDetail,
+  triageCheckIn,
+  updatePatientRecord,
+} from '../lib/clinicalSupabase';
 import { useBranch } from '../context/BranchContext';
 import { useAuth } from '../context/AuthContext';
 import { Card } from '../components/ui/Card';
@@ -98,15 +104,12 @@ export function PatientsPage() {
     setLoading(true);
     setError('');
     try {
-      const params = {};
-      if (search.trim()) params.search = search.trim();
-      if (branchFilter === 'active_branch' && activeBranchId) {
-        params.branch_id = activeBranchId;
-      }
-      const res = await api.get('/patients', { params });
-      setPatients(res.data?.data || []);
+      const targetBranch =
+        branchFilter === 'active_branch' && activeBranchId ? activeBranchId : null;
+      const list = await fetchBranchPatients(targetBranch, { search });
+      setPatients(list);
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Failed to load patients.');
+      setError(err.message || 'Failed to load patients.');
     } finally {
       setLoading(false);
     }
@@ -150,10 +153,10 @@ export function PatientsPage() {
     setLoadingDetail(true);
     setError('');
     try {
-      const res = await api.get(`/patients/${patientId}`);
-      setSelectedPatient(res.data?.data || null);
+      const detail = await fetchPatientDetail(patientId);
+      setSelectedPatient(detail || null);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load patient details.');
+      setError(err.message || 'Failed to load patient details.');
     } finally {
       setLoadingDetail(false);
     }
@@ -177,24 +180,30 @@ export function PatientsPage() {
       };
 
       if (editingPatient) {
-        const res = await api.put(`/patients/${editingPatient.id}`, payload);
-        const updated = res.data?.data;
+        const updated = await updatePatientRecord(editingPatient.id, payload);
         setBannerMessage(`Updated profile for ${updated.full_name} (PII encrypted via AES-256-GCM).`);
         if (selectedPatient?.id === updated.id) {
           await openPatientProfile(updated.id);
         }
       } else {
-        const res = await api.post('/patients', {
-          ...payload,
-          check_in_now: Boolean(form.check_in_now),
-          chief_complaint: form.chief_complaint.trim() || 'Walk-in registration intake',
-        });
-        const created = res.data?.data;
-        const checkedIn = res.data?.check_in;
+        const created = await createPatientRecord(
+          payload.registered_branch_id || activeBranchId,
+          payload
+        );
+        let checkedIn = null;
+        if (form.check_in_now) {
+          const checkInRes = await triageCheckIn(
+            payload.registered_branch_id || activeBranchId || 'sta-maria',
+            created.id,
+            'Category II',
+            'PEP'
+          );
+          checkedIn = checkInRes?.case || null;
+        }
         setBannerMessage(
           checkedIn
-            ? `Registered ${created.full_name} (QR: ${created.qr_code_hash}) and checked into queue (${checkedIn.clinical_context?.queue_number}).`
-            : `Registered ${created.full_name} with QR token ${created.qr_code_hash}.`
+            ? `Registered ${created.full_name} and checked into queue.`
+            : `Registered ${created.full_name}.`
         );
         await openPatientProfile(created.id);
       }
@@ -212,21 +221,15 @@ export function PatientsPage() {
     setCheckingInId(patient.id);
     setError('');
     try {
-      const res = await api.post('/triage/check-in', {
-        patient_id: patient.id,
-        branch_id: activeBranchId || patient.registered_branch_id || undefined,
-        chief_complaint: 'QR Walk-in Check-In from Patient Registry',
-      });
-      const visit = res.data?.data;
-      setBannerMessage(
-        `${patient.full_name} checked into live queue as ${visit?.clinical_context?.queue_number || 'Waiting'} (${visit?.visit_status}).`
-      );
+      const targetBranch = activeBranchId || patient.registered_branch_id || 'sta-maria';
+      await triageCheckIn(targetBranch, patient.id, 'Category II', 'PEP');
+      setBannerMessage(`${patient.full_name} checked into live triage queue.`);
       await fetchPatients();
       if (selectedPatient?.id === patient.id) {
         await openPatientProfile(patient.id);
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to check in patient.');
+      setError(err.message || 'Failed to check in patient.');
     } finally {
       setCheckingInId(null);
     }

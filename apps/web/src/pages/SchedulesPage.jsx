@@ -8,7 +8,12 @@ import {
   Calendar,
   X,
 } from 'lucide-react';
-import { api } from '../lib/api';
+import {
+  administerPepDose,
+  fetchBranchDoses,
+  fetchBranchInventory,
+  rescheduleOrMissPepDose,
+} from '../lib/clinicalSupabase';
 import { useBranch } from '../context/BranchContext';
 import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -64,27 +69,19 @@ export function SchedulesPage() {
     setLoading(true);
     setError('');
     try {
-      const params = {};
-      if (activeBranchId) params.branch_id = activeBranchId;
-      if (statusFilter !== 'ALL') params.status = statusFilter;
-      if (doseFilter !== 'ALL') params.dose_number = doseFilter;
-      if (search.trim()) params.search = search.trim();
-
-      const [schedRes, invRes] = await Promise.all([
-        api.get('/schedules', { params }),
-        api.get('/inventory', {
-          params: {
-            ...(activeBranchId ? { branch_id: activeBranchId } : {}),
-            item_type: 'anti_rabies',
-            available_only: 'true',
-          },
+      const [schedData, invData] = await Promise.all([
+        fetchBranchDoses(activeBranchId || null, {
+          status: statusFilter,
+          doseNumber: doseFilter,
+          search,
         }),
+        fetchBranchInventory(activeBranchId || null, { availableOnly: true }),
       ]);
 
-      setSchedules(schedRes.data?.data || []);
-      setInventory(invRes.data?.data || []);
+      setSchedules(schedData || []);
+      setInventory((invData || []).filter((i) => i.item_type === 'anti_rabies'));
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load PEP schedules.');
+      setError(err.message || 'Failed to load PEP schedules.');
     } finally {
       setLoading(false);
     }
@@ -111,20 +108,18 @@ export function SchedulesPage() {
     setSubmittingAdmin(true);
     setError('');
     try {
-      await api.post(`/schedules/${selectedSchedule.id}/administer`, {
-        inventory_batch_id: adminForm.inventory_batch_id || null,
-        doses_deducted: Number(adminForm.doses_deducted) || 1,
-        injection_site: adminForm.injection_site,
-        adverse_reactions: adminForm.adverse_reactions,
-        administration_notes: adminForm.administration_notes,
-      });
+      await administerPepDose(
+        selectedSchedule.id,
+        null,
+        [adminForm.injection_site, adminForm.administration_notes].filter(Boolean).join(' — ')
+      );
       setBanner(
         `Marked ${selectedSchedule.dose_number} as completed for ${selectedSchedule.bite_case?.patient?.full_name || 'Patient'}.`
       );
       setSelectedSchedule(null);
       await fetchSchedules();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to administer dose.');
+      setError(err.message || 'Failed to administer dose.');
     } finally {
       setSubmittingAdmin(false);
     }
@@ -136,14 +131,18 @@ export function SchedulesPage() {
     setSubmittingReschedule(true);
     setError('');
     try {
-      await api.patch(`/schedules/${reschedulingItem.id}/reschedule`, rescheduleForm);
+      await rescheduleOrMissPepDose(
+        reschedulingItem.id,
+        'scheduled',
+        rescheduleForm.scheduled_date || null
+      );
       setBanner(
         `Rescheduled ${reschedulingItem.dose_number} to ${rescheduleForm.scheduled_date}.`
       );
       setReschedulingItem(null);
       await fetchSchedules();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to reschedule dose.');
+      setError(err.message || 'Failed to reschedule dose.');
     } finally {
       setSubmittingReschedule(false);
     }

@@ -932,7 +932,6 @@ void main() {
         find.text('${en.openCountLabel(10)} · ${en.bulacanBranches}'),
         findsOneWidget,
       );
-      expect(find.text(en.qrWorksAllBranches), findsOneWidget);
       expect(find.text('Sign Up'), findsOneWidget);
 
       final signInFields = find.byType(TextField);

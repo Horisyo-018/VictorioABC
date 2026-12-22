@@ -1,11 +1,27 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
+import {
+  addInventoryBatch as addInventoryBatchSupa,
+  administerPepDose as administerPepDoseSupa,
+  createClinicalCaseRecord,
+  createPatientRecord,
+  deleteInventoryBatch as deleteInventoryBatchSupa,
+  fetchBranchCases,
+  fetchBranchDoses,
+  fetchBranchInventory,
+  fetchBranchPatients,
+  getBranchDashboardSummary,
+  rescheduleOrMissPepDose,
+  subscribeBranchClinicalRealtime,
+  updateClinicalCaseRecord,
+  updateInventoryBatch as updateInventoryBatchSupa,
+  updatePatientRecord,
+} from '../lib/clinicalSupabase';
 
 /**
  * Live clinical data hook for Admin, Nurse, and Doctor dashboards.
- * Talks directly to the Express / Vercel serverless `/api/v1/*` endpoints backed by
- * the 6 live Supabase PostgreSQL tables (`branches`, `profiles`, `patients`,
- * `clinical_cases`, `pep_doses`, `vaccine_inventory`).
+ * Uses direct Supabase RLS + Phase 5A RPCs + Realtime for clinical branch data,
+ * and keeps admin staff management on `/api/v1/admin/staff`.
  */
 export function useClinicalBranchData(branchId = 'santa-maria', { isAdmin = false } = {}) {
   const resolvedBranchId = branchId || 'santa-maria';
@@ -36,29 +52,29 @@ export function useClinicalBranchData(branchId = 'santa-maria', { isAdmin = fals
     setLoading(true);
     setError('');
     try {
-      const requests = [
-        api.get('/dashboard/summary', { params: { branch_id: resolvedBranchId } }),
-        api.get('/inventory', { params: { branch_id: resolvedBranchId } }),
-        api.get('/cases', { params: { branch_id: resolvedBranchId } }),
-        api.get('/doses', { params: { branch_id: resolvedBranchId } }),
-        api.get('/patients', { params: { branch_id: resolvedBranchId } }),
+      const clinicalRequests = [
+        getBranchDashboardSummary(resolvedBranchId),
+        fetchBranchInventory(resolvedBranchId),
+        fetchBranchCases(resolvedBranchId),
+        fetchBranchDoses(resolvedBranchId),
+        fetchBranchPatients(resolvedBranchId),
       ];
 
-      if (isAdmin) {
-        requests.push(
-          api.get('/admin/staff', { params: { branch_id: resolvedBranchId } }),
-          api.get('/admin/staff', { params: { branch_id: 'all' } })
-        );
-      }
+      const adminRequests = isAdmin
+        ? [
+            api.get('/admin/staff', { params: { branch_id: resolvedBranchId } }),
+            api.get('/admin/staff', { params: { branch_id: 'all' } }),
+          ]
+        : [];
 
-      const results = await Promise.all(requests);
-      const [sumRes, invRes, casesRes, dosesRes, patRes, branchStaffRes, allStaffRes] = results;
+      const [sumData, invData, casesData, dosesData, patData, branchStaffRes, allStaffRes] =
+        await Promise.all([...clinicalRequests, ...adminRequests]);
 
-      if (sumRes?.data?.summary) setSummary(sumRes.data.summary);
-      setInventory(invRes?.data?.inventory || invRes?.data?.data || []);
-      setCases(casesRes?.data?.cases || casesRes?.data?.data || []);
-      setDoses(dosesRes?.data?.doses || dosesRes?.data?.data || []);
-      setPatients(patRes?.data?.patients || patRes?.data?.data || []);
+      if (sumData) setSummary(sumData);
+      setInventory(invData || []);
+      setCases(casesData || []);
+      setDoses(dosesData || []);
+      setPatients(patData || []);
 
       if (isAdmin) {
         setStaff(branchStaffRes?.data?.staff || []);
@@ -73,9 +89,13 @@ export function useClinicalBranchData(branchId = 'santa-maria', { isAdmin = fals
 
   useEffect(() => {
     loadData();
-  }, [loadData]);
+    const unsubscribe = subscribeBranchClinicalRealtime(resolvedBranchId, () => {
+      loadData();
+    });
+    return () => unsubscribe();
+  }, [loadData, resolvedBranchId]);
 
-  // Admin: Staff CRUD
+  // Admin: Staff CRUD (stays on consolidated /api/v1/admin/staff)
   const createStaffAccount = async (payload) => {
     const res = await api.post('/admin/staff', {
       ...payload,
@@ -93,68 +113,64 @@ export function useClinicalBranchData(branchId = 'santa-maria', { isAdmin = fals
 
   // Inventory CRUD
   const addInventoryBatch = async (payload) => {
-    const res = await api.post('/inventory', {
-      ...payload,
-      branch_id: resolvedBranchId,
-    });
+    const created = await addInventoryBatchSupa(resolvedBranchId, payload);
     await loadData();
-    return res.data?.item || res.data?.data;
+    return created;
   };
 
   const updateInventoryBatch = async (id, payload) => {
-    const res = await api.patch(`/inventory/${id}`, payload);
+    const updated = await updateInventoryBatchSupa(id, payload);
     await loadData();
-    return res.data?.item || res.data?.data;
+    return updated;
   };
 
   const deleteInventoryBatch = async (id) => {
-    await api.delete(`/inventory/${id}`);
+    await deleteInventoryBatchSupa(id);
     await loadData();
   };
 
   // Patients & Walk-In Intake CRUD
   const createWalkInPatient = async (payload) => {
-    const res = await api.post('/patients', {
-      ...payload,
-      branch_id: resolvedBranchId,
-    });
+    const created = await createPatientRecord(resolvedBranchId, payload);
     await loadData();
-    return res.data?.data || res.data;
+    return created;
   };
 
   const updatePatientInfo = async (id, payload) => {
-    const res = await api.patch(`/patients/${id}`, payload);
+    const updated = await updatePatientRecord(id, payload);
     await loadData();
-    return res.data?.patient || res.data?.data;
+    return updated;
   };
 
   // Clinical Cases CRUD
   const createClinicalCase = async (payload) => {
-    const res = await api.post('/cases', {
-      ...payload,
-      branch_id: resolvedBranchId,
-    });
+    const created = await createClinicalCaseRecord(resolvedBranchId, payload);
     await loadData();
-    return res.data?.case || res.data?.data;
+    return created;
   };
 
   const updateClinicalCase = async (id, payload) => {
-    const res = await api.patch(`/cases/${id}`, payload);
+    const updated = await updateClinicalCaseRecord(id, payload);
     await loadData();
-    return res.data?.case || res.data?.data;
+    return updated;
   };
 
   // PEP Doses CRUD
-  const administerPepDose = async (id, payload) => {
-    const res = await api.patch(`/doses/${id}/administer`, payload);
+  const administerPepDose = async (id, payload = {}) => {
+    const res = await administerPepDoseSupa(
+      id,
+      payload.reconstituted_vial_id || payload.vial_id || null,
+      payload.notes || payload.administration_notes || ''
+    );
     await loadData();
-    return res.data?.dose || res.data?.data;
+    return res?.dose || res;
   };
 
-  const missOrReschedulePepDose = async (id, payload) => {
-    const res = await api.patch(`/doses/${id}/miss`, payload);
+  const missOrReschedulePepDose = async (id, payload = {}) => {
+    const status = payload.status || (payload.scheduled_date ? 'scheduled' : 'missed');
+    const res = await rescheduleOrMissPepDose(id, status, payload.scheduled_date || null);
     await loadData();
-    return res.data?.dose || res.data?.data;
+    return res?.dose || res;
   };
 
   return {
@@ -182,3 +198,5 @@ export function useClinicalBranchData(branchId = 'santa-maria', { isAdmin = fals
     missOrReschedulePepDose,
   };
 }
+
+export default useClinicalBranchData;

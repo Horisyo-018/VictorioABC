@@ -14,7 +14,12 @@ import {
   X,
   UserCheck,
 } from 'lucide-react';
-import { api } from '../lib/api';
+import {
+  fetchBranchCases,
+  findPatientByQr,
+  triageCheckIn,
+  updateClinicalCaseRecord,
+} from '../lib/clinicalSupabase';
 import { useBranch } from '../context/BranchContext';
 import { useAuth, ROLES } from '../context/AuthContext';
 import { Card } from '../components/ui/Card';
@@ -117,18 +122,27 @@ export function TriagePage() {
     setLoadingQueue(true);
     setError('');
     try {
-      const params = {};
-      if (activeBranchId) params.branch_id = activeBranchId;
-      if (activeTab !== 'ALL') params.visit_status = activeTab;
-      if (searchQuery.trim()) params.search = searchQuery.trim();
-
-      const res = await api.get('/triage/queue', { params });
-      setQueue(res.data?.data?.items || []);
-      if (res.data?.data?.summary) {
-        setSummary(res.data.data.summary);
-      }
+      const allCases = await fetchBranchCases(activeBranchId || null);
+      const filtered = allCases.filter((c) => {
+        if (activeTab !== 'ALL') {
+          const mapped = c.status === 'pending_doctor' ? 'For Doctor Order' : c.status === 'active' ? 'For Vaccination' : c.status === 'completed' ? 'Completed' : 'Triage';
+          if (mapped !== activeTab && c.status !== activeTab) return false;
+        }
+        if (searchQuery.trim()) {
+          const term = searchQuery.trim().toLowerCase();
+          return String(c.patient?.full_name || '').toLowerCase().includes(term);
+        }
+        return true;
+      });
+      setQueue(filtered);
+      setSummary({
+        waiting: allCases.filter((c) => c.status === 'pending_triage').length,
+        triage: allCases.filter((c) => c.status === 'pending_triage').length,
+        for_doctor: allCases.filter((c) => c.status === 'pending_doctor').length,
+        for_vaccination: allCases.filter((c) => c.status === 'active').length,
+      });
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load live triage queue.');
+      setError(err.message || 'Failed to load live triage queue.');
     } finally {
       setLoadingQueue(false);
     }
@@ -146,11 +160,15 @@ export function TriagePage() {
     setError('');
     setScannedPatient(null);
     try {
-      const res = await api.get(`/patients/qr/${encodeURIComponent(cleaned)}`);
-      setScannedPatient(res.data?.data || null);
+      const found = await findPatientByQr(cleaned);
+      if (!found) {
+        setError(`No patient found matching QR token "${cleaned}". Check the token or register in Patient Registry.`);
+      } else {
+        setScannedPatient(found);
+      }
     } catch (err) {
       setError(
-        err.response?.data?.message ||
+        err.message ||
           `No patient found matching QR token "${cleaned}". Check the token or register in Patient Registry.`
       );
     } finally {
@@ -163,22 +181,15 @@ export function TriagePage() {
     setCheckingIn(true);
     setError('');
     try {
-      const res = await api.post('/triage/check-in', {
-        patient_id: scannedPatient.id,
-        qr_code_hash: scannedPatient.qr_code_hash,
-        branch_id: activeBranchId || scannedPatient.registered_branch_id || undefined,
-        visit_type: checkInForm.visit_type,
-        visit_status: initialStatus,
-        exposure_date: checkInForm.exposure_date,
-        animal_type: checkInForm.animal_type,
-        animal_status: checkInForm.animal_status,
-        bite_site: checkInForm.bite_site,
-        chief_complaint: checkInForm.chief_complaint,
-      });
-      const createdVisit = res.data?.data;
-      setBanner(
-        `QR Check-In Confirmed: ${scannedPatient.full_name} assigned Queue #${createdVisit?.clinical_context?.queue_number} (${createdVisit?.visit_status}).`
+      const targetBranch = activeBranchId || scannedPatient.registered_branch_id || 'sta-maria';
+      const checkInRes = await triageCheckIn(
+        targetBranch,
+        scannedPatient.id,
+        'Category II',
+        checkInForm.visit_type || 'PEP'
       );
+      const createdVisit = checkInRes?.case || null;
+      setBanner(`QR Check-In Confirmed: ${scannedPatient.full_name}.`);
       setScannedPatient(null);
       setQrInput('');
       await fetchQueue();
@@ -187,7 +198,7 @@ export function TriagePage() {
         openTriageModal(createdVisit);
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'QR Check-In failed.');
+      setError(err.message || 'QR Check-In failed.');
     } finally {
       setCheckingIn(false);
     }
@@ -196,15 +207,21 @@ export function TriagePage() {
   const handleStatusTransition = async (visitCase, nextStatus) => {
     setError('');
     try {
-      await api.patch(`/triage/cases/${visitCase.id}/status`, {
-        visit_status: nextStatus,
-      });
+      const mappedStatus =
+        nextStatus === 'For Doctor Order'
+          ? 'pending_doctor'
+          : nextStatus === 'For Vaccination'
+            ? 'active'
+            : nextStatus === 'Completed'
+              ? 'completed'
+              : 'pending_triage';
+      await updateClinicalCaseRecord(visitCase.id, { status: mappedStatus });
       setBanner(
         `Updated ${visitCase.patient?.full_name || 'Patient'} visit status to "${nextStatus}".`
       );
       await fetchQueue();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to update visit status.');
+      setError(err.message || 'Failed to update visit status.');
     }
   };
 
@@ -270,14 +287,19 @@ export function TriagePage() {
         visit_status: 'For Doctor Order',
       };
 
-      await api.put(`/triage/cases/${triageCase.id}/assessment`, payload);
+      await updateClinicalCaseRecord(triageCase.id, {
+        status: 'pending_doctor',
+        exposure_category: triageForm.ai_suggested_category
+          ? `Category ${triageForm.ai_suggested_category}`
+          : triageCase.exposure_category || 'Category II',
+      });
       setBanner(
         `Completed Nurse Triage for ${triageCase.patient?.full_name}. Visit moved to "For Doctor Order".`
       );
       setTriageCase(null);
       await fetchQueue();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to save triage assessment.');
+      setError(err.message || 'Failed to save triage assessment.');
     } finally {
       setSavingTriage(false);
     }

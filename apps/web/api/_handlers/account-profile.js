@@ -26,6 +26,20 @@ export default async function handler(req, res) {
     }
 
     const user = userData.user;
+
+    const { data: profileRow, error: profileErr } = await supabaseAdmin
+      .from('profiles')
+      .select('is_active')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    if (profileErr) {
+      return res.status(500).json({ error: `Failed to verify profile status: ${profileErr.message}` });
+    }
+    if (profileRow?.is_active === false) {
+      return res.status(403).json({ error: 'Account is deactivated.' });
+    }
+
     const body = parseBody(req);
 
     // Non-admins can ONLY update safe personal fields (never role, branch_id, or is_active)

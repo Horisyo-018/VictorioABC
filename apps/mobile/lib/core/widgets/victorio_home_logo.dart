@@ -22,7 +22,7 @@ class VictorioHomeLogo extends StatelessWidget {
     final radius = BorderRadius.circular(size * 0.28);
 
     final image = Image.asset(
-      'assets/images/victorio_home_logo.png',
+      'assets/images/victorio_abc_logo.png',
       width: framed ? size * 0.82 : size,
       height: framed ? size * 0.82 : size,
       fit: BoxFit.contain,

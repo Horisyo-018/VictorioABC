@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
-import api from '../lib/api';
+import { updateMyProfilePreferences } from '../lib/clinicalSupabase';
 import {
   BRANCH_STORAGE_KEY,
   DEFAULT_BRANCH_SLUG,
@@ -414,12 +414,12 @@ export function AuthProvider({ children }) {
       }
 
       try {
-        const res = await api.patch('/profile/preferences', {
-          ...(theme_preference ? { theme_preference } : {}),
-          ...(notification_prefs ? { notification_prefs } : {}),
-        });
-        if (res?.data?.profile) {
-          setProfile((prev) => ({ ...prev, ...res.data.profile }));
+        const res = await updateMyProfilePreferences(
+          theme_preference || null,
+          notification_prefs || null
+        );
+        if (res?.profile) {
+          setProfile((prev) => ({ ...prev, ...res.profile }));
         }
       } catch {
         // Local preference state is already updated

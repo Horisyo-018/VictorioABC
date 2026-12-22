@@ -13,6 +13,7 @@ import '../../core/widgets/victorio_logo.dart';
 import '../branches/victorio_near_me_sheet.dart';
 import '../legal/privacy_policy_screen.dart';
 import '../profile/profile_screen.dart';
+import 'widgets/auth_dock_widgets.dart';
 
 enum _AuthView { welcome, signIn, signUp }
 
@@ -142,6 +143,103 @@ class _AuthScreenState extends State<AuthScreen>
     if (err != null) {
       setState(() => _signInError = err);
     }
+  }
+
+  Future<void> _showAppleIdSheet({required bool isSignUp}) async {
+    final nameCtrl = TextEditingController();
+    final emailCtrl = TextEditingController();
+    var hideMyEmail = false;
+    await showVabcSheet<void>(
+      context: context,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (context, setModalState) {
+          final p = VabcColors.of(context);
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                12,
+                16,
+                24 + MediaQuery.of(context).viewInsets.bottom,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  VabcSheetChrome(
+                    title: isSignUp
+                        ? 'Sign up with Apple'
+                        : 'Continue with Apple',
+                    subtitle: 'iOS Showcase · Share name & email to create your pass',
+                    leading: VabcTintedIconBox(
+                      icon: Icons.apple,
+                      size: 36,
+                      radius: 10,
+                      backgroundColor: p.surfaceSubtle,
+                      iconColor: p.heading,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Full Name (optional)',
+                      hintText: 'Sofia Mendoza',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: emailCtrl,
+                    enabled: !hideMyEmail,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: InputDecoration(
+                      labelText: 'Apple ID Email (optional)',
+                      hintText: hideMyEmail
+                          ? 'privaterelay@privaterelay.appleid.com'
+                          : 'sofia@icloud.com',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: hideMyEmail,
+                    onChanged: (v) => setModalState(() => hideMyEmail = v),
+                    title: const Text('Hide My Email'),
+                    subtitle: const Text(
+                      'Use Apple Private Relay address',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.black,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(0, 50),
+                    ),
+                    onPressed: () {
+                      Navigator.of(sheetCtx).pop();
+                      widget.state.signInWithAppleDemo(
+                        isSignUp: isSignUp,
+                        fullName: nameCtrl.text,
+                        email: emailCtrl.text,
+                        hideMyEmail: hideMyEmail,
+                      );
+                    },
+                    icon: const Icon(Icons.apple, size: 20),
+                    label: Text(
+                      isSignUp ? 'Create Account with Apple' : 'Continue with Apple',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    nameCtrl.dispose();
+    emailCtrl.dispose();
   }
 
   void _advanceSignUpStep() {
@@ -408,7 +506,7 @@ class _AuthScreenState extends State<AuthScreen>
                         opacity: glideT,
                         child: Transform.translate(
                           offset: Offset(0, dockDy),
-                          child: _WelcomeActionDock(
+                          child: WelcomeActionDock(
                             openCount: openCount,
                             nearestLabel: nearest != null
                                 ? '${nearest.branch.name} · ${nearest.distanceKm.toStringAsFixed(1)} km'
@@ -716,7 +814,7 @@ class _AuthScreenState extends State<AuthScreen>
                 ),
                 if (_signInError != null) ...<Widget>[
                   const SizedBox(height: 10),
-                  _ValidationBanner(message: _signInError ?? ''),
+                  AuthValidationBanner(message: _signInError ?? ''),
                 ],
                 const SizedBox(height: 16),
                 TactileButton(
@@ -737,6 +835,22 @@ class _AuthScreenState extends State<AuthScreen>
                           )
                         : Text(s.signIn),
                   ),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: widget.state.isAuthBusy
+                      ? null
+                      : () => widget.state.signInWithGoogle(isSignUp: false),
+                  icon: const Icon(Icons.g_mobiledata_rounded, size: 24),
+                  label: const Text('Continue with Google'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: widget.state.isAuthBusy
+                      ? null
+                      : () => _showAppleIdSheet(isSignUp: false),
+                  icon: const Icon(Icons.apple, size: 20),
+                  label: const Text('Continue with Apple (iOS)'),
                 ),
               ],
             ),
@@ -821,7 +935,7 @@ class _AuthScreenState extends State<AuthScreen>
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         const SizedBox(height: 12),
-        _SignUpProgressBar(
+        SignUpProgressBar(
           currentStep: _signUpStep,
           reduce: reduce,
         ),
@@ -934,7 +1048,7 @@ class _AuthScreenState extends State<AuthScreen>
         ),
         if (_registerError != null) ...<Widget>[
           const SizedBox(height: 10),
-          _ValidationBanner(message: _registerError ?? ''),
+          AuthValidationBanner(message: _registerError ?? ''),
         ],
         const SizedBox(height: 14),
         TactileButton(
@@ -1053,7 +1167,7 @@ class _AuthScreenState extends State<AuthScreen>
           ),
         ),
         const SizedBox(height: 10),
-        _AccessibleCheckboxRow(
+        AccessibleCheckboxRow(
           value: _acceptedLegal,
           onChanged: (v) => setState(() {
             _acceptedLegal = v;
@@ -1093,7 +1207,7 @@ class _AuthScreenState extends State<AuthScreen>
             ],
           ),
         ),
-        _AccessibleCheckboxRow(
+        AccessibleCheckboxRow(
           value: _confirmedAge,
           onChanged: (v) => setState(() {
             _confirmedAge = v;
@@ -1101,14 +1215,14 @@ class _AuthScreenState extends State<AuthScreen>
           }),
           label: s.confirmAgeLabel,
         ),
-        _AccessibleCheckboxRow(
+        AccessibleCheckboxRow(
           value: _marketingOptIn,
           onChanged: (v) => setState(() => _marketingOptIn = v),
           label: s.optionalMarketingLabel,
         ),
         if (_registerError != null) ...<Widget>[
           const SizedBox(height: 8),
-          _ValidationBanner(message: _registerError ?? ''),
+          AuthValidationBanner(message: _registerError ?? ''),
         ],
         const SizedBox(height: 12),
         TactileButton(
@@ -1118,448 +1232,23 @@ class _AuthScreenState extends State<AuthScreen>
             child: Text(s.createAccountGenerateQr),
           ),
         ),
-      ],
-    );
-  }
-}
-
-class _WelcomeActionDock extends StatelessWidget {
-  const _WelcomeActionDock({
-    required this.openCount,
-    required this.nearestLabel,
-    required this.onNearMe,
-    required this.onFirstAid,
-    required this.onSignUp,
-    required this.onSignIn,
-  });
-
-  final int openCount;
-  final String nearestLabel;
-  final VoidCallback onNearMe;
-  final VoidCallback onFirstAid;
-  final VoidCallback onSignUp;
-  final VoidCallback onSignIn;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = VabcColors.of(context);
-    final s = VabcStrings.of(context);
-    final stackVertically = MediaQuery.textScalerOf(context).scale(14) > 20;
-
-    return VabcCard(
-      borderRadius: 22,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: <Widget>[
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Container(
-                    width: 16,
-                    height: 16,
-                    decoration: BoxDecoration(
-                      color: VabcColors.mint.withValues(alpha: 0.35),
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: p.mintText,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      s.needUrgentCare,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                ],
-              ),
-              InlineStatusLabel(
-                label: s.openCountLabel(openCount),
-                color: p.mintText,
-              ),
-            ],
-          ),
-          const SizedBox(height: 3),
-          Text(
-            s.urgentNoAccountSubtitle,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: 12),
-          if (stackVertically)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                _UrgentDockTile(
-                  title: s.victorioNearMe,
-                  subtitle: nearestLabel,
-                  icon: CupertinoIcons.location_fill,
-                  surfaceColor: p.ceruleanSoft,
-                  borderColor: VabcColors.cerulean.withValues(alpha: 0.32),
-                  iconBoxColor: VabcColors.cerulean,
-                  iconColor: Colors.white,
-                  onTap: onNearMe,
-                ),
-                const SizedBox(height: 10),
-                _UrgentDockTile(
-                  title: s.firstAidGuest,
-                  subtitle: s.firstAidQuickSubtitle,
-                  icon: Icons.health_and_safety_rounded,
-                  surfaceColor: p.mintSoft,
-                  borderColor: VabcColors.mint.withValues(alpha: 0.55),
-                  iconBoxColor: VabcColors.mint,
-                  iconColor: VabcColors.navyDark,
-                  onTap: onFirstAid,
-                ),
-              ],
-            )
-          else
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Expanded(
-                    child: _UrgentDockTile(
-                      title: s.victorioNearMe,
-                      subtitle: nearestLabel,
-                      icon: CupertinoIcons.location_fill,
-                      surfaceColor: p.ceruleanSoft,
-                      borderColor: VabcColors.cerulean.withValues(alpha: 0.32),
-                      iconBoxColor: VabcColors.cerulean,
-                      iconColor: Colors.white,
-                      onTap: onNearMe,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _UrgentDockTile(
-                      title: s.firstAidGuest,
-                      subtitle: s.firstAidQuickSubtitle,
-                      icon: Icons.health_and_safety_rounded,
-                      surfaceColor: p.mintSoft,
-                      borderColor: VabcColors.mint.withValues(alpha: 0.55),
-                      iconBoxColor: VabcColors.mint,
-                      iconColor: VabcColors.navyDark,
-                      onTap: onFirstAid,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 14),
-            child: Divider(),
-          ),
-          TactileButton(
-            heavyHaptic: true,
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: <BoxShadow>[
-                  BoxShadow(
-                    color: VabcColors.cerulean.withValues(alpha: 0.24),
-                    blurRadius: 14,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: ElevatedButton(
-                onPressed: onSignUp,
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size(0, 52),
-                ),
-                child: Text(s.signUp),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          TactileButton(
-            child: OutlinedButton(
-              onPressed: onSignIn,
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(0, 50),
-                backgroundColor: p.isDark ? p.surfaceElevated : p.canvas,
-                foregroundColor: p.heading,
-                side: BorderSide(
-                  color: p.border.withValues(alpha: 0.9),
-                ),
-              ),
-              child: Text(s.signIn),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _UrgentDockTile extends StatelessWidget {
-  const _UrgentDockTile({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.surfaceColor,
-    required this.borderColor,
-    required this.iconBoxColor,
-    required this.iconColor,
-    required this.onTap,
-  });
-
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final Color surfaceColor;
-  final Color borderColor;
-  final Color iconBoxColor;
-  final Color iconColor;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = VabcColors.of(context);
-
-    return TactilePress(
-      onTap: onTap,
-      pressScale: 0.96,
-      semanticButton: true,
-      semanticLabel: '$title, $subtitle',
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 88),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: surfaceColor,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: borderColor, width: 0.9),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: widget.state.isAuthBusy
+              ? null
+              : () => widget.state.signInWithGoogle(isSignUp: true),
+          icon: const Icon(Icons.g_mobiledata_rounded, size: 24),
+          label: const Text('Sign up with Google'),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: <Widget>[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: <Widget>[
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: iconBoxColor,
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(icon, size: 18, color: iconColor),
-                ),
-                Icon(
-                  CupertinoIcons.chevron_forward,
-                  size: 14,
-                  color: p.textSecondary,
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontSize: 13.5,
-                        color: p.heading,
-                      ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontFeatures: VabcTheme.tabular,
-                        color: p.textSecondary,
-                      ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SignUpProgressBar extends StatelessWidget {
-  const _SignUpProgressBar({
-    required this.currentStep,
-    required this.reduce,
-  });
-
-  final int currentStep;
-  final bool reduce;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = VabcColors.of(context);
-    final s = VabcStrings.of(context);
-    final factor = ((currentStep + 1) / 3).clamp(0.0, 1.0);
-    final labels = <String>[
-      s.progressInfo,
-      s.progressBranch,
-      s.progressConsent,
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: Container(
-            height: 6,
-            color: p.surfaceSubtle,
-            alignment: Alignment.centerLeft,
-            child: AnimatedFractionallySizedBox(
-              duration: reduce ? Duration.zero : VabcMotion.standard,
-              curve: VabcMotion.easeOut,
-              widthFactor: factor,
-              child: Container(
-                height: 6,
-                decoration: BoxDecoration(
-                  color: VabcColors.cerulean,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Row(
-          children: labels.asMap().entries.map((entry) {
-            final idx = entry.key;
-            final active = idx <= currentStep;
-            final align = idx == 0
-                ? TextAlign.left
-                : idx == 2
-                    ? TextAlign.right
-                    : TextAlign.center;
-            return Expanded(
-              child: Text(
-                entry.value,
-                textAlign: align,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontFeatures: VabcTheme.tabular,
-                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                  color: active ? p.ceruleanText : p.textMuted,
-                ),
-              ),
-            );
-          }).toList(growable: false),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: widget.state.isAuthBusy
+              ? null
+              : () => _showAppleIdSheet(isSignUp: true),
+          icon: const Icon(Icons.apple, size: 20),
+          label: const Text('Sign up with Apple (iOS)'),
         ),
       ],
-    );
-  }
-}
-
-class _AccessibleCheckboxRow extends StatelessWidget {
-  const _AccessibleCheckboxRow({
-    required this.value,
-    required this.onChanged,
-    required this.label,
-  });
-
-  final bool value;
-  final ValueChanged<bool> onChanged;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = VabcColors.of(context);
-    return InkWell(
-      onTap: () => onChanged(!value),
-      borderRadius: BorderRadius.circular(8),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: <Widget>[
-            SizedBox(
-              width: 44,
-              height: 44,
-              child: Checkbox(
-                value: value,
-                activeColor: VabcColors.cerulean,
-                onChanged: (v) => onChanged(v ?? false),
-              ),
-            ),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    height: 1.35,
-                    color: p.textPrimary,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ValidationBanner extends StatelessWidget {
-  const _ValidationBanner({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = VabcColors.of(context);
-    return Semantics(
-      liveRegion: true,
-      child: AccentInfoStrip(
-        accentColor: p.cat3Fg,
-        backgroundColor: p.cat3Bg,
-        child: Row(
-          children: <Widget>[
-            Icon(
-              Icons.error_outline_rounded,
-              size: 18,
-              color: p.cat3Fg,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                message,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: p.cat3Fg,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

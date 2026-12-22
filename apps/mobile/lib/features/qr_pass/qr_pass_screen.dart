@@ -10,6 +10,7 @@ import '../../core/widgets/clinical_tag.dart';
 import '../../core/widgets/ios_motion.dart';
 import '../../core/widgets/qr_pass_matrix.dart';
 import '../../core/widgets/vabc_card.dart';
+import '../family/family_profile_switcher_sheet.dart';
 import '../profile/medical_qr_sheet.dart';
 
 /// Digital QR Vaccination Passport above the fold (Apple Wallet pattern — Jakob's Law).
@@ -48,7 +49,9 @@ class _QrPassScreenState extends State<QrPassScreen> {
     final pad = MediaQuery.paddingOf(context);
     final reduce = VabcMotion.reduceMotion(context);
     final patient = widget.state.patient;
-    final medical = widget.state.medicalInfo;
+    final activeName = widget.state.activeProfileName;
+    final activeDep = widget.state.activeDependent;
+    final medical = widget.state.activeMedicalInfo;
     final nextDose = widget.state.nextScheduledDose;
     final boostActive = _manualBrightnessBoost ?? widget.state.autoBoostQr;
     final hasAllergy = medical.allergiesDisplay != 'None known';
@@ -136,15 +139,48 @@ class _QrPassScreenState extends State<QrPassScreen> {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    Text(
-                      patient.fullName,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        letterSpacing: -0.4,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            activeName,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 20,
+                              letterSpacing: -0.4,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: () => showFamilyProfileSwitcherSheet(
+                            context,
+                            widget.state,
+                          ),
+                          icon: const Icon(
+                            CupertinoIcons.person_2,
+                            size: 15,
+                            color: VabcColors.mint,
+                          ),
+                          label: const Text(
+                            'Switch',
+                            style: TextStyle(
+                              color: VabcColors.mint,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
+                    if (activeDep != null) ...<Widget>[
+                      const SizedBox(height: 4),
+                      InlineStatusLabel(
+                        label: 'Child / Dependent Pass · ${activeDep.relationship}',
+                        color: VabcColors.mint,
+                        icon: CupertinoIcons.person_crop_circle,
+                      ),
+                    ],
                     const SizedBox(height: 6),
                     Wrap(
                       spacing: 10,

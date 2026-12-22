@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/app_strings.dart';
 import '../config/models.dart';
 import '../widgets/ios_motion.dart';
+import 'app_state_demo_fixtures.dart';
 import 'biometric_auth_service.dart';
 import 'dose_reminder_service.dart';
 import 'local_cache_service.dart';
@@ -45,6 +46,7 @@ class VabcAppState extends ChangeNotifier {
   static const String regimenName = 'DOH 2-Site Intradermal (Days 0, 3, 7, 28)';
   static const DohCategory verifiedRegimenCategory = DohCategory.cat2;
   static const int defaultSlotCapacity = 4;
+  static const int maxDependents = 5;
   static const List<String> nearMeAreas = <String>[
     'Sta. Maria',
     'Baliwag',
@@ -58,15 +60,6 @@ class VabcAppState extends ChangeNotifier {
     'Novaliches',
   ];
 
-  static const List<String> _defaultSlots = <String>[
-    '08:30 AM',
-    '10:00 AM',
-    '11:00 AM',
-    '01:30 PM',
-    '03:00 PM',
-    '04:00 PM',
-  ];
-
   final SupabaseRepository? repository;
   final LocalCacheService? cache;
   final DoseReminderScheduler? reminderScheduler;
@@ -76,8 +69,11 @@ class VabcAppState extends ChangeNotifier {
   bool _isAuthenticated;
   bool _isDemoPreview;
   bool _isAuthBusy = false;
+  bool _isBootstrapping = false;
+  bool _needsOnboardingPrompt = false;
   String? _liveUserId;
   String? _livePatientRowId;
+  String? _activeDependentId;
   String? _activePushToken;
   int _scheduledLocalAlarmCount = 0;
   RealtimeChannel? _realtimeChannel;
@@ -106,361 +102,51 @@ class VabcAppState extends ChangeNotifier {
   SiteSettings _siteSettings = const SiteSettings();
   List<SiteFaq> _siteFaqs = const <SiteFaq>[];
 
-  static const PatientProfile _blankPatient = PatientProfile(
-    patientUid: '',
-    fullName: '',
-    phone: '',
-    email: '',
-    barangay: '',
-    municipality: '',
-    homeBranchCode: 'VABC-BLW',
-    homeBranchName: 'Baliwag',
-  );
+  PatientProfile _patient = VabcDemoFixtures.blankPatient;
 
-  static const PatientMedicalInfo _blankMedicalInfo = PatientMedicalInfo(
-    dateOfBirth: '',
-    ageYears: 0,
-    sex: 'Female',
-    weightKg: 0.0,
-    bloodType: '',
-    emergencyContactName: '',
-    emergencyContactPhone: '',
-    allergies: <String>[],
-    otherAllergiesNotes: '',
-    hasPriorRabiesVaccine: false,
-    priorRabiesVaccineDetails: '',
-    lastTetanusShot: '',
-    currentMedications: '',
-    conditions: <String>[],
-  );
+  PatientMedicalInfo _medicalInfo = VabcDemoFixtures.blankMedicalInfo;
 
-  static const PatientProfile _demoPatient = PatientProfile(
-    patientUid: 'VABC-2026-00481',
-    fullName: 'Maria Santos',
-    phone: '+63 917 555 0148',
-    email: 'maria.santos@example.ph',
-    barangay: 'Poblacion',
-    municipality: 'Baliwag, Bulacan',
-    homeBranchCode: 'VABC-BLW',
-    homeBranchName: 'Baliwag',
-  );
-
-  static const PatientMedicalInfo _demoMedicalInfo = PatientMedicalInfo(
-    dateOfBirth: 'May 14, 1998',
-    ageYears: 28,
-    sex: 'Female',
-    weightKg: 56.0,
-    bloodType: 'O+',
-    emergencyContactName: 'Roberto Santos',
-    emergencyContactPhone: '+63 917 555 0112',
-    allergies: <String>['Penicillin'],
-    otherAllergiesNotes: '',
-    hasPriorRabiesVaccine: false,
-    priorRabiesVaccineDetails: '',
-    lastTetanusShot: '2023 (Booster)',
-    currentMedications: 'None',
-    conditions: <String>['Asthma'],
-  );
-
-  PatientProfile _patient = _blankPatient;
-
-  PatientMedicalInfo _medicalInfo = _blankMedicalInfo;
-
-  final List<ClinicBranch> _branches = <ClinicBranch>[
-    const ClinicBranch(
-      id: 'baliwag',
-      code: 'VABC-BLW',
-      name: 'Baliwag',
-      area: 'Baliwag',
-      municipality: 'Baliwag, Bulacan',
-      address: '347 Benigno S. Aquino Avenue, Baliwag, Bulacan',
-      hours: 'Open Daily · 8:00 AM – 5:00 PM',
-      contactNo: '0993 326 9641',
-      status: BranchStatus.active,
-      availableSlots: _defaultSlots,
-      lat: 14.9556,
-      lng: 120.9009,
-      mapsQuery: '347 Benigno S. Aquino Avenue, Baliwag, Bulacan',
-      facebookUrl: 'https://www.facebook.com/profile.php?id=61582587141902',
-    ),
-    const ClinicBranch(
-      id: 'sta-maria',
-      code: 'VABC-STM',
-      name: 'Sta. Maria',
-      area: 'Sta. Maria',
-      municipality: 'Sta. Maria, Bulacan',
-      address: 'Santa Maria Bypass Rd, Sta. Maria, Bulacan',
-      hours: 'Open Daily · 8:00 AM – 5:00 PM',
-      contactNo: '0945 437 8284',
-      status: BranchStatus.active,
-      availableSlots: _defaultSlots,
-      lat: 14.8238,
-      lng: 120.9545,
-      mapsQuery: 'RXF3+GR7, Santa Maria Bypass Rd, Santa Maria, Bulacan',
-      facebookUrl: 'https://www.facebook.com/profile.php?id=61590283871799',
-    ),
-    const ClinicBranch(
-      id: 'drt',
-      code: 'VABC-DRT',
-      name: 'DRT',
-      area: 'DRT',
-      municipality: 'Doña Remedios Trinidad, Bulacan',
-      address:
-          '201 M. Valte Road, Pulong Sampalok, Doña Remedios Trinidad, Bulacan',
-      hours: 'Open Daily · 8:00 AM – 5:00 PM',
-      contactNo: '0975 186 1541',
-      status: BranchStatus.active,
-      availableSlots: _defaultSlots,
-      lat: 14.9964,
-      lng: 121.0853,
-      mapsQuery:
-          '201 M. Valte Road, Pulong Sampalok, Doña Remedios Trinidad, Bulacan',
-      facebookUrl:
-          'https://www.facebook.com/p/Victorio-Animal-Bite-Center-DRT-Bulacan-61580980903304/',
-    ),
-    const ClinicBranch(
-      id: 'sto-nino',
-      code: 'VABC-STN',
-      name: 'Sto. Niño',
-      area: 'Sto. Niño',
-      municipality: 'Bulacan',
-      address: 'Sto. Niño, Bulacan (Main Highway)',
-      hours: 'Open Daily · 8:00 AM – 5:00 PM',
-      contactNo: '0945 437 8284',
-      status: BranchStatus.active,
-      availableSlots: _defaultSlots,
-      lat: 14.7842,
-      lng: 120.9854,
-      mapsQuery: 'Victorio Animal Bite Center Sto. Nino Bulacan',
-    ),
-    const ClinicBranch(
-      id: 'poblacion',
-      code: 'VABC-PBL',
-      name: 'Poblacion',
-      area: 'Meycauayan',
-      municipality: 'Meycauayan, Bulacan',
-      address:
-          '009 Pacheco Street, Calvario / Poblacion, Meycauayan, 3020 Bulacan',
-      hours: 'Open Daily · 8:00 AM – 5:00 PM',
-      contactNo: '0910 190 9050',
-      status: BranchStatus.active,
-      availableSlots: _defaultSlots,
-      lat: 14.7369,
-      lng: 120.9606,
-      mapsQuery: '009 Pacheco Street, Calvario, Meycauayan, 3020 Bulacan',
-      facebookUrl:
-          'https://www.facebook.com/p/VICTORIO-Animal-Bite-Center-POBLACION-MEYCAUAYAN-61572101825058/',
-    ),
-    const ClinicBranch(
-      id: 'redsoil',
-      code: 'VABC-RDS',
-      name: 'Redsoil',
-      area: 'Redsoil',
-      municipality: 'Bulacan / North Metro Manila',
-      address: 'Redsoil Commercial Area, Bulacan / North Metro Manila',
-      hours: 'Open Daily · 8:00 AM – 5:00 PM',
-      contactNo: '0951 773 4066',
-      status: BranchStatus.active,
-      availableSlots: _defaultSlots,
-      lat: 14.7695,
-      lng: 121.0215,
-      mapsQuery: 'Victorio Animal Bite Center Redsoil',
-    ),
-    const ClinicBranch(
-      id: 'mayamot',
-      code: 'VABC-MYM',
-      name: 'Mayamot',
-      area: 'Antipolo',
-      municipality: 'Antipolo, Rizal',
-      address: 'Marcos Highway, Barangay Mayamot, Antipolo, Rizal',
-      hours: 'Open Daily · 8:00 AM – 5:00 PM',
-      contactNo: '0945 331 1310',
-      status: BranchStatus.active,
-      availableSlots: _defaultSlots,
-      lat: 14.6238,
-      lng: 121.1162,
-      mapsQuery: 'Victorio Animal Bite Center Mayamot Antipolo Rizal',
-    ),
-    const ClinicBranch(
-      id: 'cefels',
-      code: 'VABC-CFL',
-      name: 'Cefels',
-      area: 'Caloocan',
-      municipality: 'Caloocan, Metro Manila',
-      address:
-          'Flojems Building Second Floor, Cefels, Caloocan, 1427 Metro Manila',
-      hours: 'Open Daily · 8:00 AM – 5:00 PM',
-      contactNo: '0945 331 1310',
-      status: BranchStatus.active,
-      availableSlots: _defaultSlots,
-      lat: 14.7566,
-      lng: 121.0445,
-      mapsQuery:
-          'Flojems Building Second Floor, Cefels, Caloocan, 1427 Metro Manila',
-      facebookUrl:
-          'https://www.facebook.com/p/Victorio-Animal-Bite-Center-Cefels-Caloocan-61591528577336/',
-    ),
-    const ClinicBranch(
-      id: 'paso-de-blas',
-      code: 'VABC-PDB',
-      name: 'Paso de Blas',
-      area: 'Valenzuela',
-      municipality: 'Valenzuela City, Metro Manila',
-      address:
-          'Paso de Blas Road, Barangay Paso de Blas, Valenzuela City, Metro Manila',
-      hours: 'Open Daily · 8:00 AM – 5:00 PM',
-      contactNo: '0951 773 4066',
-      status: BranchStatus.active,
-      availableSlots: _defaultSlots,
-      lat: 14.7069,
-      lng: 120.9997,
-      mapsQuery: 'Victorio Animal Bite Center Paso de Blas Valenzuela City',
-    ),
-    const ClinicBranch(
-      id: 'jordan-plains',
-      code: 'VABC-JDP',
-      name: 'Jordan Plains',
-      area: 'Novaliches',
-      municipality: 'Novaliches, Quezon City',
-      address: 'Jordan Plains, Barangay Sta. Monica, Novaliches, Quezon City',
-      hours: 'Open Daily · 8:00 AM – 5:00 PM',
-      contactNo: '0945 331 1310',
-      status: BranchStatus.active,
-      availableSlots: _defaultSlots,
-      lat: 14.7289,
-      lng: 121.0378,
-      mapsQuery:
-          'Victorio Animal Bite Center Jordan Plains Novaliches Quezon City',
-    ),
-  ];
-
-  static const List<PepDose> _defaultPepDoses = <PepDose>[
-    PepDose(
-      doseNumber: 1,
-      dayLabel: 'Day 0',
-      scheduledDateLabel: 'Nov 29, 2026',
-      status: PepDoseStatus.completed,
-      branchCode: 'VABC-BLW',
-      branchName: 'Baliwag',
-      administeredBy: 'Nurse R. Dela Cruz',
-      channels: <String>['SMS', 'Email', 'Push'],
-    ),
-    PepDose(
-      doseNumber: 2,
-      dayLabel: 'Day 3',
-      scheduledDateLabel: 'Dec 02, 2026',
-      status: PepDoseStatus.completed,
-      branchCode: 'VABC-BLW',
-      branchName: 'Baliwag',
-      administeredBy: 'Nurse R. Dela Cruz',
-      channels: <String>['SMS', 'Email', 'Push'],
-    ),
-    PepDose(
-      doseNumber: 3,
-      dayLabel: 'Day 7',
-      scheduledDateLabel: 'Today · Dec 06, 2026',
-      status: PepDoseStatus.dueToday,
-      branchCode: 'VABC-STM',
-      branchName: 'Sta. Maria',
-      administeredBy: null,
-      channels: <String>['SMS', 'Email', 'Push'],
-    ),
-    PepDose(
-      doseNumber: 4,
-      dayLabel: 'Day 28',
-      scheduledDateLabel: 'Dec 27, 2026',
-      status: PepDoseStatus.upcoming,
-      branchCode: 'VABC-BLW',
-      branchName: 'Baliwag',
-      administeredBy: null,
-      channels: <String>['SMS', 'Email', 'Push'],
-    ),
-  ];
+  final List<ClinicBranch> _branches =
+      List<ClinicBranch>.of(VabcDemoFixtures.defaultBranches);
 
   final List<PepDose> _pepDoses = <PepDose>[];
 
-  static const List<ClinicAppointment> _defaultAppointments = <ClinicAppointment>[
-    ClinicAppointment(
-      id: 'APT-2026-304',
-      branchCode: 'VABC-STM',
-      branchName: 'Sta. Maria',
-      visitType: 'Follow-Up PEP Dose (Day 7)',
-      dateLabel: 'Today · Dec 06, 2026',
-      timeSlot: '02:00 PM',
-      status: 'Booked',
-    ),
-    ClinicAppointment(
-      id: 'APT-2026-288',
-      branchCode: 'VABC-BLW',
-      branchName: 'Baliwag',
-      visitType: 'Follow-Up PEP Dose (Day 3)',
-      dateLabel: 'Dec 02, 2026',
-      timeSlot: '10:00 AM',
-      status: 'Completed',
-    ),
-    ClinicAppointment(
-      id: 'APT-2026-271',
-      branchCode: 'VABC-BLW',
-      branchName: 'Baliwag',
-      visitType: 'Initial Bite Assessment (Day 0)',
-      dateLabel: 'Nov 29, 2026',
-      timeSlot: '09:30 AM',
-      status: 'Completed',
-    ),
-  ];
-
   final List<ClinicAppointment> _appointments = <ClinicAppointment>[];
-
-  static const List<AppNotification> _defaultNotifications = <AppNotification>[
-    AppNotification(
-      id: 'NTF-1',
-      title: 'PEP Dose 3 (Day 7) Due Today',
-      body:
-          'Present QR Pass VABC-2026-00481 at VABC-STM Sta. Maria (02:00 PM) or any active Victorio ABC branch.',
-      timestampLabel: '07:00 AM · Automated Daily Reminder',
-      channels: <String>['SMS', 'Email', 'Push'],
-      isRead: false,
-      isUrgent: true,
-    ),
-    AppNotification(
-      id: 'NTF-2',
-      title: 'Cross-Branch Booking Confirmed',
-      body:
-          'Your Day 7 PEP dose visit at Victorio ABC Sta. Maria (VABC-STM) is confirmed for 02:00 PM.',
-      timestampLabel: 'Yesterday · 04:15 PM',
-      channels: <String>['Push', 'Email'],
-      isRead: false,
-    ),
-    AppNotification(
-      id: 'NTF-3',
-      title: 'Dose 2 Recorded in EHR',
-      body:
-          'Day 3 ARV dose logged at VABC-BLW Baliwag. Day 7 and Day 28 schedule automatically updated.',
-      timestampLabel: 'Dec 02, 2026 · 10:22 AM',
-      channels: <String>['Push'],
-      isRead: true,
-    ),
-  ];
 
   final List<AppNotification> _notifications = <AppNotification>[];
 
+  final List<FamilyDependent> _dependents = <FamilyDependent>[];
+
   void _seedDemoFixtures() {
-    _patient = _demoPatient;
-    _medicalInfo = _demoMedicalInfo;
+    _patient = VabcDemoFixtures.demoPatient;
+    _medicalInfo = VabcDemoFixtures.demoMedicalInfo;
     _pepDoses
       ..clear()
-      ..addAll(_defaultPepDoses);
+      ..addAll(VabcDemoFixtures.defaultPepDoses);
     _appointments
       ..clear()
-      ..addAll(_defaultAppointments);
+      ..addAll(VabcDemoFixtures.defaultAppointments);
     _notifications
       ..clear()
-      ..addAll(_defaultNotifications);
+      ..addAll(VabcDemoFixtures.defaultNotifications);
+    _dependents
+      ..clear()
+      ..addAll(VabcDemoFixtures.defaultDependents);
+    _activeDependentId = null;
+    _needsOnboardingPrompt = false;
   }
 
   bool get isAuthenticated => _isAuthenticated;
   bool get isDemoPreview => _isDemoPreview;
   bool get isAuthBusy => _isAuthBusy;
+  bool get isBootstrapping => _isBootstrapping;
+  bool get needsOnboardingPrompt => _needsOnboardingPrompt;
+  bool get isProfileIncomplete =>
+      _isAuthenticated &&
+      (!_patient.profileCompleted ||
+          _patient.phone.trim().isEmpty ||
+          _medicalInfo.dateOfBirth.trim().isEmpty ||
+          _medicalInfo.emergencyContactPhone.trim().isEmpty);
   bool get isLiveConnected =>
       repository != null && !_isDemoPreview && _liveUserId != null;
   int get currentTab => _currentTab;
@@ -507,6 +193,26 @@ class VabcAppState extends ChangeNotifier {
 
   PatientProfile get patient => _patient;
   PatientMedicalInfo get medicalInfo => _medicalInfo;
+  List<FamilyDependent> get dependents => List.unmodifiable(_dependents);
+  String? get activeDependentId => _activeDependentId;
+  FamilyDependent? get activeDependent {
+    final id = _activeDependentId;
+    if (id == null) return null;
+    for (final d in _dependents) {
+      if (d.id == id) return d;
+    }
+    return null;
+  }
+
+  String get activeProfileName => activeDependent?.fullName ?? _patient.fullName;
+  String get activeProfileUid =>
+      activeDependent?.dependentUid ?? _patient.patientUid;
+  PatientMedicalInfo get activeMedicalInfo =>
+      activeDependent?.toMedicalInfo(
+        emergencyContactName: _medicalInfo.emergencyContactName,
+        emergencyContactPhone: _medicalInfo.emergencyContactPhone,
+      ) ??
+      _medicalInfo;
   List<ClinicBranch> get branches => List.unmodifiable(_branches);
   List<ClinicBranch> get activeBranches =>
       _branches.where((b) => b.isBookable).toList(growable: false);
@@ -532,49 +238,53 @@ class VabcAppState extends ChangeNotifier {
 
   /// Structured scannable payload encoded into the patient's QR Pass.
   String get scannableMedicalQrPayload {
-    return 'VABC|UID:${_patient.patientUid}'
-        '|NAME:${_patient.fullName}'
+    final med = activeMedicalInfo;
+    return 'VABC|UID:$activeProfileUid'
+        '|NAME:$activeProfileName'
         '|HOME:${_patient.homeBranchCode}'
-        '|WT:${_medicalInfo.weightKg.toStringAsFixed(1)}kg'
-        '|BLOOD:${_medicalInfo.bloodType}'
-        '|ALLERGY:${_medicalInfo.allergiesDisplay}'
-        '|COND:${_medicalInfo.conditionsDisplay}'
-        '|PRIOR_ARV:${_medicalInfo.hasPriorRabiesVaccine ? 'YES' : 'NO'}'
-        '|TET:${_medicalInfo.lastTetanusShot}'
-        '|ICE:${_medicalInfo.emergencyContactPhone}'
+        '|WT:${med.weightKg.toStringAsFixed(1)}kg'
+        '|BLOOD:${med.bloodType}'
+        '|ALLERGY:${med.allergiesDisplay}'
+        '|COND:${med.conditionsDisplay}'
+        '|PRIOR_ARV:${med.hasPriorRabiesVaccine ? 'YES' : 'NO'}'
+        '|TET:${med.lastTetanusShot}'
+        '|ICE:${med.emergencyContactPhone}'
         '|PEP:$completedDosesCount/${_pepDoses.length}';
   }
 
-  Map<String, String> get scannableMedicalSummary => <String, String>{
-        'Patient UID': _patient.patientUid,
-        'Full Name':
-            '${_patient.fullName} (${_medicalInfo.ageYears}y, ${_medicalInfo.sex})',
-        'Weight': '${_medicalInfo.weightKg.toStringAsFixed(1)} kg',
-        'Blood Type': _medicalInfo.bloodType,
-        'Known Allergies': _medicalInfo.allergiesDisplay,
-        'Prior Rabies / Tetanus':
-            '${_medicalInfo.hasPriorRabiesVaccine ? _medicalInfo.priorRabiesVaccineDetails : 'None'} · Tetanus: ${_medicalInfo.lastTetanusShot}',
-        'Conditions / Meds':
-            '${_medicalInfo.conditionsDisplay} · Meds: ${_medicalInfo.currentMedications}',
-        'Emergency Contact':
-            '${_medicalInfo.emergencyContactName} (${_medicalInfo.emergencyContactPhone})',
-        'Active PEP Regimen':
-            '$regimenName ($completedDosesCount/${_pepDoses.length} doses)',
-      };
+  Map<String, String> get scannableMedicalSummary {
+    final med = activeMedicalInfo;
+    return <String, String>{
+      'Patient UID': activeProfileUid,
+      'Full Name': '$activeProfileName (${med.ageYears}y, ${med.sex})',
+      'Weight': '${med.weightKg.toStringAsFixed(1)} kg',
+      'Blood Type': med.bloodType,
+      'Known Allergies': med.allergiesDisplay,
+      'Prior Rabies / Tetanus':
+          '${med.hasPriorRabiesVaccine ? med.priorRabiesVaccineDetails : 'None'} · Tetanus: ${med.lastTetanusShot}',
+      'Conditions / Meds':
+          '${med.conditionsDisplay} · Meds: ${med.currentMedications}',
+      'Emergency Contact':
+          '${med.emergencyContactName} (${med.emergencyContactPhone})',
+      'Active PEP Regimen':
+          '$regimenName ($completedDosesCount/${_pepDoses.length} doses)',
+    };
+  }
 
   Map<String, String> get qrSummaryFields {
+    final med = activeMedicalInfo;
     return <String, String>{
-      'Patient UID': _patient.patientUid,
-      'Name': '${_patient.fullName} (${_medicalInfo.ageYears}y, ${_medicalInfo.sex})',
+      'Patient UID': activeProfileUid,
+      'Name': '$activeProfileName (${med.ageYears}y, ${med.sex})',
       'Weight & Blood':
-          '${_medicalInfo.weightKg.toStringAsFixed(1)} kg · Blood ${_medicalInfo.bloodType}',
-      'Drug Allergies': _medicalInfo.allergiesDisplay,
+          '${med.weightKg.toStringAsFixed(1)} kg · Blood ${med.bloodType}',
+      'Drug Allergies': med.allergiesDisplay,
       'Prior Rabies / Tetanus':
-          '${_medicalInfo.hasPriorRabiesVaccine ? _medicalInfo.priorRabiesVaccineDetails : 'None'} · Tetanus: ${_medicalInfo.lastTetanusShot}',
+          '${med.hasPriorRabiesVaccine ? med.priorRabiesVaccineDetails : 'None'} · Tetanus: ${med.lastTetanusShot}',
       'Conditions / Meds':
-          '${_medicalInfo.conditionsDisplay} · Meds: ${_medicalInfo.currentMedications}',
+          '${med.conditionsDisplay} · Meds: ${med.currentMedications}',
       'Emergency Contact':
-          '${_medicalInfo.emergencyContactName} (${_medicalInfo.emergencyContactPhone})',
+          '${med.emergencyContactName} (${med.emergencyContactPhone})',
       'Active PEP Regimen':
           '$regimenName ($completedDosesCount/${_pepDoses.length} doses)',
     };
@@ -582,57 +292,63 @@ class VabcAppState extends ChangeNotifier {
 
   /// Hydrates cached preferences and fetches live branches/settings/session from Supabase.
   Future<void> bootstrap() async {
-    final localCache = cache;
-    if (localCache != null) {
-      _isDarkMode = localCache.readDarkMode() ?? _isDarkMode;
-      _language = localCache.readLanguage() ?? _language;
-      _isOfflineMode = localCache.readOfflineMode() ?? _isOfflineMode;
-      _hapticsEnabled = localCache.readHaptics() ?? _hapticsEnabled;
-      _reduceMotionDemo = localCache.readReduceMotion() ?? _reduceMotionDemo;
-      _autoBoostQr = localCache.readAutoBoostQr() ?? _autoBoostQr;
-      _reminderLeadTime = localCache.readReminderLead() ?? _reminderLeadTime;
-      _pepRemindersEnabled =
-          localCache.readPepRemindersEnabled() ?? _pepRemindersEnabled;
-      _biometricLockDemo =
-          localCache.readBiometricLock() ?? _biometricLockDemo;
-      VabcMotion.hapticsEnabled = _hapticsEnabled;
-      VabcMotion.forceReduceMotion = _reduceMotionDemo;
+    _isBootstrapping = true;
+    notifyListeners();
+    try {
+      final localCache = cache;
+      if (localCache != null) {
+        _isDarkMode = localCache.readDarkMode() ?? _isDarkMode;
+        _language = localCache.readLanguage() ?? _language;
+        _isOfflineMode = localCache.readOfflineMode() ?? _isOfflineMode;
+        _hapticsEnabled = localCache.readHaptics() ?? _hapticsEnabled;
+        _reduceMotionDemo = localCache.readReduceMotion() ?? _reduceMotionDemo;
+        _autoBoostQr = localCache.readAutoBoostQr() ?? _autoBoostQr;
+        _reminderLeadTime = localCache.readReminderLead() ?? _reminderLeadTime;
+        _pepRemindersEnabled =
+            localCache.readPepRemindersEnabled() ?? _pepRemindersEnabled;
+        _biometricLockDemo =
+            localCache.readBiometricLock() ?? _biometricLockDemo;
+        VabcMotion.hapticsEnabled = _hapticsEnabled;
+        VabcMotion.forceReduceMotion = _reduceMotionDemo;
 
-      final cachedBranches = localCache.readBranches();
-      if (cachedBranches != null && cachedBranches.isNotEmpty) {
-        _branches
-          ..clear()
-          ..addAll(cachedBranches);
+        final cachedBranches = localCache.readBranches();
+        if (cachedBranches != null && cachedBranches.isNotEmpty) {
+          _branches
+            ..clear()
+            ..addAll(cachedBranches);
+        }
+        final cachedSettings = localCache.readSiteSettings();
+        if (cachedSettings != null) {
+          _siteSettings = cachedSettings;
+        }
+        notifyListeners();
       }
-      final cachedSettings = localCache.readSiteSettings();
-      if (cachedSettings != null) {
-        _siteSettings = cachedSettings;
+
+      await reminderScheduler?.initialize();
+      await _initPushMessaging();
+
+      final repo = repository;
+      if (repo != null) {
+        await _syncPublicWebCatalog(repo);
+
+        final existingUser = repo.currentUser;
+        if (existingUser != null) {
+          _liveUserId = existingUser.id;
+          _isDemoPreview = false;
+          _isAuthenticated = true;
+          if (_biometricLockDemo) {
+            _isAppLocked = true;
+          }
+          await _hydrateCloudPatient(existingUser.id);
+          await _syncDeviceTokenToCloud();
+          _startRealtimeSync();
+        }
       }
+      await _rescheduleLocalReminders();
+    } finally {
+      _isBootstrapping = false;
       notifyListeners();
     }
-
-    await reminderScheduler?.initialize();
-    await _initPushMessaging();
-
-    final repo = repository;
-    if (repo != null) {
-      await _syncPublicWebCatalog(repo);
-
-      final existingUser = repo.currentUser;
-      if (existingUser != null) {
-        _liveUserId = existingUser.id;
-        _isDemoPreview = false;
-        _isAuthenticated = true;
-        if (_biometricLockDemo) {
-          _isAppLocked = true;
-        }
-        await _hydrateCloudPatient(existingUser.id);
-        await _syncDeviceTokenToCloud();
-        _startRealtimeSync();
-      }
-    }
-    await _rescheduleLocalReminders();
-    notifyListeners();
   }
 
   String get _currentPlatformName {
@@ -824,6 +540,11 @@ class VabcAppState extends ChangeNotifier {
         ..clear()
         ..addAll(bundle.notifications ?? const <AppNotification>[]);
     }
+    if (bundle.dependents != null) {
+      _dependents
+        ..clear()
+        ..addAll(bundle.dependents!);
+    }
     if (bundle.pepRemindersEnabled != null) {
       _pepRemindersEnabled = bundle.pepRemindersEnabled!;
       unawaited(
@@ -916,6 +637,219 @@ class VabcAppState extends ChangeNotifier {
     _isAuthenticated = true;
     _currentTab = 0;
     unawaited(_rescheduleLocalReminders());
+    notifyListeners();
+  }
+
+  /// Google OAuth Sign-In/Sign-Up with graceful showcase fallback offline.
+  Future<String?> signInWithGoogle({bool isSignUp = false}) async {
+    final repo = repository;
+    if (repo != null && !_isOfflineMode) {
+      _isAuthBusy = true;
+      notifyListeners();
+      final launched = await repo.signInWithGoogle();
+      _isAuthBusy = false;
+      if (launched) {
+        notifyListeners();
+        return null;
+      }
+    }
+
+    _nextIdCounter += 1;
+    final home = _branches.first;
+    _patient = PatientProfile(
+      patientUid: 'VABC-2026-00$_nextIdCounter',
+      fullName: 'Google Patient',
+      phone: '',
+      email: 'patient.google@gmail.com',
+      barangay: '',
+      municipality: home.municipality,
+      homeBranchCode: home.code,
+      homeBranchName: home.name,
+      authProvider: 'google',
+      profileCompleted: false,
+    );
+    _medicalInfo = VabcDemoFixtures.blankMedicalInfo;
+    _dependents.clear();
+    _activeDependentId = null;
+    _isDemoPreview = true;
+    _isAuthenticated = true;
+    _needsOnboardingPrompt = isSignUp || isProfileIncomplete;
+    _currentTab = 0;
+    unawaited(_rescheduleLocalReminders());
+    notifyListeners();
+    return null;
+  }
+
+  /// Apple / iOS Sign-In/Sign-Up showcase demo creating an incomplete profile.
+  void signInWithAppleDemo({
+    required bool isSignUp,
+    String? fullName,
+    String? email,
+    bool hideMyEmail = false,
+  }) {
+    _nextIdCounter += 1;
+    final home = _branches.first;
+    final resolvedName =
+        (fullName != null && fullName.trim().isNotEmpty)
+            ? fullName.trim()
+            : 'Apple Patient';
+    final resolvedEmail = hideMyEmail || email == null || email.trim().isEmpty
+        ? 'privaterelay@privaterelay.appleid.com'
+        : email.trim();
+    _patient = PatientProfile(
+      patientUid: 'VABC-2026-00$_nextIdCounter',
+      fullName: resolvedName,
+      phone: '',
+      email: resolvedEmail,
+      barangay: '',
+      municipality: home.municipality,
+      homeBranchCode: home.code,
+      homeBranchName: home.name,
+      authProvider: 'apple',
+      profileCompleted: false,
+    );
+    _medicalInfo = VabcDemoFixtures.blankMedicalInfo;
+    _dependents.clear();
+    _activeDependentId = null;
+    _isDemoPreview = true;
+    _isAuthenticated = true;
+    _needsOnboardingPrompt = isSignUp || isProfileIncomplete;
+    _currentTab = 0;
+    unawaited(_rescheduleLocalReminders());
+    notifyListeners();
+  }
+
+  void dismissOnboardingPrompt() {
+    if (!_needsOnboardingPrompt) return;
+    _needsOnboardingPrompt = false;
+    notifyListeners();
+  }
+
+  Future<void> completeProfileSetup({
+    required String fullName,
+    required String phone,
+    required String municipality,
+    required String dateOfBirth,
+    required String sex,
+    required String emergencyContactName,
+    required String emergencyContactPhone,
+    String bloodType = 'O+',
+    double weightKg = 56.0,
+    List<String> allergies = const <String>[],
+    FamilyDependent? firstDependent,
+    bool markCompleted = true,
+  }) async {
+    _patient = _patient.copyWith(
+      fullName: fullName.trim().isEmpty ? _patient.fullName : fullName.trim(),
+      phone: phone.trim(),
+      municipality: municipality.trim().isEmpty
+          ? _patient.municipality
+          : municipality.trim(),
+      profileCompleted: markCompleted,
+    );
+    _medicalInfo = _medicalInfo.copyWith(
+      dateOfBirth: dateOfBirth.trim(),
+      sex: sex,
+      weightKg: weightKg,
+      bloodType: bloodType,
+      emergencyContactName: emergencyContactName.trim(),
+      emergencyContactPhone: emergencyContactPhone.trim(),
+      allergies: allergies,
+    );
+    _needsOnboardingPrompt = false;
+    unawaited(cache?.savePatient(_patient) ?? Future<void>.value());
+    unawaited(cache?.saveMedicalInfo(_medicalInfo) ?? Future<void>.value());
+
+    if (firstDependent != null) {
+      await addDependent(firstDependent);
+    }
+
+    final uid = _liveUserId;
+    if (uid != null && !_isOfflineMode && repository != null) {
+      final homeBranch = _branches.firstWhere(
+        (b) => b.code == _patient.homeBranchCode,
+        orElse: () => _branches.first,
+      );
+      await repository!.markPatientProfileCompleted(
+        userId: uid,
+        profile: _patient,
+        medical: _medicalInfo,
+        branchId: homeBranch.id,
+      );
+    }
+    notifyListeners();
+  }
+
+  void selectActiveProfile(String? dependentId) {
+    if (_activeDependentId == dependentId) return;
+    _activeDependentId = dependentId;
+    notifyListeners();
+  }
+
+  Future<bool> addDependent(FamilyDependent dependent) async {
+    if (_dependents.length >= maxDependents) return false;
+    _nextIdCounter += 1;
+    final resolvedId = dependent.id.isNotEmpty
+        ? dependent.id
+        : 'dep-local-$_nextIdCounter';
+    final resolvedUid = dependent.dependentUid.isNotEmpty
+        ? dependent.dependentUid
+        : 'VABC-DEP-2026-$_nextIdCounter';
+    var nextDep = dependent.copyWith(
+      id: resolvedId,
+      dependentUid: resolvedUid,
+      guardianUserId: _liveUserId ?? '',
+      primaryPatientId: _livePatientRowId ?? '',
+    );
+
+    final uid = _liveUserId;
+    if (uid != null && !_isOfflineMode && repository != null) {
+      final saved = await repository!.upsertDependent(
+        guardianUserId: uid,
+        dependent: nextDep,
+        primaryPatientId: _livePatientRowId,
+      );
+      if (saved != null) {
+        nextDep = saved;
+      }
+    }
+
+    _dependents.add(nextDep);
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> updateDependent(FamilyDependent dependent) async {
+    final idx = _dependents.indexWhere((d) => d.id == dependent.id);
+    if (idx == -1) return;
+    var updated = dependent;
+    final uid = _liveUserId;
+    if (uid != null && !_isOfflineMode && repository != null) {
+      final saved = await repository!.upsertDependent(
+        guardianUserId: uid,
+        dependent: dependent,
+        primaryPatientId: _livePatientRowId,
+      );
+      if (saved != null) {
+        updated = saved;
+      }
+    }
+    _dependents[idx] = updated;
+    notifyListeners();
+  }
+
+  Future<void> removeDependent(String dependentId) async {
+    _dependents.removeWhere((d) => d.id == dependentId);
+    if (_activeDependentId == dependentId) {
+      _activeDependentId = null;
+    }
+    final uid = _liveUserId;
+    if (uid != null && !_isOfflineMode && repository != null) {
+      await repository!.deleteDependent(
+        guardianUserId: uid,
+        dependentId: dependentId,
+      );
+    }
     notifyListeners();
   }
 
@@ -1081,11 +1015,14 @@ class VabcAppState extends ChangeNotifier {
     _isDemoPreview = false;
     _isAppLocked = false;
     _biometricLockDemo = false;
-    _patient = _blankPatient;
-    _medicalInfo = _blankMedicalInfo;
+    _patient = VabcDemoFixtures.blankPatient;
+    _medicalInfo = VabcDemoFixtures.blankMedicalInfo;
     _appointments.clear();
     _notifications.clear();
     _pepDoses.clear();
+    _dependents.clear();
+    _activeDependentId = null;
+    _needsOnboardingPrompt = false;
     _completedOnboardingSteps.clear();
     _grantedPermissions.clear();
     _slotAvailabilityCache.clear();
@@ -1479,6 +1416,7 @@ class VabcAppState extends ChangeNotifier {
     required String dateLabel,
     required String timeSlot,
     String? dependentName,
+    String? dependentId,
     String? visitNote,
     DateTime? scheduledDate,
     bool autoSchedulePepFollowUps = false,
@@ -1600,6 +1538,7 @@ class VabcAppState extends ChangeNotifier {
                 startsAt: startsAt,
                 endsAt: endsAt,
                 patientRowId: _livePatientRowId,
+                dependentId: dependentId,
                 autoSchedulePepFollowUps: shouldAutoPep,
               ) ??
               Future<void>.value(),

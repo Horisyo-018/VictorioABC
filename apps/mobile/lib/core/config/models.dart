@@ -130,6 +130,8 @@ class PatientProfile {
     required this.municipality,
     required this.homeBranchCode,
     required this.homeBranchName,
+    this.authProvider = 'email',
+    this.profileCompleted = true,
   });
 
   final String patientUid;
@@ -140,6 +142,8 @@ class PatientProfile {
   final String municipality;
   final String homeBranchCode;
   final String homeBranchName;
+  final String authProvider;
+  final bool profileCompleted;
 
   PatientProfile copyWith({
     String? patientUid,
@@ -150,6 +154,8 @@ class PatientProfile {
     String? municipality,
     String? homeBranchCode,
     String? homeBranchName,
+    String? authProvider,
+    bool? profileCompleted,
   }) {
     return PatientProfile(
       patientUid: patientUid ?? this.patientUid,
@@ -160,6 +166,8 @@ class PatientProfile {
       municipality: municipality ?? this.municipality,
       homeBranchCode: homeBranchCode ?? this.homeBranchCode,
       homeBranchName: homeBranchName ?? this.homeBranchName,
+      authProvider: authProvider ?? this.authProvider,
+      profileCompleted: profileCompleted ?? this.profileCompleted,
     );
   }
 
@@ -172,6 +180,8 @@ class PatientProfile {
         'municipality': municipality,
         'homeBranchCode': homeBranchCode,
         'homeBranchName': homeBranchName,
+        'authProvider': authProvider,
+        'profileCompleted': profileCompleted,
       };
 
   factory PatientProfile.fromJson(Map<String, dynamic> json) {
@@ -184,6 +194,8 @@ class PatientProfile {
       municipality: (json['municipality'] ?? '').toString(),
       homeBranchCode: (json['homeBranchCode'] ?? 'VABC-BLW').toString(),
       homeBranchName: (json['homeBranchName'] ?? 'Baliwag').toString(),
+      authProvider: (json['authProvider'] ?? 'email').toString(),
+      profileCompleted: json['profileCompleted'] != false,
     );
   }
 }
@@ -838,6 +850,170 @@ class SiteSettings {
           (row['service_highlights'] as List<dynamic>? ?? const <dynamic>[])
               .map((e) => e.toString())
               .toList(),
+    );
+  }
+}
+
+/// Family or dependent profile managed under a guardian's Victorio ABC account.
+class FamilyDependent {
+  const FamilyDependent({
+    required this.id,
+    required this.dependentUid,
+    required this.fullName,
+    this.guardianUserId = '',
+    this.primaryPatientId = '',
+    this.relationship = 'Child',
+    this.dateOfBirth = '',
+    this.ageYears = 0,
+    this.sex = 'Male',
+    this.weightKg = 0.0,
+    this.bloodType = '',
+    this.allergies = const <String>[],
+    this.otherAllergiesNotes = '',
+    this.conditions = const <String>[],
+    this.currentMedications = 'None',
+    this.hasPriorRabiesVaccine = false,
+    this.lastTetanusShot = '',
+    this.avatarColor = '#0284C7',
+  });
+
+  final String id;
+  final String guardianUserId;
+  final String primaryPatientId;
+  final String dependentUid;
+  final String fullName;
+  final String relationship;
+  final String dateOfBirth;
+  final int ageYears;
+  final String sex;
+  final double weightKg;
+  final String bloodType;
+  final List<String> allergies;
+  final String otherAllergiesNotes;
+  final List<String> conditions;
+  final String currentMedications;
+  final bool hasPriorRabiesVaccine;
+  final String lastTetanusShot;
+  final String avatarColor;
+
+  String get allergiesDisplay {
+    final items = <String>[
+      ...allergies.where((a) => a != 'None Known'),
+      if (otherAllergiesNotes.trim().isNotEmpty) otherAllergiesNotes.trim(),
+    ];
+    return items.isEmpty ? 'None known' : items.join(', ');
+  }
+
+  PatientMedicalInfo toMedicalInfo({
+    required String emergencyContactName,
+    required String emergencyContactPhone,
+  }) {
+    return PatientMedicalInfo(
+      dateOfBirth: dateOfBirth,
+      ageYears: ageYears,
+      sex: sex,
+      weightKg: weightKg,
+      bloodType: bloodType,
+      emergencyContactName: emergencyContactName,
+      emergencyContactPhone: emergencyContactPhone,
+      allergies: allergies,
+      otherAllergiesNotes: otherAllergiesNotes,
+      hasPriorRabiesVaccine: hasPriorRabiesVaccine,
+      priorRabiesVaccineDetails: '',
+      lastTetanusShot: lastTetanusShot,
+      currentMedications: currentMedications,
+      conditions: conditions,
+    );
+  }
+
+  FamilyDependent copyWith({
+    String? id,
+    String? guardianUserId,
+    String? primaryPatientId,
+    String? dependentUid,
+    String? fullName,
+    String? relationship,
+    String? dateOfBirth,
+    int? ageYears,
+    String? sex,
+    double? weightKg,
+    String? bloodType,
+    List<String>? allergies,
+    String? otherAllergiesNotes,
+    List<String>? conditions,
+    String? currentMedications,
+    bool? hasPriorRabiesVaccine,
+    String? lastTetanusShot,
+    String? avatarColor,
+  }) {
+    return FamilyDependent(
+      id: id ?? this.id,
+      guardianUserId: guardianUserId ?? this.guardianUserId,
+      primaryPatientId: primaryPatientId ?? this.primaryPatientId,
+      dependentUid: dependentUid ?? this.dependentUid,
+      fullName: fullName ?? this.fullName,
+      relationship: relationship ?? this.relationship,
+      dateOfBirth: dateOfBirth ?? this.dateOfBirth,
+      ageYears: ageYears ?? this.ageYears,
+      sex: sex ?? this.sex,
+      weightKg: weightKg ?? this.weightKg,
+      bloodType: bloodType ?? this.bloodType,
+      allergies: allergies ?? this.allergies,
+      otherAllergiesNotes: otherAllergiesNotes ?? this.otherAllergiesNotes,
+      conditions: conditions ?? this.conditions,
+      currentMedications: currentMedications ?? this.currentMedications,
+      hasPriorRabiesVaccine:
+          hasPriorRabiesVaccine ?? this.hasPriorRabiesVaccine,
+      lastTetanusShot: lastTetanusShot ?? this.lastTetanusShot,
+      avatarColor: avatarColor ?? this.avatarColor,
+    );
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'id': id,
+        'guardian_user_id': guardianUserId,
+        'primary_patient_id': primaryPatientId,
+        'dependent_uid': dependentUid,
+        'full_name': fullName,
+        'relationship': relationship,
+        'date_of_birth': dateOfBirth,
+        'age_years': ageYears,
+        'sex': sex,
+        'weight_kg': weightKg,
+        'blood_type': bloodType,
+        'allergies': allergies,
+        'other_allergies_notes': otherAllergiesNotes,
+        'conditions': conditions,
+        'current_medications': currentMedications,
+        'has_prior_rabies_vaccine': hasPriorRabiesVaccine,
+        'last_tetanus_shot': lastTetanusShot,
+        'avatar_color': avatarColor,
+      };
+
+  factory FamilyDependent.fromSupabase(Map<String, dynamic> row) {
+    return FamilyDependent(
+      id: (row['id'] ?? '').toString(),
+      guardianUserId: (row['guardian_user_id'] ?? '').toString(),
+      primaryPatientId: (row['primary_patient_id'] ?? '').toString(),
+      dependentUid: (row['dependent_uid'] ?? '').toString(),
+      fullName: (row['full_name'] ?? '').toString(),
+      relationship: (row['relationship'] ?? 'Child').toString(),
+      dateOfBirth: (row['date_of_birth'] ?? '').toString(),
+      ageYears: (row['age_years'] as num?)?.toInt() ?? 0,
+      sex: (row['sex'] ?? 'Male').toString(),
+      weightKg: (row['weight_kg'] as num?)?.toDouble() ?? 0.0,
+      bloodType: (row['blood_type'] ?? '').toString(),
+      allergies: (row['allergies'] as List<dynamic>? ?? const <dynamic>[])
+          .map((e) => e.toString())
+          .toList(),
+      otherAllergiesNotes: (row['other_allergies_notes'] ?? '').toString(),
+      conditions: (row['conditions'] as List<dynamic>? ?? const <dynamic>[])
+          .map((e) => e.toString())
+          .toList(),
+      currentMedications: (row['current_medications'] ?? 'None').toString(),
+      hasPriorRabiesVaccine: row['has_prior_rabies_vaccine'] == true,
+      lastTetanusShot: (row['last_tetanus_shot'] ?? '').toString(),
+      avatarColor: (row['avatar_color'] ?? '#0284C7').toString(),
     );
   }
 }

@@ -11,9 +11,11 @@ import 'core/widgets/victorio_home_logo.dart';
 import 'features/appointments/book_visit_sheet.dart';
 import 'features/auth/auth_screen.dart';
 import 'features/branches/victorio_near_me_sheet.dart';
+import 'features/family/family_profile_switcher_sheet.dart';
 import 'features/home/home_screen.dart';
 import 'features/notifications/notifications_sheet.dart';
 import 'features/onboarding/app_guide_sheet.dart';
+import 'features/onboarding/complete_profile_sheet.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/qr_pass/qr_pass_screen.dart';
 import 'features/visits/visits_screen.dart';
@@ -23,11 +25,13 @@ class VictorioAbcApp extends StatefulWidget {
   const VictorioAbcApp({
     this.state,
     this.forcePhoneFrame = false,
+    this.skipLaunchSplash = false,
     super.key,
   });
 
   final VabcAppState? state;
   final bool forcePhoneFrame;
+  final bool skipLaunchSplash;
 
   @override
   State<VictorioAbcApp> createState() => _VictorioAbcAppState();
@@ -43,6 +47,8 @@ class _VictorioAbcAppState extends State<VictorioAbcApp>
   bool _playAuthMorph = false;
   bool _splashStarted = false;
   bool _wasBackgrounded = false;
+  bool _showLaunchSplash = false;
+  bool _onboardingPromptScheduled = false;
 
   VabcAppState get _state => widget.state ?? _ownedState;
 
@@ -54,13 +60,17 @@ class _VictorioAbcAppState extends State<VictorioAbcApp>
     _launchedAuthenticated = _state.isAuthenticated;
     _wasAuthenticated = _launchedAuthenticated;
     _playAuthMorph = !_launchedAuthenticated;
-    _splashDone = !_launchedAuthenticated;
+    _showLaunchSplash =
+        !_launchedAuthenticated && !widget.skipLaunchSplash && _state.isBootstrapping;
+    _splashDone = !_launchedAuthenticated && !_showLaunchSplash;
     _splashCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 550),
+      duration: Duration(milliseconds: _launchedAuthenticated ? 550 : 1850),
     )..addStatusListener((status) {
         if (status == AnimationStatus.completed && mounted && !_splashDone) {
-          setState(() => _splashDone = true);
+          if (!_state.isBootstrapping) {
+            setState(() => _splashDone = true);
+          }
         }
       });
     _state.addListener(_onAuthChanged);
@@ -71,7 +81,7 @@ class _VictorioAbcAppState extends State<VictorioAbcApp>
     super.didChangeDependencies();
     if (_splashStarted) return;
     _splashStarted = true;
-    if (_launchedAuthenticated) {
+    if (_launchedAuthenticated || _showLaunchSplash) {
       if (VabcMotion.reduceMotion(context)) {
         _splashCtrl.value = 1.0;
         _splashDone = true;
@@ -85,8 +95,27 @@ class _VictorioAbcAppState extends State<VictorioAbcApp>
     final nowAuth = _state.isAuthenticated;
     if (_wasAuthenticated && !nowAuth) {
       _playAuthMorph = false;
+      _onboardingPromptScheduled = false;
     }
     _wasAuthenticated = nowAuth;
+    if (_showLaunchSplash &&
+        !_splashDone &&
+        !_state.isBootstrapping &&
+        _splashCtrl.isCompleted &&
+        mounted) {
+      setState(() => _splashDone = true);
+    }
+    if (nowAuth &&
+        _state.needsOnboardingPrompt &&
+        !_onboardingPromptScheduled &&
+        mounted) {
+      _onboardingPromptScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_state.needsOnboardingPrompt) return;
+        _state.dismissOnboardingPrompt();
+        showCompleteProfileSheet(context, _state);
+      });
+    }
   }
 
   @override
@@ -153,18 +182,98 @@ class _VictorioAbcAppState extends State<VictorioAbcApp>
                                 key: const ValueKey<String>('shell'),
                                 child: PatientShell(state: _state),
                               )))
-                    : KeyedSubtree(
-                        key: const ValueKey<String>('auth'),
-                        child: AuthScreen(
-                          state: _state,
-                          playOpeningMorph: _playAuthMorph,
-                        ),
-                      ),
+                    : (!_splashDone
+                        ? KeyedSubtree(
+                            key: const ValueKey<String>('app-launch-splash'),
+                            child: _AppLaunchSplash(
+                              animation: _splashCtrl,
+                              isBootstrapping: _state.isBootstrapping,
+                            ),
+                          )
+                        : KeyedSubtree(
+                            key: const ValueKey<String>('auth'),
+                            child: AuthScreen(
+                              state: _state,
+                              playOpeningMorph: _playAuthMorph,
+                            ),
+                          )),
               ),
             ),
           ),
         );
       },
+    );
+  }
+}
+
+class _AppLaunchSplash extends StatelessWidget {
+  const _AppLaunchSplash({
+    required this.animation,
+    required this.isBootstrapping,
+  });
+
+  final Animation<double> animation;
+  final bool isBootstrapping;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = VabcColors.of(context);
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: VabcMotion.easeOut,
+    );
+
+    return Scaffold(
+      backgroundColor: p.canvas,
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 36),
+          child: AnimatedBuilder(
+            animation: curved,
+            builder: (context, _) {
+              final t = curved.value.clamp(0.0, 1.0);
+              final scale = 0.90 + (0.10 * t);
+              return Opacity(
+                opacity: t.clamp(0.2, 1.0),
+                child: Transform.scale(
+                  scale: scale,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      const VictorioHomeLogo(size: 108, elevated: true),
+                      const SizedBox(height: 18),
+                      Text(
+                        'Victorio Animal Bite Center',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.35,
+                              color: p.heading,
+                            ),
+                      ),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        width: 180,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: isBootstrapping && t >= 0.98 ? 0.92 : t,
+                            minHeight: 4,
+                            backgroundColor: p.surfaceSubtle,
+                            valueColor: const AlwaysStoppedAnimation<Color>(
+                              VabcColors.cerulean,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
     );
   }
 }
@@ -405,6 +514,17 @@ class PatientShell extends StatelessWidget {
                           ],
                         ),
                       ),
+                      _FrostedAppBarAction(
+                        tooltip: 'Switch profile',
+                        onTap: () =>
+                            showFamilyProfileSwitcherSheet(context, state),
+                        icon: Icon(
+                          CupertinoIcons.person_2,
+                          size: 18,
+                          color: p.heading,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
                       _FrostedAppBarAction(
                         tooltip: s.nearMeTooltip,
                         onTap: () => openVictorioNearMe(

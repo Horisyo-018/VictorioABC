@@ -25,6 +25,11 @@ import api from '../../lib/api';
 import { useBranch } from '../../context/BranchContext';
 import { WorkspaceSkeleton } from '../../components/ui/BufferLoader';
 import { AdminSiteContentManager } from '../../components/dashboard/AdminSiteContentManager';
+import { AdminInventoryTab } from '../../components/dashboard/admin/AdminInventoryTab';
+import {
+  AdminAuditTab,
+  AdminPartnerRequestsTab,
+} from '../../components/dashboard/admin/AdminPartnerAuditTabs';
 
 const DEFAULT_BRANCH_CONFIG = {
   pricing: {
@@ -1133,317 +1138,26 @@ export function AdminDashboardPage() {
       {/* =====================================================================
           VIEW 2: VACCINE & STOCK
          ===================================================================== */}
-      {activeTab === 'inventory' &&
-        (inventoryLoading && !inventoryData ? (
-          <WorkspaceSkeleton isDark={isDark} />
-        ) : (
-          <div className="space-y-6">
-            {/* 4-Card Cold-Chain KPI Strip */}
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <div className={`${cardClass} p-5`}>
-                <p className="text-xs font-bold uppercase tracking-wider opacity-65">
-                  Stock Valuation
-                </p>
-                <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
-                  {formatPhpCompact(inventoryData?.kpis?.stockValuation || 0)}
-                </p>
-                <p className="vco-mono mt-2 text-xs opacity-70">
-                  Wastage {inventoryData?.kpis?.wastageRatePct || 0}%
-                </p>
-              </div>
-              <div className={`${cardClass} p-5`}>
-                <p className="text-xs font-bold uppercase tracking-wider opacity-65">
-                  PVRV Vials
-                </p>
-                <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
-                  {inventoryData?.kpis?.pvrvVials || 0}
-                </p>
-                <p className="vco-mono mt-2 text-xs text-[#1B6B50]">FEFO tracked</p>
-              </div>
-              <div className={`${cardClass} p-5`}>
-                <p className="text-xs font-bold uppercase tracking-wider opacity-65">
-                  ERIG / HRIG Vials
-                </p>
-                <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
-                  {inventoryData?.kpis?.erigVials || 0}
-                </p>
-                <p className="vco-mono mt-2 text-xs text-[#904D00]">
-                  {inventoryData?.kpis?.lowStockBranches || 0} low-stock branch(es)
-                </p>
-              </div>
-              <div
-                className={`${cardClass} p-5 ${
-                  inventoryData?.kpis?.anyTempBreach ? 'border-[#BA1A1A]' : ''
-                }`}
-              >
-                <p className="text-xs font-bold uppercase tracking-wider opacity-65">
-                  Cold-Chain Temp
-                </p>
-                <p className="vco-display vco-num mt-2 text-[28px] font-bold sm:text-[36px]">
-                  {inventoryData?.kpis?.latestTempC !== null &&
-                  inventoryData?.kpis?.latestTempC !== undefined
-                    ? `${inventoryData.kpis.latestTempC}°C`
-                    : '—'}
-                </p>
-                <p
-                  className={`vco-mono mt-2 text-xs ${
-                    inventoryData?.kpis?.anyTempBreach ? 'text-[#BA1A1A]' : 'text-[#006D30]'
-                  }`}
-                >
-                  {inventoryData?.kpis?.anyTempBreach
-                    ? 'Temperature breach detected'
-                    : 'Target 2.0°C–8.0°C'}
-                </p>
-              </div>
-            </div>
-
-            {/* 12-Column Stock Matrix & Transfer Dispatch Split */}
-            <div className="grid gap-6 lg:grid-cols-12">
-              <div className="space-y-5 lg:col-span-8">
-                {/* Auto-Rebalance Suggestion Banner */}
-                {(inventoryData?.rebalanceSuggestions || []).length > 0 && (
-                  <div className="space-y-2.5 rounded-xl border border-[#904D00]/40 bg-[#904D00]/5 p-4">
-                    <p className="text-xs font-bold uppercase tracking-wider text-[#904D00]">
-                      Automated Inter-Branch Rebalance Suggestions
-                    </p>
-                    {inventoryData.rebalanceSuggestions.map((rec) => (
-                      <div
-                        key={rec.id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#C4C6CF] bg-white p-3"
-                      >
-                        <div className="text-xs">
-                          <p className="font-bold">
-                            {rec.from_branch_name} → {rec.to_branch_name} ({rec.recommended_vials}{' '}
-                            vials {rec.vaccine_name})
-                          </p>
-                          <p className="vco-mono opacity-75">
-                            Lot {rec.lot_number} · {rec.rationale}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDispatchForm({
-                              from_branch_id: rec.from_branch_id,
-                              to_branch_id: rec.to_branch_id,
-                              vaccine_name: rec.vaccine_name,
-                              lot_number: rec.lot_number,
-                              quantity_vials: rec.recommended_vials,
-                              notes: rec.rationale,
-                            });
-                            dispatchFormRef.current?.scrollIntoView({ behavior: 'smooth' });
-                          }}
-                          className="rounded-lg bg-[#00142F] px-3 py-1.5 text-xs font-bold text-white"
-                        >
-                          Load into transfer
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div className={`${cardClass} overflow-hidden`}>
-                  <div className="border-b border-[#C4C6CF]/70 px-5 py-4">
-                    <h2 className="vco-display text-lg font-bold">
-                      Branch Vaccine Stock Matrix
-                    </h2>
-                  </div>
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[640px] text-left text-sm">
-                      <thead className={`${bandClass} border-b border-[#C4C6CF]/70 text-[11px] font-bold uppercase`}>
-                        <tr>
-                          <th className="px-5 py-3">Branch</th>
-                          <th className="px-3 py-3 text-right">PVRV</th>
-                          <th className="px-3 py-3 text-right">ERIG</th>
-                          <th className="px-3 py-3 text-right">Tetanus</th>
-                          <th className="px-3 py-3">Next Expiry</th>
-                          <th className="px-3 py-3 text-right">14d Burn / Days Left</th>
-                          <th className="px-5 py-3 text-right">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#C4C6CF]/50">
-                        {(inventoryData?.matrix || []).map((row) => (
-                          <tr key={row.branch_id}>
-                            <td className="px-5 py-3 font-bold">{row.short_name}</td>
-                            <td className="vco-mono vco-num px-3 py-3 text-right">{row.pvrv_vials}</td>
-                            <td className="vco-mono vco-num px-3 py-3 text-right">{row.erig_vials}</td>
-                            <td className="vco-mono vco-num px-3 py-3 text-right">{row.tetanus_vials}</td>
-                            <td className="vco-mono px-3 py-3 text-xs">{row.next_expiry}</td>
-                            <td className="vco-mono vco-num px-3 py-3 text-right text-xs">
-                              {row.burn_14d_doses}d · {row.days_left !== null ? `${row.days_left}d left` : '—'}
-                            </td>
-                            <td className="px-5 py-3 text-right">
-                              <span
-                                className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                                  row.is_low_stock
-                                    ? 'bg-[#BA1A1A]/15 text-[#BA1A1A]'
-                                    : 'bg-[#A3EFCD] text-[#006D30]'
-                                }`}
-                              >
-                                {row.status}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </div>
-
-              {/* Right 4 Cols: Dispatch Stock Transfer Form */}
-              <div ref={dispatchFormRef} className={`${cardClass} p-5 lg:col-span-4`}>
-                <div className="flex items-center gap-2 border-b border-[#C4C6CF]/70 pb-3">
-                  <ArrowRightLeft className="h-4 w-4 text-[#1B6B50]" />
-                  <h2 className="vco-display text-lg font-bold">Dispatch Stock Transfer</h2>
-                </div>
-                <form onSubmit={handleDispatchTransfer} className="mt-4 space-y-3.5">
-                  <div>
-                    <label className="mb-1 block text-xs font-bold">From Branch</label>
-                    <select
-                      value={dispatchForm.from_branch_id}
-                      onChange={(e) =>
-                        setDispatchForm((p) => ({ ...p, from_branch_id: e.target.value }))
-                      }
-                      className={inputClass}
-                    >
-                      {activeBranchList.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.short_name || b.shortName}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-bold">To Branch</label>
-                    <select
-                      value={dispatchForm.to_branch_id}
-                      onChange={(e) =>
-                        setDispatchForm((p) => ({ ...p, to_branch_id: e.target.value }))
-                      }
-                      className={inputClass}
-                    >
-                      {activeBranchList.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.short_name || b.shortName}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-bold">Biologic / Vaccine</label>
-                    <input
-                      type="text"
-                      required
-                      value={dispatchForm.vaccine_name}
-                      onChange={(e) =>
-                        setDispatchForm((p) => ({ ...p, vaccine_name: e.target.value }))
-                      }
-                      className={inputClass}
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="mb-1 block text-xs font-bold">Lot #</label>
-                      <input
-                        type="text"
-                        placeholder="Optional FEFO"
-                        value={dispatchForm.lot_number}
-                        onChange={(e) =>
-                          setDispatchForm((p) => ({ ...p, lot_number: e.target.value }))
-                        }
-                        className={`${inputClass} vco-mono`}
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-bold">Quantity</label>
-                      <input
-                        type="number"
-                        min={1}
-                        required
-                        value={dispatchForm.quantity_vials}
-                        onChange={(e) =>
-                          setDispatchForm((p) => ({ ...p, quantity_vials: e.target.value }))
-                        }
-                        className={`${inputClass} vco-mono vco-num`}
-                      />
-                    </div>
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={dispatching}
-                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-[#00142F] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#0F294A] disabled:opacity-50"
-                  >
-                    <Syringe className="h-4 w-4" />
-                    <span>{dispatching ? 'Dispatching...' : 'Dispatch transfer'}</span>
-                  </button>
-                </form>
-              </div>
-            </div>
-
-            {/* Recent Inter-Branch Transfers Ledger with Mark Received */}
-            <div className={`${cardClass} overflow-hidden`}>
-              <div className="border-b border-[#C4C6CF]/70 px-5 py-4">
-                <h2 className="vco-display text-lg font-bold">
-                  Recent Inter-Branch Transfers Ledger
-                </h2>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[680px] text-left text-sm">
-                  <thead className={`${bandClass} border-b border-[#C4C6CF]/70 text-[11px] font-bold uppercase`}>
-                    <tr>
-                      <th className="px-5 py-3">Transfer ID</th>
-                      <th className="px-4 py-3">Route</th>
-                      <th className="px-4 py-3">Item &amp; Qty</th>
-                      <th className="px-4 py-3">Dispatched</th>
-                      <th className="px-5 py-3 text-right">Status / Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#C4C6CF]/50">
-                    {(inventoryData?.transfers || []).length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="px-5 py-8 text-center text-xs opacity-70">
-                          No stock transfers recorded in public.stock_transfers yet.
-                        </td>
-                      </tr>
-                    ) : (
-                      inventoryData.transfers.map((tr) => (
-                        <tr key={tr.id}>
-                          <td className="vco-mono px-5 py-3 text-xs">{String(tr.id).slice(0, 8)}</td>
-                          <td className="px-4 py-3 font-bold">
-                            {tr.from_branch_id} → {tr.to_branch_id}
-                          </td>
-                          <td className="vco-mono px-4 py-3 text-xs">
-                            {tr.vaccine_name} ({tr.lot_number}) · {tr.quantity_vials} vials
-                          </td>
-                          <td className="vco-mono px-4 py-3 text-xs">
-                            {formatDateTime(tr.dispatched_at)}
-                          </td>
-                          <td className="px-5 py-3 text-right">
-                            {tr.status === 'in_transit' ? (
-                              <button
-                                type="button"
-                                disabled={receivingId === tr.id}
-                                onClick={() => handleMarkTransferReceived(tr.id)}
-                                className="rounded-lg bg-[#1B6B50] px-3 py-1 text-xs font-bold text-white disabled:opacity-50"
-                              >
-                                {receivingId === tr.id ? 'Updating...' : 'Mark received'}
-                              </button>
-                            ) : (
-                              <span className="rounded-full bg-[#A3EFCD] px-2.5 py-0.5 text-[11px] font-bold text-[#006D30]">
-                                {tr.status}
-                              </span>
-                            )}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        ))}
+      {activeTab === 'inventory' && (
+        <AdminInventoryTab
+          isDark={isDark}
+          cardClass={cardClass}
+          bandClass={bandClass}
+          inputClass={inputClass}
+          inventoryLoading={inventoryLoading}
+          inventoryData={inventoryData}
+          activeBranchList={activeBranchList}
+          dispatchFormRef={dispatchFormRef}
+          dispatchForm={dispatchForm}
+          setDispatchForm={setDispatchForm}
+          dispatching={dispatching}
+          handleDispatchTransfer={handleDispatchTransfer}
+          receivingId={receivingId}
+          handleMarkTransferReceived={handleMarkTransferReceived}
+          formatPhpCompact={formatPhpCompact}
+          formatDateTime={formatDateTime}
+        />
+      )}
 
       {/* =====================================================================
           VIEW 3: STAFF & ROLES
@@ -1959,230 +1673,41 @@ export function AdminDashboardPage() {
           VIEW 6: PARTNER REQUESTS (APPROVAL & GMAIL CREDENTIALS DELIVERY)
          ===================================================================== */}
       {activeTab === 'partner_requests' && (
-        <div className="space-y-5">
-          <div className={`${cardClass} flex flex-wrap items-center justify-between gap-3 p-4`}>
-            <div className="flex flex-wrap gap-1.5">
-              {[
-                { id: 'pending', label: 'Pending' },
-                { id: 'approved', label: 'Approved' },
-                { id: 'rejected', label: 'Rejected' },
-                { id: 'all', label: 'All' },
-              ].map(({ id, label }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setPartnerReqFilter(id)}
-                  className={`rounded-lg px-3.5 py-1.5 text-xs font-bold vco-transition ${
-                    partnerReqFilter === id ? 'bg-[#00142F] text-white' : 'bg-[#F5F3F6]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={fetchPartnerRequests}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#C4C6CF] px-3 py-1.5 text-xs font-bold hover:bg-[#F5F3F6]"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${partnerReqLoading ? 'animate-spin' : ''}`} />
-              <span>Refresh</span>
-            </button>
-          </div>
-
-          <div className={`${cardClass} overflow-hidden`}>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[880px] text-left text-sm">
-                <thead className={`${bandClass} border-b border-[#C4C6CF]/70 text-[11px] font-bold uppercase`}>
-                  <tr>
-                    <th className="px-5 py-3">Applicant &amp; Gmail</th>
-                    <th className="px-4 py-3">Type</th>
-                    <th className="px-4 py-3">Branch / Area</th>
-                    <th className="px-4 py-3">PRC License</th>
-                    <th className="px-4 py-3">Message</th>
-                    <th className="px-4 py-3">Submitted</th>
-                    <th className="px-5 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#C4C6CF]/50">
-                  {partnerRequests.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="px-5 py-8 text-center text-xs opacity-70">
-                        {partnerReqLoading
-                          ? 'Loading partner requests...'
-                          : `No ${partnerReqFilter} partner applications found.`}
-                      </td>
-                    </tr>
-                  ) : (
-                    partnerRequests.map((app) => (
-                      <tr key={app.id}>
-                        <td className="px-5 py-3.5">
-                          <p className="font-bold">{app.full_name}</p>
-                          <p className="vco-mono text-xs opacity-75">{app.gmail}</p>
-                          <p className="vco-mono text-[11px] opacity-65">{app.phone}</p>
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <span className="rounded-full bg-[#00142F]/10 px-2.5 py-0.5 text-[11px] font-bold uppercase text-[#00142F]">
-                            {app.partner_type}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3.5 text-xs">
-                          {app.preferred_branch_name || app.proposed_location || 'Any Branch'}
-                        </td>
-                        <td className="vco-mono px-4 py-3.5 text-xs">
-                          {app.prc_license_number || '—'}
-                        </td>
-                        <td className="max-w-[220px] truncate px-4 py-3.5 text-xs opacity-80" title={app.message || ''}>
-                          {app.message || '—'}
-                        </td>
-                        <td className="vco-mono px-4 py-3.5 text-xs">
-                          {formatDateTime(app.created_at)}
-                        </td>
-                        <td className="px-5 py-3.5 text-right">
-                          {app.status === 'pending' ? (
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => openApproveModal(app)}
-                                className="rounded-lg bg-[#1B6B50] px-3 py-1.5 text-xs font-bold text-white hover:opacity-90"
-                              >
-                                Approve &amp; Create Account
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setRejectingApp(app);
-                                  setRejectNotes('');
-                                }}
-                                className="rounded-lg border border-[#BA1A1A]/40 px-2.5 py-1.5 text-xs font-bold text-[#BA1A1A] hover:bg-[#BA1A1A]/10"
-                              >
-                                Reject
-                              </button>
-                            </div>
-                          ) : (
-                            <span
-                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
-                                app.status === 'approved'
-                                  ? 'bg-[#A3EFCD] text-[#006D30]'
-                                  : 'bg-[#BA1A1A]/15 text-[#BA1A1A]'
-                              }`}
-                            >
-                              {app.status}
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
+        <AdminPartnerRequestsTab
+          cardClass={cardClass}
+          bandClass={bandClass}
+          partnerReqFilter={partnerReqFilter}
+          setPartnerReqFilter={setPartnerReqFilter}
+          fetchPartnerRequests={fetchPartnerRequests}
+          partnerReqLoading={partnerReqLoading}
+          partnerRequests={partnerRequests}
+          openApproveModal={openApproveModal}
+          setRejectingApp={setRejectingApp}
+          setRejectNotes={setRejectNotes}
+          formatDateTime={formatDateTime}
+        />
       )}
 
       {/* =====================================================================
           VIEW 5: AUDIT LOG
          ===================================================================== */}
       {activeTab === 'audit' && (
-        <div className={`${cardClass} overflow-hidden`}>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#C4C6CF]/70 px-5 py-4">
-            <div>
-              <h2 className="vco-display text-lg font-bold">Immutable Audit Log</h2>
-              <p className="text-xs opacity-70">
-                Append-only financial, stock transfer, staff, and CMS audit trail
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 opacity-60" />
-                <input
-                  type="text"
-                  placeholder="Search keyword..."
-                  value={auditSearch}
-                  onChange={(e) => setAuditSearch(e.target.value)}
-                  className="rounded-lg border border-[#C4C6CF] bg-white py-1.5 pl-8 pr-3 text-xs text-[#00142F]"
-                />
-              </div>
-              <select
-                value={auditBranchFilter}
-                onChange={(e) => setAuditBranchFilter(e.target.value)}
-                className="rounded-lg border border-[#C4C6CF] bg-white px-2.5 py-1.5 text-xs font-bold text-[#00142F]"
-              >
-                <option value="all">All Branches</option>
-                {activeBranchList.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.short_name || b.shortName}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={auditActionFilter}
-                onChange={(e) => setAuditActionFilter(e.target.value)}
-                className="rounded-lg border border-[#C4C6CF] bg-white px-2.5 py-1.5 text-xs font-bold text-[#00142F]"
-              >
-                <option value="ALL">All Actions</option>
-                <option value="STOCK">Stock Transfers</option>
-                <option value="STAFF">Staff Changes</option>
-                <option value="BRANCH">Branch Changes</option>
-                <option value="SITE">CMS / Settings</option>
-              </select>
-              <button
-                type="button"
-                onClick={fetchAuditLogs}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#C4C6CF] px-2.5 py-1.5 text-xs font-bold"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${auditLoading ? 'animate-spin' : ''}`} />
-                <span>Refresh</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleExportAuditCsv}
-                className="inline-flex items-center gap-1 rounded-lg bg-[#00142F] px-3 py-1.5 text-xs font-bold text-white"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>Export CSV report</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[780px] text-left text-sm">
-              <thead className={`${bandClass} border-b border-[#C4C6CF]/70 text-[11px] font-bold uppercase`}>
-                <tr>
-                  <th className="px-5 py-3">Timestamp</th>
-                  <th className="px-4 py-3">Branch</th>
-                  <th className="px-4 py-3">Actor</th>
-                  <th className="px-4 py-3">Action</th>
-                  <th className="px-4 py-3">Entity</th>
-                  <th className="px-5 py-3">Reason</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#C4C6CF]/50">
-                {auditLogs.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-5 py-8 text-center text-xs opacity-70">
-                      {auditLoading ? 'Loading audit logs...' : 'No audit log entries found.'}
-                    </td>
-                  </tr>
-                ) : (
-                  auditLogs.map((log) => (
-                    <tr key={log.id}>
-                      <td className="vco-mono px-5 py-3 text-xs">{formatDateTime(log.created_at)}</td>
-                      <td className="px-4 py-3 text-xs font-bold">{log.branch_id || 'Global'}</td>
-                      <td className="px-4 py-3 text-xs">{log.actor_name || log.actor_email || 'System'}</td>
-                      <td className="vco-mono px-4 py-3 text-xs font-medium">{log.action}</td>
-                      <td className="vco-mono px-4 py-3 text-xs opacity-75">
-                        {log.entity_type || '—'} {log.entity_id ? `#${String(log.entity_id).slice(0, 8)}` : ''}
-                      </td>
-                      <td className="px-5 py-3 text-xs opacity-85">{log.reason || log.summary || '—'}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <AdminAuditTab
+          cardClass={cardClass}
+          bandClass={bandClass}
+          auditSearch={auditSearch}
+          setAuditSearch={setAuditSearch}
+          auditBranchFilter={auditBranchFilter}
+          setAuditBranchFilter={setAuditBranchFilter}
+          auditActionFilter={auditActionFilter}
+          setAuditActionFilter={setAuditActionFilter}
+          activeBranchList={activeBranchList}
+          fetchAuditLogs={fetchAuditLogs}
+          auditLoading={auditLoading}
+          handleExportAuditCsv={handleExportAuditCsv}
+          auditLogs={auditLogs}
+          formatDateTime={formatDateTime}
+        />
       )}
 
       {/* =====================================================================

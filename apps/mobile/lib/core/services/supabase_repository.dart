@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/models.dart';
@@ -22,6 +23,7 @@ class PatientCloudBundle {
     this.appointments,
     this.pepDoses,
     this.notifications,
+    this.dependents,
     this.pepRemindersEnabled,
     this.reminderLeadTime,
     this.marketingOptIn,
@@ -34,6 +36,7 @@ class PatientCloudBundle {
   final List<ClinicAppointment>? appointments;
   final List<PepDose>? pepDoses;
   final List<AppNotification>? notifications;
+  final List<FamilyDependent>? dependents;
   final bool? pepRemindersEnabled;
   final String? reminderLeadTime;
   final bool? marketingOptIn;
@@ -47,6 +50,36 @@ class SupabaseRepository {
   final SupabaseClient _client;
 
   User? get currentUser => _client.auth.currentUser;
+
+  Stream<AuthState> get onAuthStateChange => _client.auth.onAuthStateChange;
+
+  static const String _oauthRedirectUri = 'io.supabase.victorioabc://login-callback';
+
+  Future<bool> signInWithGoogle() async {
+    try {
+      return await _client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: kIsWeb ? null : _oauthRedirectUri,
+        authScreenLaunchMode: LaunchMode.externalApplication,
+      );
+    } catch (error, stack) {
+      AppLogger.capture(error, stack, tag: 'SupabaseRepository.signInWithGoogle');
+      return false;
+    }
+  }
+
+  Future<bool> signInWithApple() async {
+    try {
+      return await _client.auth.signInWithOAuth(
+        OAuthProvider.apple,
+        redirectTo: kIsWeb ? null : _oauthRedirectUri,
+        authScreenLaunchMode: LaunchMode.externalApplication,
+      );
+    } catch (error, stack) {
+      AppLogger.capture(error, stack, tag: 'SupabaseRepository.signInWithApple');
+      return false;
+    }
+  }
 
   /// Public read from `public.branches` synced with Admin CMS.
   Future<List<ClinicBranch>?> fetchActiveBranches() async {
@@ -309,6 +342,9 @@ class SupabaseRepository {
               .toString(),
           homeBranchCode: matchedBranch.code,
           homeBranchName: matchedBranch.name,
+          authProvider:
+              (patientRow?['auth_provider'] ?? 'email').toString(),
+          profileCompleted: patientRow?['profile_completed'] != false,
         );
 
         if (patientRow != null) {
@@ -434,6 +470,8 @@ class SupabaseRepository {
         }
       }
 
+      final dependents = await fetchDependents(userId);
+
       return PatientCloudBundle(
         profile: loadedProfile,
         medicalInfo: loadedMedical,
@@ -441,6 +479,7 @@ class SupabaseRepository {
         appointments: appointments,
         pepDoses: pepDoses,
         notifications: notifications,
+        dependents: dependents,
         pepRemindersEnabled: patientRow?['pep_reminders_enabled'] as bool?,
         reminderLeadTime: patientRow?['reminder_lead_time']?.toString(),
         marketingOptIn: patientRow?['marketing_opt_in'] as bool?,
@@ -605,6 +644,7 @@ class SupabaseRepository {
     required DateTime startsAt,
     required DateTime endsAt,
     String? patientRowId,
+    String? dependentId,
     bool autoSchedulePepFollowUps = false,
   }) async {
     try {
@@ -618,6 +658,8 @@ class SupabaseRepository {
           'p_starts_at': startsAt.toUtc().toIso8601String(),
           'p_ends_at': endsAt.toUtc().toIso8601String(),
           'p_dependent_name': appointment.dependentName,
+          if (dependentId != null && dependentId.isNotEmpty)
+            'p_dependent_id': dependentId,
           'p_visit_note': appointment.visitNote,
           'p_auto_schedule_pep': autoSchedulePepFollowUps,
         },
@@ -884,6 +926,129 @@ class SupabaseRepository {
         stack,
         tag: 'SupabaseRepository.unsubscribeRealtime',
       );
+    }
+  }
+
+  Future<List<FamilyDependent>?> fetchDependents(String guardianUserId) async {
+    try {
+      final rows = await _client
+          .from('patient_dependents')
+          .select()
+          .eq('guardian_user_id', guardianUserId)
+          .order('created_at', ascending: true);
+      return (rows as List<dynamic>)
+          .whereType<Map<String, dynamic>>()
+          .map(FamilyDependent.fromSupabase)
+          .toList();
+    } catch (error, stack) {
+      AppLogger.capture(error, stack, tag: 'SupabaseRepository.fetchDependents');
+      return null;
+    }
+  }
+
+  Future<FamilyDependent?> upsertDependent({
+    required String guardianUserId,
+    required FamilyDependent dependent,
+    String? primaryPatientId,
+  }) async {
+    try {
+      final payload = <String, dynamic>{
+        if (dependent.id.isNotEmpty && !dependent.id.startsWith('dep-'))
+          'id': dependent.id,
+        'guardian_user_id': guardianUserId,
+        if (primaryPatientId != null && primaryPatientId.isNotEmpty)
+          'primary_patient_id': primaryPatientId,
+        'dependent_uid': dependent.dependentUid,
+        'full_name': dependent.fullName,
+        'relationship': dependent.relationship,
+        'date_of_birth': dependent.dateOfBirth,
+        'age_years': dependent.ageYears,
+        'sex': dependent.sex,
+        'weight_kg': dependent.weightKg,
+        'blood_type': dependent.bloodType,
+        'allergies': dependent.allergies,
+        'other_allergies_notes': dependent.otherAllergiesNotes,
+        'conditions': dependent.conditions,
+        'current_medications': dependent.currentMedications,
+        'has_prior_rabies_vaccine': dependent.hasPriorRabiesVaccine,
+        'last_tetanus_shot': dependent.lastTetanusShot,
+        'avatar_color': dependent.avatarColor,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      };
+      final row = await _client
+          .from('patient_dependents')
+          .upsert(payload, onConflict: 'dependent_uid')
+          .select()
+          .single();
+      return FamilyDependent.fromSupabase(row);
+    } catch (error, stack) {
+      AppLogger.capture(error, stack, tag: 'SupabaseRepository.upsertDependent');
+      return null;
+    }
+  }
+
+  Future<bool> deleteDependent({
+    required String guardianUserId,
+    required String dependentId,
+  }) async {
+    try {
+      await _client
+          .from('patient_dependents')
+          .delete()
+          .eq('guardian_user_id', guardianUserId)
+          .eq('id', dependentId);
+      return true;
+    } catch (error, stack) {
+      AppLogger.capture(error, stack, tag: 'SupabaseRepository.deleteDependent');
+      return false;
+    }
+  }
+
+  Future<bool> markPatientProfileCompleted({
+    required String userId,
+    required PatientProfile profile,
+    required PatientMedicalInfo medical,
+    required String branchId,
+  }) async {
+    try {
+      await _client.from('patients').upsert(
+        <String, dynamic>{
+          'user_id': userId,
+          'patient_uid': profile.patientUid,
+          'branch_id': branchId,
+          'full_name': profile.fullName,
+          'phone': profile.phone,
+          'email': profile.email,
+          'barangay': profile.barangay,
+          'municipality': profile.municipality,
+          'date_of_birth': medical.dateOfBirth,
+          'age_years': medical.ageYears,
+          'sex': medical.sex,
+          'weight_kg': medical.weightKg,
+          'blood_type': medical.bloodType,
+          'emergency_contact_name': medical.emergencyContactName,
+          'emergency_contact_phone': medical.emergencyContactPhone,
+          'allergies': medical.allergies,
+          'other_allergies_notes': medical.otherAllergiesNotes,
+          'has_prior_rabies_vaccine': medical.hasPriorRabiesVaccine,
+          'prior_rabies_vaccine_details': medical.priorRabiesVaccineDetails,
+          'last_tetanus_shot': medical.lastTetanusShot,
+          'current_medications': medical.currentMedications,
+          'conditions': medical.conditions,
+          'auth_provider': profile.authProvider,
+          'profile_completed': true,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        },
+        onConflict: 'user_id',
+      );
+      return true;
+    } catch (error, stack) {
+      AppLogger.capture(
+        error,
+        stack,
+        tag: 'SupabaseRepository.markPatientProfileCompleted',
+      );
+      return false;
     }
   }
 

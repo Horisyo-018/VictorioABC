@@ -12,6 +12,8 @@ import '../../core/widgets/vabc_card.dart';
 import '../../core/widgets/victorio_home_logo.dart';
 import '../appointments/book_visit_sheet.dart';
 import '../branches/victorio_near_me_sheet.dart';
+import '../family/family_profile_switcher_sheet.dart';
+import '../onboarding/complete_profile_sheet.dart';
 import '../profile/profile_screen.dart';
 
 /// Patient Home Dashboard: 3 focused chunks following Miller's & Hick's Laws.
@@ -60,9 +62,23 @@ class HomeScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${patient.patientUid} · ${patient.homeBranchCode} ${patient.homeBranchName}',
+                      '${state.activeProfileUid} · ${patient.homeBranchCode} ${patient.homeBranchName}',
                       style: VabcTheme.monoIdStyleOf(context)
                           .copyWith(fontSize: 12.5),
+                    ),
+                    const SizedBox(height: 6),
+                    TactilePress(
+                      onTap: () =>
+                          showFamilyProfileSwitcherSheet(context, state),
+                      semanticButton: true,
+                      semanticLabel: 'Switch active patient profile',
+                      child: InlineStatusLabel(
+                        label: state.activeDependent != null
+                            ? '${state.activeProfileName} (${state.activeDependent!.relationship})'
+                            : 'Viewing: ${state.activeProfileName}',
+                        color: p.ceruleanText,
+                        icon: CupertinoIcons.person_2_fill,
+                      ),
                     ),
                   ],
                 ),
@@ -70,6 +86,56 @@ class HomeScreen extends StatelessWidget {
             ],
           ),
         ),
+        if (state.isProfileIncomplete) ...<Widget>[
+          const SizedBox(height: 12),
+          TactilePress(
+            onTap: () => showCompleteProfileSheet(context, state),
+            semanticButton: true,
+            semanticLabel: 'Complete your patient profile',
+            child: AccentInfoStrip(
+              accentColor: p.cat2Fg,
+              backgroundColor: p.cat2Bg,
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    CupertinoIcons.exclamationmark_circle_fill,
+                    size: 18,
+                    color: p.cat2Fg,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          'Complete your patient profile',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: p.cat2Fg,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Add mobile number, DOB, and emergency contact for faster QR check-in.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: p.heading,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    CupertinoIcons.chevron_forward,
+                    size: 16,
+                    color: p.cat2Fg,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
         if (announcement.isNotEmpty) ...<Widget>[
           const SizedBox(height: 12),
           AccentInfoStrip(

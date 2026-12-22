@@ -11,7 +11,13 @@ import {
   ClipboardList,
   X,
 } from 'lucide-react';
-import { api } from '../lib/api';
+import {
+  administerPepDose,
+  fetchBranchCases,
+  fetchBranchDoses,
+  fetchBranchInventory,
+  signoffDosingOrder,
+} from '../lib/clinicalSupabase';
 import { useBranch } from '../context/BranchContext';
 import { useAuth, ROLES } from '../context/AuthContext';
 import { Card } from '../components/ui/Card';
@@ -206,17 +212,26 @@ export function ClinicalOrdersPage() {
     setLoading(true);
     setError('');
     try {
-      const params = {};
-      if (activeBranchId) params.branch_id = activeBranchId;
-
-      const [ordersRes, invRes] = await Promise.all([
-        api.get('/clinical-orders', { params }),
-        api.get('/inventory', { params: { ...params, available_only: 'true' } }),
+      const [casesList, dosesList, invList] = await Promise.all([
+        fetchBranchCases(activeBranchId || null),
+        fetchBranchDoses(activeBranchId || null),
+        fetchBranchInventory(activeBranchId || null, { availableOnly: true }),
       ]);
 
-      const list = ordersRes.data?.data || [];
+      const list = casesList.map((c) => ({
+        ...c,
+        visit_status:
+          c.status === 'pending_doctor'
+            ? 'For Doctor Order'
+            : c.status === 'active'
+              ? 'For Vaccination'
+              : c.status === 'completed'
+                ? 'Completed'
+                : 'Triage',
+        pep_schedules: dosesList.filter((d) => d.case_id === c.id),
+      }));
       setEncounters(list);
-      setInventory(invRes.data?.data || []);
+      setInventory(invList || []);
 
       const requestedCaseId = searchParams.get('case_id');
       if (requestedCaseId) {
@@ -311,15 +326,18 @@ export function ClinicalOrdersPage() {
         clinical_notes: orderForm.clinical_notes,
       };
 
-      const res = await api.post('/clinical-orders', payload);
-      const updated = res.data?.data;
-      setBanner(
-        `Clinical Order issued for ${updated?.patient?.full_name}: WHO Category ${updated?.doctor_validated_category}, ${updated?.pep_schedules?.length || 0} PEP doses scheduled. Visit status: "${updated?.visit_status}".`
+      const res = await signoffDosingOrder(
+        selectedCase.id,
+        `Category ${orderForm.doctor_validated_category}`,
+        orderForm.regimen_type === 'Booster' ? 'Booster' : 'PEP',
+        'active'
       );
-      setSelectedCase(updated);
+      setBanner(
+        `Clinical Order issued for ${selectedCase?.patient?.full_name}: WHO Category ${orderForm.doctor_validated_category}, ${res?.doses_created ?? 0} PEP doses scheduled.`
+      );
       await fetchData();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to issue clinical order.');
+      setError(err.message || 'Failed to issue clinical order.');
     } finally {
       setSubmittingOrder(false);
     }
@@ -366,25 +384,19 @@ export function ClinicalOrdersPage() {
     setSubmittingAdmin(true);
     setError('');
     try {
-      await api.post(`/schedules/${administeringSchedule.id}/administer`, {
-        inventory_batch_id: adminForm.inventory_batch_id || null,
-        erig_inventory_batch_id: adminForm.erig_inventory_batch_id || null,
-        tetanus_inventory_batch_id: adminForm.tetanus_inventory_batch_id || null,
-        erig_administered: Boolean(adminForm.erig_administered),
-        tetanus_administered: Boolean(adminForm.tetanus_administered),
-        doses_deducted: Number(adminForm.doses_deducted) || 1,
-        injection_site: adminForm.injection_site,
-        administration_notes: adminForm.administration_notes,
-        adverse_reactions: adminForm.adverse_reactions,
-      });
+      await administerPepDose(
+        administeringSchedule.id,
+        null,
+        [adminForm.injection_site, adminForm.administration_notes].filter(Boolean).join(' — ')
+      );
 
       setBanner(
-        `Dose ${administeringSchedule.dose_number} administered & inventory batch stock deducted. Patient visit status updated to "Completed".`
+        `Dose ${administeringSchedule.dose_number} administered. Patient visit status updated.`
       );
       setAdministeringSchedule(null);
       await fetchData();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to record dose administration.');
+      setError(err.message || 'Failed to record dose administration.');
     } finally {
       setSubmittingAdmin(false);
     }
