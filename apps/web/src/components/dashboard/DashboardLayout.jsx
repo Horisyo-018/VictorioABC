@@ -38,12 +38,14 @@ import {
   HeartHandshake,
   Inbox,
   Send,
+  MapPin,
 } from 'lucide-react';
 import {
   useAuth,
   ROLES,
   getRoleHome,
   CLINICAL_MODE_STORAGE_KEY,
+  BRANCH_REROUTE_SESSION_KEY,
 } from '../../context/AuthContext';
 import { useBranch } from '../../context/BranchContext';
 import { getBranchBySlug, formatBranchLabel } from '../../config/branches';
@@ -730,6 +732,62 @@ export function DashboardLayout() {
 
   const isClinicalRole =
     role === ROLES.NURSE || role === ROLES.DOCTOR || role === ROLES.FRANCHISE;
+
+  const [branchRerouteBanner, setBranchRerouteBanner] = useState(null);
+
+  useEffect(() => {
+    if (!isClinicalRole) {
+      setBranchRerouteBanner(null);
+      return;
+    }
+
+    if (location.state?.branchRerouted && location.state?.toBranchName) {
+      setBranchRerouteBanner({
+        fromBranchName: location.state.fromBranchName || 'another branch',
+        toBranchName: location.state.toBranchName,
+      });
+      if (typeof window !== 'undefined') {
+        try {
+          window.sessionStorage.removeItem(BRANCH_REROUTE_SESSION_KEY);
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      return;
+    }
+
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.sessionStorage.getItem(BRANCH_REROUTE_SESSION_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          window.sessionStorage.removeItem(BRANCH_REROUTE_SESSION_KEY);
+          if (parsed?.branchRerouted && parsed?.toBranchName) {
+            setBranchRerouteBanner({
+              fromBranchName: parsed.fromBranchName || 'another branch',
+              toBranchName: parsed.toBranchName,
+            });
+          }
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }, [isClinicalRole, location.state]);
+
+  const handleDismissRerouteBanner = useCallback(() => {
+    setBranchRerouteBanner(null);
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.removeItem(BRANCH_REROUTE_SESSION_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    if (location.state?.branchRerouted) {
+      navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    }
+  }, [location.pathname, location.search, location.state, navigate]);
   const effectiveRoleKey = isClinicalRole
     ? clinicalMode === 'doctor'
       ? ROLES.DOCTOR
@@ -1278,6 +1336,49 @@ export function DashboardLayout() {
 
         {/* Focused Single-View Workspace Area */}
         <main className="relative min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+          {/* Stage 2 Dismissible Branch Reroute Confirmation Banner (Non-Admin Staff Only) */}
+          {isClinicalRole && branchRerouteBanner && (
+            <div
+              role="status"
+              data-testid="branch-reroute-banner"
+              className={`mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs transition-colors ${
+                isDark
+                  ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-100'
+                  : 'border-[#1B6B50]/35 bg-[#EAFBF8] text-[#00142F]'
+              }`}
+            >
+              <div className="flex items-start gap-2.5 sm:items-center">
+                <div
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                    isDark ? 'bg-emerald-500/20 text-emerald-300' : 'bg-[#1B6B50]/15 text-[#1B6B50]'
+                  }`}
+                >
+                  <MapPin className="h-4 w-4" />
+                </div>
+                <p className="leading-snug">
+                  <strong className="font-extrabold">
+                    Location switched to {branchRerouteBanner.toBranchName}
+                  </strong>{' '}
+                  — You signed in from{' '}
+                  <span className="font-bold">{branchRerouteBanner.fromBranchName}</span>, so your
+                  workspace was automatically rerouted to your assigned branch.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleDismissRerouteBanner}
+                className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-[11px] font-bold transition ${
+                  isDark
+                    ? 'border-emerald-400/30 bg-emerald-900/40 text-emerald-100 hover:bg-emerald-800/50'
+                    : 'border-[#1B6B50]/30 bg-white text-[#00142F] hover:bg-[#F5F3F6]'
+                }`}
+              >
+                <X className="h-3.5 w-3.5" />
+                <span>Dismiss</span>
+              </button>
+            </div>
+          )}
+
           {/* First-Login Prompt Banner when profile.must_change_password === true */}
           {profile?.must_change_password && activeTab !== 'settings' && (
             <div

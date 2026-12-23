@@ -27,6 +27,7 @@ export const ROLE_HOME_PATHS = Object.freeze({
 export const THEME_STORAGE_KEY = 'victorio_abc_dashboard_theme';
 export const NOTIF_PREFS_STORAGE_KEY = 'victorio_abc_notification_prefs';
 export const CLINICAL_MODE_STORAGE_KEY = 'victorio_abc_clinical_mode';
+export const BRANCH_REROUTE_SESSION_KEY = 'victorio_abc_branch_reroute_notice';
 
 /** Post-login landing route for authorized staff roles. */
 export function getRoleHome(role) {
@@ -64,6 +65,7 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState(null);
   const [bufferMessage, setBufferMessage] = useState(null);
+  const [bufferSubmessage, setBufferSubmessage] = useState(null);
 
   const [dashboardTheme, setDashboardTheme] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -149,7 +151,9 @@ export function AuthProvider({ children }) {
       }
     }
     if (
-      (loadedProfile.role === ROLES.DOCTOR || loadedProfile.role === ROLES.NURSE) &&
+      (loadedProfile.role === ROLES.DOCTOR ||
+        loadedProfile.role === ROLES.NURSE ||
+        loadedProfile.role === ROLES.FRANCHISE) &&
       loadedProfile.branch_id &&
       typeof window !== 'undefined'
     ) {
@@ -234,31 +238,41 @@ export function AuthProvider({ children }) {
   }, [queryUserProfile, syncProfilePreferencesToState]);
 
   /**
-   * Staff-Only Atomic Sign-In (Phase 2.5.1):
-   * - Keeps full-screen BufferLoader COMPLETELY HIDDEN while validating credentials & profile.
-   * - On failure (wrong credentials, inactive profile, patient/non-staff, branch mismatch,
+   * Staff-Only Atomic Sign-In with Automatic Assigned-Branch Reroute:
+   * - Keeps full-screen BufferLoader COMPLETELY HIDDEN while validating credentials, profile & branch.
+   * - On failure (wrong credentials, inactive profile, patient/non-staff, missing/inactive assigned branch,
    *   or RLS/network error), signs out any partial session and returns a clear error without
-   *   ever mounting BufferLoader.
-   * - Only triggers BufferLoader ("Signing in to Victorio ABC Workspace...") AFTER valid
-   *   credentials and staff authorization succeed.
+   *   ever mounting BufferLoader or mutating the selected public branch.
+   * - For branch-bound staff (nurse, doctor, franchise) logging in from a different public branch:
+   *   automatically switches active location to their assigned branch, logs enriched STAFF_LOGIN
+   *   metadata, shows Stage 1 BufferLoader reroute notice, and passes Stage 2 banner state.
+   * - Admin accounts operate globally with zero branch lock or reroute warning.
    */
   const signIn = useCallback(
-    async (email, password, activeBranchArg) => {
+    async (email, password, activeBranchArg, availableBranches = []) => {
       validatingRef.current = true;
       setAuthError(null);
       setBufferMessage(null);
+      setBufferSubmessage(null);
 
       try {
-        const activeBranchObj =
+        const previousBranchObj =
           typeof activeBranchArg === 'string'
-            ? getBranchBySlug(activeBranchArg)
+            ? getBranchBySlug(activeBranchArg, availableBranches)
             : activeBranchArg ||
               getBranchBySlug(
                 typeof window !== 'undefined'
                   ? window.localStorage.getItem(BRANCH_STORAGE_KEY) || DEFAULT_BRANCH_SLUG
-                  : DEFAULT_BRANCH_SLUG
+                  : DEFAULT_BRANCH_SLUG,
+                availableBranches
               );
-        const activeBranchId = activeBranchObj.slug || activeBranchObj.id;
+        const previousBranchId = previousBranchObj?.id || previousBranchObj?.slug || null;
+        const previousBranchName =
+          previousBranchObj?.shortName ||
+          previousBranchObj?.short_name ||
+          previousBranchObj?.name ||
+          previousBranchId ||
+          'previous branch';
 
         if (!isSupabaseConfigured) {
           const msg =
@@ -310,31 +324,132 @@ export function AuthProvider({ children }) {
           };
         }
 
-        // Strict branch check for doctor, nurse, and branch-assigned franchise partners
-        const normalizedAssignedBranch = loadedProfile.branch_id
-          ? getBranchBySlug(loadedProfile.branch_id).slug
-          : null;
-        if (
-          (resolvedRole === ROLES.DOCTOR ||
-            resolvedRole === ROLES.NURSE ||
-            resolvedRole === ROLES.FRANCHISE) &&
-          normalizedAssignedBranch &&
-          normalizedAssignedBranch !== activeBranchId
-        ) {
-          await supabase.auth.signOut().catch(() => {});
-          setSession(null);
-          setProfile(null);
-          setAuthError(CROSS_BRANCH_DENIED_MESSAGE);
-          return {
-            ok: false,
-            error: CROSS_BRANCH_DENIED_MESSAGE,
-          };
-        }
+        const isBranchBoundStaff =
+          resolvedRole === ROLES.DOCTOR ||
+          resolvedRole === ROLES.NURSE ||
+          resolvedRole === ROLES.FRANCHISE;
 
-        // Credentials + profile + role + branch lock verified -> log STAFF_LOGIN & show BufferLoader
-        await logStaffSessionEvent('STAFF_LOGIN', { branch_slug: activeBranchId });
-        setBufferMessage('Signing in to Victorio ABC Workspace...');
-        await new Promise((r) => setTimeout(r, 450));
+        let assignedBranch = null;
+        let rerouteNotice = null;
+
+        if (isBranchBoundStaff) {
+          const rawAssignedId = loadedProfile.branch_id
+            ? String(loadedProfile.branch_id).trim()
+            : '';
+
+          if (!rawAssignedId) {
+            await supabase.auth.signOut().catch(() => {});
+            setSession(null);
+            setProfile(null);
+            const msg =
+              'No active branch is assigned to this staff account. Please contact Administration.';
+            setAuthError(msg);
+            return { ok: false, error: msg };
+          }
+
+          const branchPool = Array.isArray(availableBranches) ? availableBranches : [];
+          let matchedBranch = branchPool.find(
+            (b) => b && (b.id === rawAssignedId || b.slug === rawAssignedId) && b.is_active !== false
+          );
+
+          // Cold-load / hydration safety: query live public.branches directly if not in BranchContext yet
+          if (!matchedBranch) {
+            const { data: dbBranch, error: dbBranchErr } = await supabase
+              .from('branches')
+              .select('id, name, short_name, area, is_active')
+              .eq('id', rawAssignedId)
+              .maybeSingle();
+
+            if (!dbBranchErr && dbBranch && dbBranch.is_active !== false) {
+              matchedBranch = {
+                id: dbBranch.id,
+                slug: dbBranch.id,
+                name: dbBranch.name,
+                shortName: dbBranch.short_name || dbBranch.name,
+                short_name: dbBranch.short_name || dbBranch.name,
+                area: dbBranch.area || dbBranch.short_name || dbBranch.name,
+                is_active: true,
+              };
+            }
+          }
+
+          if (!matchedBranch) {
+            await supabase.auth.signOut().catch(() => {});
+            setSession(null);
+            setProfile(null);
+            const msg =
+              'No active branch is assigned to this staff account. Please contact Administration.';
+            setAuthError(msg);
+            return { ok: false, error: msg };
+          }
+
+          assignedBranch = matchedBranch;
+          const assignedBranchName =
+            assignedBranch.shortName || assignedBranch.short_name || assignedBranch.name || assignedBranch.id;
+          const wasRerouted = !previousBranchId || previousBranchId !== assignedBranch.id;
+
+          if (typeof window !== 'undefined') {
+            try {
+              window.localStorage.setItem(BRANCH_STORAGE_KEY, assignedBranch.id);
+              if (wasRerouted) {
+                rerouteNotice = {
+                  branchRerouted: true,
+                  fromBranchId: previousBranchId,
+                  fromBranchName: previousBranchName,
+                  toBranchId: assignedBranch.id,
+                  toBranchName: assignedBranchName,
+                };
+                window.sessionStorage.setItem(
+                  BRANCH_REROUTE_SESSION_KEY,
+                  JSON.stringify(rerouteNotice)
+                );
+              } else {
+                window.sessionStorage.removeItem(BRANCH_REROUTE_SESSION_KEY);
+              }
+            } catch {
+              // Ignore storage errors
+            }
+          }
+
+          await logStaffSessionEvent('STAFF_LOGIN', {
+            was_rerouted: wasRerouted,
+            from_branch_id: previousBranchId,
+            from_branch_name: previousBranchName,
+            to_branch_id: assignedBranch.id,
+            to_branch_name: assignedBranchName,
+          });
+
+          if (wasRerouted) {
+            const prefersReducedMotion =
+              typeof window !== 'undefined' &&
+              window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+            setBufferMessage(`Rerouting to ${assignedBranchName} Branch...`);
+            setBufferSubmessage(
+              `Your account is assigned to ${assignedBranchName}. Automatically switching your location from ${previousBranchName}.`
+            );
+            await new Promise((r) => setTimeout(r, prefersReducedMotion ? 250 : 1400));
+          } else {
+            setBufferMessage('Signing in to Victorio ABC Workspace...');
+            setBufferSubmessage(null);
+            await new Promise((r) => setTimeout(r, 450));
+          }
+        } else {
+          // Admin account: global multi-branch access, no reroute banner
+          if (typeof window !== 'undefined') {
+            try {
+              window.sessionStorage.removeItem(BRANCH_REROUTE_SESSION_KEY);
+            } catch {
+              // Ignore storage errors
+            }
+          }
+          await logStaffSessionEvent('STAFF_LOGIN', {
+            was_rerouted: false,
+            scope: 'all_branches',
+          });
+          setBufferMessage('Signing in to Victorio ABC Workspace...');
+          setBufferSubmessage(null);
+          await new Promise((r) => setTimeout(r, 450));
+        }
 
         syncProfilePreferencesToState(loadedProfile);
         setSession(data.session);
@@ -345,6 +460,8 @@ export function AuthProvider({ children }) {
           profile: loadedProfile,
           session: data.session,
           user: data.user,
+          assignedBranch,
+          rerouteNotice,
         };
       } catch (err) {
         await supabase.auth.signOut().catch(() => {});
@@ -358,6 +475,7 @@ export function AuthProvider({ children }) {
         return { ok: false, error: msg };
       } finally {
         setBufferMessage(null);
+        setBufferSubmessage(null);
         validatingRef.current = false;
       }
     },
@@ -382,6 +500,7 @@ export function AuthProvider({ children }) {
       if (typeof window !== 'undefined') {
         try {
           window.localStorage.removeItem(CLINICAL_MODE_STORAGE_KEY);
+          window.sessionStorage.removeItem(BRANCH_REROUTE_SESSION_KEY);
         } catch {
           // Ignore storage errors
         }
@@ -465,6 +584,7 @@ export function AuthProvider({ children }) {
         isSupabaseConfigured,
         authError,
         bufferMessage,
+        bufferSubmessage,
         runBuffer,
         dashboardTheme,
         isDark: dashboardTheme === 'dark',

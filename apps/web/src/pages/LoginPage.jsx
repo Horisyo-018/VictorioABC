@@ -34,10 +34,11 @@ export function LoginPage() {
     isSupabaseConfigured,
     authError,
     bufferMessage,
+    bufferSubmessage,
     clearAuthError,
     signIn,
   } = useAuth();
-  const { branches, selectedPublicBranch } = useBranch();
+  const { branches, selectedPublicBranch, syncBranchSilently } = useBranch();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
@@ -63,7 +64,7 @@ export function LoginPage() {
     prevBranchSlugRef.current = selectedPublicBranch?.slug;
   }, [selectedPublicBranch?.slug, authError, clearAuthError]);
 
-  if (isAuthenticated) {
+  if (isAuthenticated && !submitting && !bufferMessage) {
     return <Navigate to={getRoleHome(role)} replace />;
   }
 
@@ -117,7 +118,12 @@ export function LoginPage() {
 
     setSubmitting(true);
     try {
-      const result = await signIn(email.trim(), password, selectedPublicBranch.id);
+      const result = await signIn(
+        email.trim(),
+        password,
+        selectedPublicBranch,
+        branches
+      );
       if (!result || result.ok === false) {
         setError(
           result?.error ||
@@ -125,7 +131,13 @@ export function LoginPage() {
         );
         return;
       }
-      navigate(getRoleHome(result.role), { replace: true });
+      if (result.assignedBranch?.id) {
+        syncBranchSilently(result.assignedBranch.id);
+      }
+      navigate(getRoleHome(result.role), {
+        replace: true,
+        state: result.rerouteNotice || undefined,
+      });
     } catch (err) {
       setError(
         err?.message ||
@@ -138,7 +150,12 @@ export function LoginPage() {
 
   return (
     <div className="vco-ops relative min-h-screen bg-[#FAF9FC] px-4 py-6 text-[#00142F] sm:px-6 sm:py-10 lg:flex lg:items-center lg:justify-center">
-      {bufferMessage && <BufferLoader message={bufferMessage} />}
+      {bufferMessage && (
+        <BufferLoader
+          message={bufferMessage}
+          submessage={bufferSubmessage || undefined}
+        />
+      )}
       <PagePetBackground />
 
       <div className="relative z-10 mx-auto w-full max-w-5xl space-y-5">

@@ -94,18 +94,37 @@ export function BranchProvider({ children }) {
     [branches, enforceBranchSwitchSessionRule]
   );
 
+  const syncBranchSilently = useCallback(
+    (slugOrId) => {
+      if (!slugOrId) return;
+      const matched = getBranchBySlug(slugOrId, branches);
+      setSelectedBranchSlugState(matched.slug);
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(BRANCH_STORAGE_KEY, matched.slug);
+          const url = new URL(window.location.href);
+          url.searchParams.set('branch', matched.slug);
+          window.history.replaceState({}, '', url.toString());
+        } catch {
+          // Ignore URL/storage errors
+        }
+      }
+    },
+    [branches]
+  );
+
+  // Enforce assigned branch lock on page refresh / restored session for non-admin staff
   useEffect(() => {
     if (!isAuthenticated || !profile) return;
-    const isBranchBoundStaff = role === ROLES.DOCTOR || role === ROLES.NURSE;
+    const isBranchBoundStaff =
+      role === ROLES.DOCTOR || role === ROLES.NURSE || role === ROLES.FRANCHISE;
     const normalizedProfileBranch = profile.branch_id
       ? getBranchBySlug(profile.branch_id, branches).slug
       : null;
     if (isBranchBoundStaff && normalizedProfileBranch && normalizedProfileBranch !== selectedBranchSlug) {
-      signOut(BRANCH_SWITCH_SIGNOUT_MESSAGE).then(() => {
-        navigate('/staff-login', { replace: true });
-      });
+      syncBranchSilently(normalizedProfileBranch);
     }
-  }, [isAuthenticated, profile, role, branches, selectedBranchSlug, signOut, navigate]);
+  }, [isAuthenticated, profile, role, branches, selectedBranchSlug, syncBranchSilently]);
 
   const setSelectedBranchSlug = useCallback(
     (slugOrId) => {
@@ -150,8 +169,12 @@ export function BranchProvider({ children }) {
   );
 
   useEffect(() => {
+    const isBranchBoundStaff =
+      isAuthenticated &&
+      (role === ROLES.DOCTOR || role === ROLES.NURSE || role === ROLES.FRANCHISE);
+    if (isBranchBoundStaff) return;
     detectNearestBranch({ autoSelect: !hasManualSelection });
-  }, [detectNearestBranch, hasManualSelection]);
+  }, [detectNearestBranch, hasManualSelection, isAuthenticated, role]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -227,6 +250,7 @@ export function BranchProvider({ children }) {
     selectedBranchSlug,
     selectedPublicBranch,
     setSelectedBranchSlug,
+    syncBranchSilently,
     activeBranchId,
     activeBranch,
     canSwitchBranch: true,
