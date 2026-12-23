@@ -460,3 +460,156 @@ export async function fetchDoctorWorkspace(branchId) {
     aefiReports: aefiRes.data || [],
   };
 }
+
+// ============================================================================
+// Phase 10: Staff Login/Logout Audit, Self-Service Profile & Staff-to-Admin Reports
+// ============================================================================
+
+export async function logStaffSessionEvent(eventType, metadata = {}) {
+  try {
+    const { data, error } = await supabase.rpc('log_staff_session_event', {
+      p_event_type: eventType,
+      p_metadata: {
+        user_agent: typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown',
+        ...metadata,
+      },
+    });
+    if (error) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+export async function updateMyStaffProfile(fields = {}) {
+  const { data, error } = await supabase.rpc('update_my_staff_profile', {
+    p_full_name: fields.full_name ?? null,
+    p_contact_number: fields.contact_number ?? null,
+    p_avatar_color: fields.avatar_color ?? null,
+    p_prc_license_number: fields.prc_license_number ?? null,
+    p_prc_expiry_date: fields.prc_expiry_date || null,
+    p_theme_preference: fields.theme_preference ?? null,
+    p_table_density: fields.table_density ?? null,
+    p_notification_prefs: fields.notification_prefs ?? null,
+    p_must_change_password:
+      fields.must_change_password !== undefined ? Boolean(fields.must_change_password) : null,
+  });
+  return unwrapRpc(data, error, 'Failed to update staff profile.');
+}
+
+export async function submitStaffAdminReport({
+  branchId,
+  submittedBy,
+  reportType,
+  priority = 'normal',
+  title,
+  message,
+  payload = {},
+}) {
+  const { data, error } = await supabase
+    .from('staff_admin_reports')
+    .insert({
+      branch_id: branchId,
+      submitted_by: submittedBy,
+      report_type: reportType,
+      priority,
+      title: String(title || '').trim(),
+      message: String(message || '').trim(),
+      payload,
+      status: 'pending',
+    })
+    .select()
+    .single();
+  if (error) throw new Error(error.message || 'Failed to submit report to Admin.');
+  return data;
+}
+
+export async function fetchBranchStaffReports(branchId) {
+  if (!branchId) return [];
+  const { data, error } = await supabase
+    .from('staff_admin_reports')
+    .select('*')
+    .eq('branch_id', branchId)
+    .order('created_at', { ascending: false })
+    .limit(50);
+  if (error) throw new Error(error.message || 'Failed to load branch submissions.');
+  return data || [];
+}
+
+export async function fetchAllStaffAdminReports({
+  branchId = 'all',
+  reportType = 'all',
+  priority = 'all',
+  status = 'all',
+} = {}) {
+  let query = supabase
+    .from('staff_admin_reports')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(150);
+
+  if (branchId && branchId !== 'all') query = query.eq('branch_id', branchId);
+  if (reportType && reportType !== 'all') query = query.eq('report_type', reportType);
+  if (priority && priority !== 'all') query = query.eq('priority', priority);
+  if (status && status !== 'all') query = query.eq('status', status);
+
+  const [reportsRes, profilesRes, branchesRes] = await Promise.all([
+    query,
+    supabase.from('profiles').select('id, full_name, email, role'),
+    supabase.from('branches').select('id, short_name, name'),
+  ]);
+  if (reportsRes.error) {
+    throw new Error(reportsRes.error.message || 'Failed to load Staff Reports inbox.');
+  }
+
+  const profileMap = new Map((profilesRes.data || []).map((p) => [p.id, p]));
+  const branchMap = new Map((branchesRes.data || []).map((b) => [b.id, b.short_name || b.name]));
+
+  const rows = (reportsRes.data || []).map((r) => {
+    const sender = profileMap.get(r.submitted_by);
+    const reviewer = r.reviewed_by ? profileMap.get(r.reviewed_by) : null;
+    return {
+      ...r,
+      branch_name: branchMap.get(r.branch_id) || r.branch_id,
+      sender_name: sender?.full_name || sender?.email || 'Branch Staff',
+      sender_role: sender?.role || 'staff',
+      reviewer_name: reviewer?.full_name || reviewer?.email || null,
+    };
+  });
+
+  const pendingCount = rows.filter((r) => r.status === 'pending').length;
+  return { rows, pendingCount };
+}
+
+export async function reviewStaffAdminReport(reportId, { status, adminResponse, reviewedBy }) {
+  const { data, error } = await supabase
+    .from('staff_admin_reports')
+    .update({
+      status,
+      admin_response: String(adminResponse || '').trim() || null,
+      reviewed_by: reviewedBy || null,
+      reviewed_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', reportId)
+    .select()
+    .single();
+  if (error) throw new Error(error.message || 'Failed to update staff report.');
+  return data;
+}
+
+export function subscribeStaffAdminReportsRealtime(onChange) {
+  if (typeof onChange !== 'function') return () => {};
+  const channel = supabase
+    .channel('staff-admin-reports-live')
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'staff_admin_reports' },
+      () => onChange()
+    )
+    .subscribe();
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}

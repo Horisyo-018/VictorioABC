@@ -36,6 +36,8 @@ import {
   Save,
   Stethoscope,
   HeartHandshake,
+  Inbox,
+  Send,
 } from 'lucide-react';
 import {
   useAuth,
@@ -49,6 +51,8 @@ import { supabase } from '../../lib/supabase';
 import api from '../../lib/api';
 import { BufferLoader } from '../ui/BufferLoader';
 import { AdminSiteContentManager } from './AdminSiteContentManager';
+import { ProfileSettingsPanel } from './ProfileSettingsPanel';
+import { StaffReportToAdminTab } from './StaffReportToAdminTab';
 
 /**
  * Phase 2.3.1 Decluttered Sidebar Navigation (4–5 Focused Views per Role):
@@ -84,6 +88,13 @@ const ROLE_MODULES = {
       label: 'Partner Requests',
       icon: HeartHandshake,
       subtitle: 'Review Nurse, Doctor & Franchise Gmail applications',
+      primaryAction: null,
+    },
+    {
+      tab: 'staff_reports',
+      label: 'Staff Reports',
+      icon: Inbox,
+      subtitle: 'Live shift summaries, restock requests & escalations',
       primaryAction: null,
     },
     {
@@ -128,10 +139,16 @@ const ROLE_MODULES = {
       subtitle: 'Category III surveillance & AEFI reporting',
     },
     {
+      tab: 'report_to_admin',
+      label: 'Report to Admin',
+      icon: Send,
+      subtitle: 'Send shift summaries, restock & escalations to Admin',
+    },
+    {
       tab: 'settings',
-      label: 'Settings',
+      label: 'Profile & Settings',
       icon: Settings,
-      subtitle: 'Theme, PRC credentials & password security',
+      subtitle: 'Profile, PRC credentials, security & clinical mode',
     },
   ],
   [ROLES.NURSE]: [
@@ -154,10 +171,16 @@ const ROLE_MODULES = {
       subtitle: '2.0°C–8.0°C shift log & Cat III callback queue',
     },
     {
+      tab: 'report_to_admin',
+      label: 'Report to Admin',
+      icon: Send,
+      subtitle: 'Send shift summaries, restock & incidents to Admin',
+    },
+    {
       tab: 'settings',
-      label: 'Settings',
+      label: 'Profile & Settings',
       icon: Settings,
-      subtitle: 'Theme, PRC credentials & alert preferences',
+      subtitle: 'Profile, PRC credentials, theme & clinical mode',
     },
   ],
 };
@@ -629,6 +652,7 @@ function WorkspaceSettingsView({
 
 export function DashboardLayout() {
   const {
+    session,
     profile,
     role,
     signOut,
@@ -648,6 +672,7 @@ export function DashboardLayout() {
   const [moduleTransitionMsg, setModuleTransitionMsg] = useState(null);
   const [lowStockAlertCount, setLowStockAlertCount] = useState(0);
   const [pendingPartnerCount, setPendingPartnerCount] = useState(0);
+  const [pendingStaffReportsCount, setPendingStaffReportsCount] = useState(0);
   const [headerActionTick, setHeaderActionTick] = useState(0);
   const [adminScopeLabel, setAdminScopeLabel] = useState('');
 
@@ -903,6 +928,8 @@ export function DashboardLayout() {
             const showStockBadge = isAdminOps && tab === 'inventory' && lowStockAlertCount > 0;
             const showPartnerBadge =
               isAdminOps && tab === 'partner_requests' && pendingPartnerCount > 0;
+            const showStaffReportsBadge =
+              isAdminOps && tab === 'staff_reports' && pendingStaffReportsCount > 0;
             return (
               <button
                 key={tab}
@@ -936,6 +963,14 @@ export function DashboardLayout() {
                           className="vco-num inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#1B6B50] px-1.5 text-[10px] font-bold text-white"
                         >
                           {pendingPartnerCount}
+                        </span>
+                      )}
+                      {showStaffReportsBadge && (
+                        <span
+                          data-testid="staff-reports-pending-badge"
+                          className="vco-num inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#904D00] px-1.5 text-[10px] font-bold text-white"
+                        >
+                          {pendingStaffReportsCount}
                         </span>
                       )}
                     </div>
@@ -1186,14 +1221,14 @@ export function DashboardLayout() {
               {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
 
-            {/* Quick Jump to Settings View */}
+            {/* Personal Settings Icon Trigger (Avatar Initials + Gear) */}
             <button
               type="button"
               data-testid="dashboard-settings-trigger"
-              onClick={() => handleSelectModule('settings', 'Settings')}
-              aria-label="Open Workspace Settings"
-              title="Workspace Settings & Credentials"
-              className={`inline-flex h-11 w-11 items-center justify-center rounded-xl border transition ${
+              onClick={() => handleSelectModule('settings', 'Profile & Personal Settings')}
+              aria-label="Profile & Personal Settings"
+              title="Profile & Personal Settings"
+              className={`inline-flex h-11 items-center gap-2 rounded-xl border px-2.5 transition ${
                 activeTab === 'settings'
                   ? 'border-[#118AB2] bg-[#118AB2] text-white'
                   : isDark
@@ -1201,7 +1236,19 @@ export function DashboardLayout() {
                     : 'border-[#DDDCD4] bg-[#F2F2ED] text-[#464B71] hover:border-[#118AB2]'
               }`}
             >
-              <Settings className="h-4 w-4" />
+              <span
+                style={{ backgroundColor: profile?.avatar_color || '#118AB2' }}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-extrabold text-white"
+              >
+                {String(profile?.full_name || profile?.email || 'VS')
+                  .trim()
+                  .split(/\s+/)
+                  .slice(0, 2)
+                  .map((w) => w[0])
+                  .join('')
+                  .toUpperCase()}
+              </span>
+              <Settings className="h-4 w-4 shrink-0" />
             </button>
 
             <div className="hidden text-right md:block">
@@ -1259,9 +1306,12 @@ export function DashboardLayout() {
               fullScreen={false}
               isDark={isDark}
             />
+          ) : activeTab === 'report_to_admin' ? (
+            <StaffReportToAdminTab isDark={isDark} />
           ) : activeTab === 'settings' ? (
-            <WorkspaceSettingsView
+            <ProfileSettingsPanel
               profile={profile}
+              session={session}
               role={role}
               branchLabel={branchLabel}
               isDark={isDark}
@@ -1270,6 +1320,7 @@ export function DashboardLayout() {
               clinicalMode={clinicalMode}
               onChangeClinicalMode={handleChangeClinicalMode}
               refreshProfile={refreshProfile}
+              onLogout={handleLogout}
             />
           ) : (
             <Outlet
@@ -1281,6 +1332,7 @@ export function DashboardLayout() {
                 setClinicalMode: handleChangeClinicalMode,
                 setLowStockAlertCount,
                 setPendingPartnerCount,
+                setPendingStaffReportsCount,
                 setAdminScopeLabel,
                 headerActionTick,
               }}

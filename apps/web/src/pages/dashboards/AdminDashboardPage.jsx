@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import api from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
 import { useBranch } from '../../context/BranchContext';
 import { WorkspaceSkeleton } from '../../components/ui/BufferLoader';
 import { AdminSiteContentManager } from '../../components/dashboard/AdminSiteContentManager';
@@ -30,6 +31,7 @@ import {
   AdminAuditTab,
   AdminPartnerRequestsTab,
 } from '../../components/dashboard/admin/AdminPartnerAuditTabs';
+import { AdminStaffReportsTab } from '../../components/dashboard/admin/AdminStaffReportsTab';
 
 const DEFAULT_BRANCH_CONFIG = {
   pricing: {
@@ -115,9 +117,11 @@ export function AdminDashboardPage() {
   const setSearchParams = outletCtx.setSearchParams;
   const setLowStockAlertCount = outletCtx.setLowStockAlertCount;
   const setPendingPartnerCount = outletCtx.setPendingPartnerCount;
+  const setPendingStaffReportsCount = outletCtx.setPendingStaffReportsCount;
   const setAdminScopeLabel = outletCtx.setAdminScopeLabel;
   const headerActionTick = outletCtx.headerActionTick || 0;
 
+  const { profile } = useAuth();
   const { branches, refreshBranches } = useBranch();
 
   const [notice, setNotice] = useState(null);
@@ -1685,6 +1689,18 @@ export function AdminDashboardPage() {
           setRejectingApp={setRejectingApp}
           setRejectNotes={setRejectNotes}
           formatDateTime={formatDateTime}
+        />
+      )}
+
+      {/* =====================================================================
+          VIEW 7: STAFF REPORTS INBOX (REALTIME STAFF-TO-ADMIN PIPELINE)
+         ===================================================================== */}
+      {activeTab === 'staff_reports' && (
+        <AdminStaffReportsTab
+          isDark={isDark}
+          branches={activeBranchList}
+          adminProfileId={profile?.id}
+          onPendingCountChange={setPendingStaffReportsCount}
         />
       )}
 

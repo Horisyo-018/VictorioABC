@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
-import { updateMyProfilePreferences } from '../lib/clinicalSupabase';
+import { updateMyProfilePreferences, logStaffSessionEvent } from '../lib/clinicalSupabase';
 import {
   BRANCH_STORAGE_KEY,
   DEFAULT_BRANCH_SLUG,
@@ -331,7 +331,8 @@ export function AuthProvider({ children }) {
           };
         }
 
-        // Credentials + profile + role + branch lock verified -> show full-screen BufferLoader
+        // Credentials + profile + role + branch lock verified -> log STAFF_LOGIN & show BufferLoader
+        await logStaffSessionEvent('STAFF_LOGIN', { branch_slug: activeBranchId });
         setBufferMessage('Signing in to Victorio ABC Workspace...');
         await new Promise((r) => setTimeout(r, 450));
 
@@ -369,6 +370,7 @@ export function AuthProvider({ children }) {
     try {
       const startMs = Date.now();
       if (isSupabaseConfigured) {
+        await logStaffSessionEvent('STAFF_LOGOUT');
         await supabase.auth.signOut();
       }
       const elapsed = Date.now() - startMs;

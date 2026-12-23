@@ -1,4 +1,5 @@
-import { Download, RefreshCw, Search } from 'lucide-react';
+import { useState } from 'react';
+import { Download, RefreshCw, Search, LogIn, LogOut as LogOutIcon } from 'lucide-react';
 
 export function AdminPartnerRequestsTab({
   cardClass,
@@ -153,103 +154,222 @@ export function AdminAuditTab({
   auditLogs,
   formatDateTime,
 }) {
+  const [auditViewMode, setAuditViewMode] = useState('all'); // 'all' | 'sessions'
+
+  const sessionLogs = auditLogs.filter(
+    (l) => l.action === 'STAFF_LOGIN' || l.action === 'STAFF_LOGOUT'
+  );
+  const visibleLogs = auditViewMode === 'sessions' ? sessionLogs : auditLogs;
+
+  // Derive recent active staff session summary (latest event per staff actor)
+  const latestByActor = [];
+  const seenActors = new Set();
+  for (const log of sessionLogs) {
+    const key = log.actor_id || log.actor_email || log.actor_name;
+    if (!key || seenActors.has(key)) continue;
+    seenActors.add(key);
+    latestByActor.push(log);
+    if (latestByActor.length >= 6) break;
+  }
+
   return (
-    <div className={`${cardClass} overflow-hidden`}>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#C4C6CF]/70 px-5 py-4">
-        <div>
-          <h2 className="vco-display text-lg font-bold">Immutable Audit Log</h2>
-          <p className="text-xs opacity-70">
-            Append-only financial, stock transfer, staff, and CMS audit trail
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 opacity-60" />
-            <input
-              type="text"
-              placeholder="Search keyword..."
-              value={auditSearch}
-              onChange={(e) => setAuditSearch(e.target.value)}
-              className="rounded-lg border border-[#C4C6CF] bg-white py-1.5 pl-8 pr-3 text-xs text-[#00142F]"
-            />
-          </div>
-          <select
-            value={auditBranchFilter}
-            onChange={(e) => setAuditBranchFilter(e.target.value)}
-            className="rounded-lg border border-[#C4C6CF] bg-white px-2.5 py-1.5 text-xs font-bold text-[#00142F]"
-          >
-            <option value="all">All Branches</option>
-            {activeBranchList.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.short_name || b.shortName}
-              </option>
-            ))}
-          </select>
-          <select
-            value={auditActionFilter}
-            onChange={(e) => setAuditActionFilter(e.target.value)}
-            className="rounded-lg border border-[#C4C6CF] bg-white px-2.5 py-1.5 text-xs font-bold text-[#00142F]"
-          >
-            <option value="ALL">All Actions</option>
-            <option value="STOCK">Stock Transfers</option>
-            <option value="STAFF">Staff Changes</option>
-            <option value="BRANCH">Branch Changes</option>
-            <option value="SITE">CMS / Settings</option>
-          </select>
+    <div className="space-y-4">
+      {/* Sub-tab Switcher: All Audit Events vs Staff Login & Logout Activity */}
+      <div className={`${cardClass} flex flex-wrap items-center justify-between gap-3 p-3.5`}>
+        <div className="inline-flex rounded-lg border border-[#C4C6CF] bg-[#F5F3F6] p-0.5">
           <button
             type="button"
-            onClick={fetchAuditLogs}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#C4C6CF] px-2.5 py-1.5 text-xs font-bold"
+            onClick={() => setAuditViewMode('all')}
+            className={`rounded-md px-3.5 py-1.5 text-xs font-bold vco-transition ${
+              auditViewMode === 'all' ? 'bg-[#00142F] text-white' : 'text-[#00142F]/75'
+            }`}
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${auditLoading ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
+            All Audit Events ({auditLogs.length})
           </button>
           <button
             type="button"
-            onClick={handleExportAuditCsv}
-            className="inline-flex items-center gap-1 rounded-lg bg-[#00142F] px-3 py-1.5 text-xs font-bold text-white"
+            onClick={() => setAuditViewMode('sessions')}
+            className={`rounded-md px-3.5 py-1.5 text-xs font-bold vco-transition ${
+              auditViewMode === 'sessions' ? 'bg-[#1B6B50] text-white' : 'text-[#00142F]/75'
+            }`}
           >
-            <Download className="h-3.5 w-3.5" />
-            <span>Export CSV report</span>
+            Staff Login &amp; Logout Activity ({sessionLogs.length})
           </button>
         </div>
+
+        <p className="text-xs opacity-70">
+          Tamper-resistant append-only log · Server-verified staff sessions
+        </p>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[780px] text-left text-sm">
-          <thead className={`${bandClass} border-b border-[#C4C6CF]/70 text-[11px] font-bold uppercase`}>
-            <tr>
-              <th className="px-5 py-3">Timestamp</th>
-              <th className="px-4 py-3">Branch</th>
-              <th className="px-4 py-3">Actor</th>
-              <th className="px-4 py-3">Action</th>
-              <th className="px-4 py-3">Entity</th>
-              <th className="px-5 py-3">Reason</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#C4C6CF]/50">
-            {auditLogs.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-5 py-8 text-center text-xs opacity-70">
-                  {auditLoading ? 'Loading audit logs...' : 'No audit log entries found.'}
-                </td>
-              </tr>
-            ) : (
-              auditLogs.map((log) => (
-                <tr key={log.id}>
-                  <td className="vco-mono px-5 py-3 text-xs">{formatDateTime(log.created_at)}</td>
-                  <td className="px-4 py-3 text-xs font-bold">{log.branch_id || 'Global'}</td>
-                  <td className="px-4 py-3 text-xs">{log.actor_name || log.actor_email || 'System'}</td>
-                  <td className="vco-mono px-4 py-3 text-xs font-medium">{log.action}</td>
-                  <td className="vco-mono px-4 py-3 text-xs opacity-75">
-                    {log.entity_type || '—'} {log.entity_id ? `#${String(log.entity_id).slice(0, 8)}` : ''}
-                  </td>
-                  <td className="px-5 py-3 text-xs opacity-85">{log.reason || log.summary || '—'}</td>
-                </tr>
-              ))
+      {/* Recent Active Staff Sessions Summary Strip */}
+      {auditViewMode === 'sessions' && latestByActor.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {latestByActor.map((s) => {
+            const isLogin = s.action === 'STAFF_LOGIN';
+            return (
+              <div key={s.id} className={`${cardClass} flex items-center justify-between gap-3 p-3.5`}>
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-bold">{s.actor_name || s.actor_email}</p>
+                  <p className="vco-mono truncate text-[11px] opacity-70">
+                    {s.metadata?.role || 'staff'} · {s.branch_id || 'Global'}
+                  </p>
+                  <p className="vco-mono text-[10px] opacity-60">{formatDateTime(s.created_at)}</p>
+                </div>
+                <span
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${
+                    isLogin
+                      ? 'bg-[#A3EFCD] text-[#006D30]'
+                      : 'bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  {isLogin ? <LogIn className="h-3 w-3" /> : <LogOutIcon className="h-3 w-3" />}
+                  <span>{isLogin ? 'Logged In' : 'Logged Out'}</span>
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <div className={`${cardClass} overflow-hidden`}>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#C4C6CF]/70 px-5 py-4">
+          <div>
+            <h2 className="vco-display text-lg font-bold">
+              {auditViewMode === 'sessions' ? 'Staff Login & Logout Activity' : 'Immutable Audit Log'}
+            </h2>
+            <p className="text-xs opacity-70">
+              {auditViewMode === 'sessions'
+                ? 'Live sign-in and sign-out audit trail across all 10 branches'
+                : 'Append-only financial, stock transfer, staff, session, and CMS audit trail'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 opacity-60" />
+              <input
+                type="text"
+                placeholder="Search staff or keyword..."
+                value={auditSearch}
+                onChange={(e) => setAuditSearch(e.target.value)}
+                className="rounded-lg border border-[#C4C6CF] bg-white py-1.5 pl-8 pr-3 text-xs text-[#00142F]"
+              />
+            </div>
+            <select
+              value={auditBranchFilter}
+              onChange={(e) => setAuditBranchFilter(e.target.value)}
+              className="rounded-lg border border-[#C4C6CF] bg-white px-2.5 py-1.5 text-xs font-bold text-[#00142F]"
+            >
+              <option value="all">All Branches</option>
+              {activeBranchList.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.short_name || b.shortName}
+                </option>
+              ))}
+            </select>
+            {auditViewMode === 'all' && (
+              <select
+                value={auditActionFilter}
+                onChange={(e) => setAuditActionFilter(e.target.value)}
+                className="rounded-lg border border-[#C4C6CF] bg-white px-2.5 py-1.5 text-xs font-bold text-[#00142F]"
+              >
+                <option value="ALL">All Actions</option>
+                <option value="STAFF_LOGIN">Staff Login</option>
+                <option value="STAFF_LOGOUT">Staff Logout</option>
+                <option value="STAFF_REPORT">Staff Reports</option>
+                <option value="STOCK">Stock Transfers</option>
+                <option value="STAFF">Staff Changes</option>
+                <option value="BRANCH">Branch Changes</option>
+                <option value="SITE">CMS / Settings</option>
+              </select>
             )}
-          </tbody>
-        </table>
+            <button
+              type="button"
+              onClick={fetchAuditLogs}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#C4C6CF] px-2.5 py-1.5 text-xs font-bold"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${auditLoading ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportAuditCsv}
+              className="inline-flex items-center gap-1 rounded-lg bg-[#00142F] px-3 py-1.5 text-xs font-bold text-white"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Export CSV report</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[780px] text-left text-sm">
+            <thead className={`${bandClass} border-b border-[#C4C6CF]/70 text-[11px] font-bold uppercase`}>
+              <tr>
+                <th className="px-5 py-3">Timestamp</th>
+                <th className="px-4 py-3">Branch</th>
+                <th className="px-4 py-3">Staff / Actor</th>
+                <th className="px-4 py-3">Event / Action</th>
+                <th className="px-4 py-3">Entity</th>
+                <th className="px-5 py-3">Details</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#C4C6CF]/50">
+              {visibleLogs.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-5 py-8 text-center text-xs opacity-70">
+                    {auditLoading
+                      ? 'Loading audit logs...'
+                      : auditViewMode === 'sessions'
+                        ? 'No staff login or logout events recorded yet.'
+                        : 'No audit log entries found.'}
+                  </td>
+                </tr>
+              ) : (
+                visibleLogs.map((log) => {
+                  const isLogin = log.action === 'STAFF_LOGIN';
+                  const isLogout = log.action === 'STAFF_LOGOUT';
+                  return (
+                    <tr key={log.id}>
+                      <td className="vco-mono px-5 py-3 text-xs">{formatDateTime(log.created_at)}</td>
+                      <td className="px-4 py-3 text-xs font-bold">{log.branch_id || 'Global'}</td>
+                      <td className="px-4 py-3 text-xs">
+                        <p className="font-bold">{log.actor_name || log.actor_email || 'System'}</p>
+                        {log.metadata?.role && (
+                          <p className="vco-mono text-[10px] uppercase opacity-65">
+                            {log.metadata.role}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        {isLogin ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#A3EFCD] px-2.5 py-0.5 text-[11px] font-bold text-[#006D30]">
+                            <LogIn className="h-3 w-3" />
+                            <span>Logged In</span>
+                          </span>
+                        ) : isLogout ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+                            <LogOutIcon className="h-3 w-3" />
+                            <span>Logged Out</span>
+                          </span>
+                        ) : (
+                          <span className="vco-mono text-xs font-medium">{log.action}</span>
+                        )}
+                      </td>
+                      <td className="vco-mono px-4 py-3 text-xs opacity-75">
+                        {log.entity_type || '—'}{' '}
+                        {log.entity_id ? `#${String(log.entity_id).slice(0, 8)}` : ''}
+                      </td>
+                      <td className="px-5 py-3 text-xs opacity-85">
+                        {log.reason || log.summary || '—'}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );
