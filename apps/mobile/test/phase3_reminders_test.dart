@@ -15,7 +15,9 @@ class FakeDoseReminderScheduler implements DoseReminderScheduler {
       <({int id, String title, String body, String? payload, bool isUrgent})>[];
 
   @override
-  Future<void> initialize() async {
+  Future<void> initialize({
+    void Function(String? payload)? onNotificationTap,
+  }) async {
     initializeCalls += 1;
   }
 
@@ -61,6 +63,7 @@ class FakePushMessagingClient implements PushMessagingClient {
   Future<String?> initializeAndGetToken({
     required void Function(String token) onTokenRefresh,
     required ForegroundPushCallback onForegroundMessage,
+    void Function(String? payload)? onNotificationTap,
   }) async {
     onTokenRefreshCallback = onTokenRefresh;
     onForegroundMessageCallback = onForegroundMessage;
@@ -392,7 +395,7 @@ void main() {
 
       final baselineCount = state.scheduledLocalAlarmCount;
       final futureDay0 = DateTime.now().add(const Duration(days: 30));
-      final booked = state.bookAppointment(
+      final booked = await state.bookAppointment(
         branch: state.branches.first,
         visitType: 'Anti-Rabies PEP Day 0',
         dateLabel: 'Future Day 0',
@@ -446,7 +449,7 @@ void main() {
       );
 
       await state.bootstrap();
-      state.bookAppointment(
+      await state.bookAppointment(
         branch: state.branches.first,
         visitType: 'Rabies Vaccination',
         dateLabel: 'Future Visit',
@@ -469,7 +472,7 @@ void main() {
         pushClient: push,
       );
       await state2.bootstrap();
-      state2.bookAppointment(
+      await state2.bookAppointment(
         branch: state2.branches.first,
         visitType: 'Rabies Vaccination',
         dateLabel: 'Future Visit',

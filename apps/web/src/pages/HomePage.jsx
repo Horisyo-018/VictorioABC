@@ -18,6 +18,8 @@ import {
 import { useBranch } from '../context/BranchContext';
 import { useSiteContent } from '../context/SiteContentContext';
 import { formatPhoneDisplay } from '../config/branches';
+import { usePageMeta } from '../hooks/usePageMeta';
+import { getRouteSeo } from '../config/seoRoutes';
 
 const OVERVIEW_PREVIEW_CARDS = [
   {
@@ -36,7 +38,7 @@ const OVERVIEW_PREVIEW_CARDS = [
     badge: '4-Step Visual Infographic',
     title: 'Patient Mobile Companion Guide',
     summary:
-      'See how our mobile app provides AI preliminary wound screening, zero-paperwork QR clinic check-in, and automated Day 0–28 booster reminders.',
+      'See how our mobile app supports clinic slot booking, zero-paperwork QR clinic check-in, family profiles, and automated Day 0–28 booster reminders.',
     cta: 'Open Mobile App Guide',
     icon: Smartphone,
     accent: 'border-[#464B71] bg-white/95',
@@ -67,6 +69,8 @@ const OVERVIEW_PREVIEW_CARDS = [
 ];
 
 export function HomePage() {
+  usePageMeta(getRouteSeo('/'));
+
   const {
     branches,
     selectedPublicBranch,
@@ -168,14 +172,20 @@ export function HomePage() {
             Translating downward by 11.5% locks the Pug's flat edge directly onto the white/cream seam
             with zero navy gap underneath while the Border Collie & Ragdoll paws hang cleanly over the edge. */}
         <div className="pointer-events-none select-none relative z-30 mx-auto mt-4 flex w-full max-w-[540px] translate-y-[11.5%] items-end justify-end lg:absolute lg:-right-2 lg:bottom-0 lg:m-0 lg:w-[55%] xl:w-[53%] lg:max-w-[880px]">
-          <img
-            src="/images/hero-pets.svg"
-            alt="Victorio ABC Companion Dogs and Cats Illustration"
-            loading="eager"
-            decoding="async"
-            data-testid="hero-pets-illustration"
-            className="block h-auto w-full object-contain object-right-bottom drop-shadow-[0_12px_16px_rgba(0,20,47,0.34)]"
-          />
+          <picture className="block w-full">
+            <source srcSet="/images/hero-pets.webp" type="image/webp" />
+            <img
+              src="/images/hero-pets.png"
+              alt="Victorio ABC Companion Dogs and Cats Illustration"
+              width={880}
+              height={699}
+              loading="eager"
+              fetchPriority="high"
+              decoding="async"
+              data-testid="hero-pets-illustration"
+              className="block h-auto w-full object-contain object-right-bottom drop-shadow-[0_12px_16px_rgba(0,20,47,0.34)]"
+            />
+          </picture>
         </div>
       </section>
 
@@ -190,6 +200,9 @@ export function HomePage() {
               <img
                 src="/victorio_logo.jpg"
                 alt="Victorio ABC Emblem"
+                width={56}
+                height={56}
+                loading="lazy"
                 className="h-14 w-14 shrink-0 rounded-full border-2 border-[#118AB2] bg-white object-cover shadow-xs"
               />
               <div>
@@ -304,7 +317,7 @@ export function HomePage() {
             Everything You Need for Safe, Timely Bite Care
           </h2>
           <p className="mt-1 text-xs text-[#464B71]/80 sm:text-sm">
-            Explore our dedicated pages for clinical services, mobile app pre-triage, clinic locations, and clinical guides.
+            Explore our dedicated pages for clinical services, mobile companion features, clinic locations, and clinical guides.
           </p>
         </div>
 

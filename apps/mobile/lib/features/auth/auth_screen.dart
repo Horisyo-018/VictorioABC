@@ -63,7 +63,8 @@ class _AuthScreenState extends State<AuthScreen>
   @override
   void initState() {
     super.initState();
-    _selectedBranch = widget.state.activeBranches.first;
+    _selectedBranch =
+        widget.state.activeBranches.firstOrNull ?? widget.state.branches.first;
     _welcomeIntroCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1150),

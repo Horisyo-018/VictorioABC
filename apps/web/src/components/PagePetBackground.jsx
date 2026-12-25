@@ -44,6 +44,8 @@ const PATTERN_CONFIGS = [
 export function PagePetBackground() {
   const { pathname } = useLocation();
   const activeVersion = resolvePetBackgroundVersion(pathname);
+  const activeConfig =
+    PATTERN_CONFIGS.find((cfg) => cfg.version === activeVersion) || PATTERN_CONFIGS[0];
 
   return (
     <div
@@ -51,23 +53,15 @@ export function PagePetBackground() {
       data-pet-bg-version={`v${activeVersion}`}
       className="pointer-events-none fixed inset-0 z-0 select-none overflow-hidden"
     >
-      {PATTERN_CONFIGS.map((cfg) => {
-        const isCurrent = cfg.version === activeVersion;
-        return (
-          <div
-            key={cfg.version}
-            data-version={`v${cfg.version}`}
-            className={`absolute inset-0 bg-repeat transition-opacity duration-500 ease-in-out ${
-              isCurrent ? 'opacity-50' : 'opacity-0'
-            }`}
-            style={{
-              backgroundImage: `url('${cfg.url}')`,
-              backgroundSize: cfg.size,
-              backgroundPosition: cfg.position,
-            }}
-          />
-        );
-      })}
+      <div
+        data-version={`v${activeConfig.version}`}
+        className="absolute inset-0 bg-repeat opacity-50 transition-opacity duration-500 ease-in-out"
+        style={{
+          backgroundImage: `url('${activeConfig.url}')`,
+          backgroundSize: activeConfig.size,
+          backgroundPosition: activeConfig.position,
+        }}
+      />
     </div>
   );
 }

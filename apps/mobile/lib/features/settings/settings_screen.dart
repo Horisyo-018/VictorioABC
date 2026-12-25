@@ -572,7 +572,9 @@ class SettingsScreen extends StatelessWidget {
                       iconColor: p.cat2Fg,
                       title: s.clearCacheTitle,
                       subtitle: s.clearCacheSub,
-                      onTap: () {
+                      onTap: () async {
+                        await state.clearLocalCache();
+                        if (!context.mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             backgroundColor: p.snackBarBg,

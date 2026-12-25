@@ -2,8 +2,12 @@ import { Link } from 'react-router-dom';
 import { ShieldOff, Globe } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { useAuth } from '../context/AuthContext';
+import { usePageMeta } from '../hooks/usePageMeta';
+import { getRouteSeo } from '../config/seoRoutes';
 
 export function UnauthorizedPage() {
+  usePageMeta(getRouteSeo('/unauthorized'));
+
   const { role, signOut } = useAuth();
 
   return (

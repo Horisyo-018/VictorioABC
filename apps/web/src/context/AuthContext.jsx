@@ -28,6 +28,7 @@ export const THEME_STORAGE_KEY = 'victorio_abc_dashboard_theme';
 export const NOTIF_PREFS_STORAGE_KEY = 'victorio_abc_notification_prefs';
 export const CLINICAL_MODE_STORAGE_KEY = 'victorio_abc_clinical_mode';
 export const BRANCH_REROUTE_SESSION_KEY = 'victorio_abc_branch_reroute_notice';
+export const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 
 /** Post-login landing route for authorized staff roles. */
 export function getRoleHome(role) {
@@ -482,13 +483,13 @@ export function AuthProvider({ children }) {
     [queryUserProfile, syncProfilePreferencesToState]
   );
 
-  const signOut = useCallback(async (reasonMessage = null) => {
+  const signOut = useCallback(async (reasonMessage = null, auditMetadata = {}) => {
     validatingRef.current = true;
     setBufferMessage('Signing out of clinical workspace...');
     try {
       const startMs = Date.now();
       if (isSupabaseConfigured) {
-        await logStaffSessionEvent('STAFF_LOGOUT');
+        await logStaffSessionEvent('STAFF_LOGOUT', auditMetadata);
         await supabase.auth.signOut();
       }
       const elapsed = Date.now() - startMs;
@@ -571,6 +572,72 @@ export function AuthProvider({ children }) {
   const isAuthenticated = Boolean(
     session?.user && profile && STAFF_ROLES.includes(role)
   );
+
+  // F-79: 15-minute inactivity auto-logout for authenticated staff sessions
+  useEffect(() => {
+    if (!isAuthenticated || typeof window === 'undefined') return undefined;
+
+    let lastActivityAt = Date.now();
+    let lastThrottleAt = 0;
+    let idleTimerId = null;
+    let signedOutByIdle = false;
+
+    const triggerIdleLogout = () => {
+      if (signedOutByIdle) return;
+      signedOutByIdle = true;
+      signOut('Signed out due to 15 minutes of inactivity.', {
+        reason: 'idle_timeout',
+      });
+    };
+
+    const scheduleIdleTimer = () => {
+      if (idleTimerId !== null) {
+        window.clearTimeout(idleTimerId);
+      }
+      const elapsed = Date.now() - lastActivityAt;
+      const remaining = IDLE_TIMEOUT_MS - elapsed;
+      if (remaining <= 0) {
+        triggerIdleLogout();
+        return;
+      }
+      idleTimerId = window.setTimeout(triggerIdleLogout, remaining);
+    };
+
+    const handleActivity = () => {
+      const now = Date.now();
+      if (now - lastThrottleAt < 5000) return;
+      lastThrottleAt = now;
+      lastActivityAt = now;
+      scheduleIdleTimer();
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        if (Date.now() - lastActivityAt >= IDLE_TIMEOUT_MS) {
+          triggerIdleLogout();
+        } else {
+          scheduleIdleTimer();
+        }
+      }
+    };
+
+    const activityEvents = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'];
+    for (const evt of activityEvents) {
+      window.addEventListener(evt, handleActivity, { passive: true });
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    scheduleIdleTimer();
+
+    return () => {
+      if (idleTimerId !== null) {
+        window.clearTimeout(idleTimerId);
+      }
+      for (const evt of activityEvents) {
+        window.removeEventListener(evt, handleActivity);
+      }
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [isAuthenticated, signOut]);
 
   return (
     <AuthContext.Provider

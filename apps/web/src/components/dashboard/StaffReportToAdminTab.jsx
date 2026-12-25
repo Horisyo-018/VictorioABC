@@ -25,9 +25,10 @@ const REPORT_TYPES = [
 
 export function StaffReportToAdminTab({ isDark = false }) {
   const { profile } = useAuth();
-  const branchObj = getBranchBySlug(profile?.branch_id || 'sta-maria');
-  const branchId = branchObj.id;
-  const branchLabel = formatBranchLabel(branchObj);
+  const hasAssignedBranch = Boolean(profile?.branch_id);
+  const branchObj = hasAssignedBranch ? getBranchBySlug(profile.branch_id) : null;
+  const branchId = branchObj?.id || '';
+  const branchLabel = branchObj ? formatBranchLabel(branchObj) : 'Unassigned Branch';
 
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -50,6 +51,11 @@ export function StaffReportToAdminTab({ isDark = false }) {
   });
 
   const loadReports = useCallback(async () => {
+    if (!branchId) {
+      setReports([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError('');
     try {
@@ -74,6 +80,10 @@ export function StaffReportToAdminTab({ isDark = false }) {
     e.preventDefault();
     setError('');
     setNotice('');
+    if (!branchId) {
+      setError('No branch is assigned to your profile. Please contact Administration before submitting.');
+      return;
+    }
     if (!form.title.trim() || !form.message.trim()) {
       setError('Please enter both a report title and detailed message.');
       return;
@@ -147,10 +157,21 @@ export function StaffReportToAdminTab({ isDark = false }) {
         </div>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          {!branchId && (
+            <div className="flex items-center gap-2 rounded-lg border border-[#BA1A1A]/40 bg-[#BA1A1A]/10 px-3.5 py-2.5 text-xs font-bold text-[#BA1A1A]">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span>
+                Your profile does not have an assigned branch yet. Submission is disabled until Administration assigns your branch.
+              </span>
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-bold">Report Type</label>
+              <label htmlFor="staff-report-type" className="mb-1 block text-xs font-bold">
+                Report Type
+              </label>
               <select
+                id="staff-report-type"
                 value={form.report_type}
                 onChange={(e) => setForm((p) => ({ ...p, report_type: e.target.value }))}
                 className={inputClass}
@@ -163,8 +184,11 @@ export function StaffReportToAdminTab({ isDark = false }) {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-bold">Priority</label>
+              <label htmlFor="staff-report-priority" className="mb-1 block text-xs font-bold">
+                Priority
+              </label>
               <select
+                id="staff-report-priority"
                 value={form.priority}
                 onChange={(e) => setForm((p) => ({ ...p, priority: e.target.value }))}
                 className={inputClass}
@@ -179,10 +203,19 @@ export function StaffReportToAdminTab({ isDark = false }) {
 
           {/* Contextual Structured Metrics */}
           {form.report_type === 'shift_summary' && (
-            <div className="grid gap-3 rounded-xl border border-[#C4C6CF]/60 bg-[#F5F3F6] p-4 sm:grid-cols-3">
+            <div
+              className={`grid gap-3 rounded-xl border p-4 sm:grid-cols-3 ${
+                isDark
+                  ? 'border-slate-700 bg-slate-900/70'
+                  : 'border-[#C4C6CF]/60 bg-[#F5F3F6]'
+              }`}
+            >
               <div>
-                <label className="mb-1 block text-xs font-bold">Patients Seen</label>
+                <label htmlFor="staff-report-patients-seen" className="mb-1 block text-xs font-bold">
+                  Patients Seen
+                </label>
                 <input
+                  id="staff-report-patients-seen"
                   type="number"
                   min={0}
                   placeholder="0"
@@ -192,8 +225,11 @@ export function StaffReportToAdminTab({ isDark = false }) {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold">Doses Administered</label>
+                <label htmlFor="staff-report-doses-given" className="mb-1 block text-xs font-bold">
+                  Doses Administered
+                </label>
                 <input
+                  id="staff-report-doses-given"
                   type="number"
                   min={0}
                   placeholder="0"
@@ -203,8 +239,11 @@ export function StaffReportToAdminTab({ isDark = false }) {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold">Shift Collections (₱)</label>
+                <label htmlFor="staff-report-collections" className="mb-1 block text-xs font-bold">
+                  Shift Collections (₱)
+                </label>
                 <input
+                  id="staff-report-collections"
                   type="number"
                   min={0}
                   placeholder="0"
@@ -219,10 +258,19 @@ export function StaffReportToAdminTab({ isDark = false }) {
           )}
 
           {form.report_type === 'restock_request' && (
-            <div className="grid gap-3 rounded-xl border border-[#C4C6CF]/60 bg-[#F5F3F6] p-4 sm:grid-cols-2">
+            <div
+              className={`grid gap-3 rounded-xl border p-4 sm:grid-cols-2 ${
+                isDark
+                  ? 'border-slate-700 bg-slate-900/70'
+                  : 'border-[#C4C6CF]/60 bg-[#F5F3F6]'
+              }`}
+            >
               <div>
-                <label className="mb-1 block text-xs font-bold">Requested Vaccine / Biologic</label>
+                <label htmlFor="staff-report-vaccine" className="mb-1 block text-xs font-bold">
+                  Requested Vaccine / Biologic
+                </label>
                 <select
+                  id="staff-report-vaccine"
                   value={form.requested_vaccine}
                   onChange={(e) => setForm((p) => ({ ...p, requested_vaccine: e.target.value }))}
                   className={inputClass}
@@ -234,8 +282,11 @@ export function StaffReportToAdminTab({ isDark = false }) {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold">Quantity (Vials)</label>
+                <label htmlFor="staff-report-vials" className="mb-1 block text-xs font-bold">
+                  Quantity (Vials)
+                </label>
                 <input
+                  id="staff-report-vials"
                   type="number"
                   min={1}
                   value={form.requested_vials}
@@ -248,10 +299,11 @@ export function StaffReportToAdminTab({ isDark = false }) {
 
           {form.report_type === 'cold_chain_incident' && (
             <div className="rounded-xl border border-[#BA1A1A]/40 bg-[#BA1A1A]/5 p-4">
-              <label className="mb-1 block text-xs font-bold text-[#BA1A1A]">
+              <label htmlFor="staff-report-temp" className="mb-1 block text-xs font-bold text-[#BA1A1A]">
                 Recorded Refrigerator Temperature (°C)
               </label>
               <input
+                id="staff-report-temp"
                 type="number"
                 step="0.1"
                 placeholder="e.g. 9.4"
@@ -263,8 +315,11 @@ export function StaffReportToAdminTab({ isDark = false }) {
           )}
 
           <div>
-            <label className="mb-1 block text-xs font-bold">Report Title</label>
+            <label htmlFor="staff-report-title" className="mb-1 block text-xs font-bold">
+              Report Title
+            </label>
             <input
+              id="staff-report-title"
               type="text"
               required
               placeholder="e.g. Evening Shift Summary / Urgent ERIG Restock Needed"
@@ -275,8 +330,11 @@ export function StaffReportToAdminTab({ isDark = false }) {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-bold">Details</label>
+            <label htmlFor="staff-report-details" className="mb-1 block text-xs font-bold">
+              Details
+            </label>
             <textarea
+              id="staff-report-details"
               rows={3}
               required
               placeholder="Provide clinical, stock, or operational details for Administration..."
@@ -302,7 +360,7 @@ export function StaffReportToAdminTab({ isDark = false }) {
           <div className="flex justify-end">
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || !branchId}
               data-testid="submit-staff-report-btn"
               className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#00142F] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#0F294A] disabled:opacity-50"
             >
@@ -336,7 +394,11 @@ export function StaffReportToAdminTab({ isDark = false }) {
             {reports.map((rep) => (
               <div
                 key={rep.id}
-                className="rounded-xl border border-[#C4C6CF]/70 bg-[#F5F3F6]/60 p-4 space-y-2"
+                className={`rounded-xl border p-4 space-y-2 ${
+                  isDark
+                    ? 'border-slate-700 bg-slate-900/75 text-slate-100'
+                    : 'border-[#C4C6CF]/70 bg-[#F5F3F6]/60'
+                }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">

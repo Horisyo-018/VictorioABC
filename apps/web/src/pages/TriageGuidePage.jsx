@@ -15,6 +15,8 @@ import {
 import { useBranch } from '../context/BranchContext';
 import { formatPhoneDisplay } from '../config/branches';
 import { TandokWarningPopover } from '../components/public/TandokWarningPopover';
+import { usePageMeta } from '../hooks/usePageMeta';
+import { getRouteSeo } from '../config/seoRoutes';
 
 const FIRST_AID_INFOGRAPHIC = [
   {
@@ -108,6 +110,8 @@ const WHO_INFOGRAPHIC = [
 ];
 
 export function TriageGuidePage() {
+  usePageMeta(getRouteSeo('/triage-guide'));
+
   const { selectedPublicBranch } = useBranch();
   const formattedPhone =
     selectedPublicBranch.displayPhone ||
@@ -286,7 +290,7 @@ export function TriageGuidePage() {
               Visit {selectedPublicBranch.shortName} for Official Physician Evaluation
             </h2>
             <p className="max-w-2xl text-xs leading-relaxed text-[#464B71]/80 sm:text-sm">
-              Every animal bite or scratch requires an in-person clinical evaluation by a licensed physician. Registered patients can also access their Digital QR Vaccination Pass, dose reminders, and mobile pre-triage companion inside the <strong>Victorio ABC Mobile App</strong>.
+              Every animal bite or scratch requires an in-person clinical evaluation by a licensed physician. Registered patients can also access their Digital QR Vaccination Pass, clinic appointment booking, and family vaccination tracker inside the <strong>Victorio ABC Mobile App</strong>.
             </p>
           </div>
         </div>

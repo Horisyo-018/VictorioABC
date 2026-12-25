@@ -1,4 +1,4 @@
-import { requireAdmin, parseBody, logAdminAudit } from './_adminAuth.js';
+import { requireAdmin, parseBody, logAdminAudit, sendServerError } from './_adminAuth.js';
 
 function slugify(text) {
   return (
@@ -27,7 +27,7 @@ export default async function handler(req, res) {
       .select('*')
       .order('display_order', { ascending: true })
       .order('name', { ascending: true });
-    if (error) return res.status(500).json({ error: error.message });
+    if (error) return sendServerError(res, '[branches] list error:', error, 'Failed to load branches.');
     return res.status(200).json({ data: data || [] });
   }
 
@@ -80,6 +80,6 @@ export default async function handler(req, res) {
 
     return res.status(201).json({ ok: true, branch: data });
   } catch (err) {
-    return res.status(500).json({ error: err?.message || 'Failed to create branch.' });
+    return sendServerError(res, '[branches] create error:', err, 'Failed to create branch.');
   }
 }

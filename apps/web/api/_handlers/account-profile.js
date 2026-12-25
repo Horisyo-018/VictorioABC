@@ -1,4 +1,4 @@
-import { getSupabaseAdmin, parseBody, logAdminAudit } from './_adminAuth.js';
+import { getSupabaseAdmin, parseBody, logAdminAudit, sendServerError } from './_adminAuth.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'PATCH') {
@@ -34,7 +34,7 @@ export default async function handler(req, res) {
       .maybeSingle();
 
     if (profileErr) {
-      return res.status(500).json({ error: `Failed to verify profile status: ${profileErr.message}` });
+      return sendServerError(res, '[account-profile] verify profile status error:', profileErr, 'Failed to verify profile status.');
     }
     if (profileRow?.is_active === false) {
       return res.status(403).json({ error: 'Account is deactivated.' });
@@ -53,8 +53,28 @@ export default async function handler(req, res) {
     if (body.prc_expiry_date !== undefined) {
       patch.prc_expiry_date = body.prc_expiry_date || null;
     }
-    if (body.must_change_password !== undefined) {
-      patch.must_change_password = Boolean(body.must_change_password);
+
+    let passwordChanged = false;
+    if (body.new_password !== undefined) {
+      if (
+        typeof body.new_password !== 'string' ||
+        body.new_password.length < 8 ||
+        body.new_password.length > 128
+      ) {
+        return res.status(400).json({
+          error: 'New password must be a string between 8 and 128 characters.',
+        });
+      }
+
+      const { error: pwErr } = await supabaseAdmin.auth.admin.updateUserById(user.id, {
+        password: body.new_password,
+      });
+      if (pwErr) {
+        return sendServerError(res, '[account-profile] updateUserById error:', pwErr, 'Failed to update password.');
+      }
+
+      patch.must_change_password = false;
+      passwordChanged = true;
     }
 
     const { data: updated, error: updErr } = await supabaseAdmin
@@ -64,9 +84,10 @@ export default async function handler(req, res) {
       .select()
       .single();
 
-    if (updErr) return res.status(500).json({ error: updErr.message });
+    if (updErr) {
+      return sendServerError(res, '[account-profile] update profile error:', updErr, 'Failed to update account profile.');
+    }
 
-    const passwordChanged = body.password_changed === true || body.must_change_password === false;
     await logAdminAudit(supabaseAdmin, {
       caller: user,
       callerProfile: updated,
@@ -81,6 +102,6 @@ export default async function handler(req, res) {
 
     return res.status(200).json({ ok: true, profile: updated });
   } catch (err) {
-    return res.status(500).json({ error: err?.message || 'Failed to update account profile.' });
+    return sendServerError(res, '[account-profile] handler error:', err, 'Failed to update account profile.');
   }
 }

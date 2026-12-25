@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(8);
+SELECT plan(11);
 
 -- Seed two branches
 INSERT INTO public.branches (id, name, short_name, branch_code, is_active)
@@ -16,12 +16,12 @@ VALUES
   ('33333333-3333-3333-3333-333333333333', 'admin@example.ph', '{"role":"admin"}'::jsonb, 'authenticated', 'authenticated')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO public.profiles (id, email, full_name, role, branch_id, is_active)
+INSERT INTO public.profiles (id, email, full_name, role, branch_id, is_active, prc_license_number)
 VALUES
-  ('33333333-3333-3333-3333-333333333331', 'nurse-sm@example.ph', 'Nurse SM', 'nurse', 'santa-maria', TRUE),
-  ('33333333-3333-3333-3333-333333333332', 'doctor-sm@example.ph', 'Doctor SM', 'doctor', 'santa-maria', TRUE),
-  ('33333333-3333-3333-3333-333333333333', 'admin@example.ph', 'Admin', 'admin', NULL, TRUE)
-ON CONFLICT (id) DO NOTHING;
+  ('33333333-3333-3333-3333-333333333331', 'nurse-sm@example.ph', 'Nurse SM', 'nurse', 'santa-maria', TRUE, NULL),
+  ('33333333-3333-3333-3333-333333333332', 'doctor-sm@example.ph', 'Doctor SM', 'doctor', 'santa-maria', TRUE, 'PRC-SM-998877'),
+  ('33333333-3333-3333-3333-333333333333', 'admin@example.ph', 'Admin', 'admin', NULL, TRUE, NULL)
+ON CONFLICT (id) DO UPDATE SET prc_license_number = EXCLUDED.prc_license_number;
 
 INSERT INTO public.patients (id, branch_id, full_name)
 VALUES
@@ -98,10 +98,78 @@ SELECT is(
   'Doctor signoff_dosing_order generates Day 0/3/7/28 PEP doses'
 );
 
+-- 8. F-58: 14-arg signoff_dosing_order succeeds for own-branch doctor
+SELECT is(
+  (public.signoff_dosing_order(
+    'dddd1111-1111-1111-1111-111111111111',
+    'Category III',
+    'PEP',
+    'active',
+    62.50,
+    'Right hand',
+    'None',
+    FALSE,
+    FALSE,
+    'ERIG',
+    2500,
+    12.50,
+    '2-site ID',
+    TRUE
+  )->>'ok')::boolean,
+  TRUE,
+  'F-58: 14-arg signoff_dosing_order succeeds for own-branch doctor'
+);
+
+-- 9. F-58: 14-arg signoff_dosing_order persists dosing fields and server-stamped PRC license
+SELECT is(
+  (
+    SELECT jsonb_build_object(
+      'patient_weight_kg', patient_weight_kg,
+      'erig_hrig_iu', erig_hrig_iu,
+      'erig_hrig_ml', erig_hrig_ml,
+      'philhealth_abtp_validated', philhealth_abtp_validated,
+      'doctor_prc_signoff_license', doctor_prc_signoff_license
+    )
+    FROM public.clinical_cases
+    WHERE id = 'dddd1111-1111-1111-1111-111111111111'
+  ),
+  jsonb_build_object(
+    'patient_weight_kg', 62.50::numeric(5,2),
+    'erig_hrig_iu', 2500,
+    'erig_hrig_ml', 12.50::numeric(6,2),
+    'philhealth_abtp_validated', TRUE,
+    'doctor_prc_signoff_license', 'PRC-SM-998877'
+  ),
+  'F-58: signoff_dosing_order persists dosing fields and server-stamped PRC license'
+);
+
+-- 10. F-58: Cross-branch doctor is rejected (42501) when calling signoff_dosing_order on another branch case
+SELECT throws_ok(
+  $$SELECT public.signoff_dosing_order(
+    'dddd2222-2222-2222-2222-222222222222',
+    'Category III',
+    'PEP',
+    'active',
+    60.0,
+    'Left leg',
+    NULL,
+    FALSE,
+    FALSE,
+    NULL,
+    NULL,
+    NULL,
+    '2-site ID',
+    FALSE
+  )$$,
+  '42501',
+  NULL,
+  'F-58: Cross-branch doctor is rejected when calling signoff_dosing_order on another branch case'
+);
+
 -- Switch to Admin
 SELECT set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated","app_metadata":{"role":"admin"}}', TRUE);
 
--- 8. Admin accesses both branches
+-- 11. Admin accesses both branches
 SELECT is(
   (SELECT COUNT(*)::INT FROM public.patients WHERE branch_id IN ('santa-maria', 'baliwag')),
   2,

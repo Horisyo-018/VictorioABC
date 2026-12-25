@@ -190,6 +190,8 @@ export function PublicNavbar() {
               <img
                 src="/victorio_logo.jpg"
                 alt="Victorio Animal Bite Center Logo"
+                width={64}
+                height={64}
                 className="h-full w-full rounded-full object-cover"
               />
             </div>

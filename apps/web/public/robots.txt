@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Disallow: /staff-login
+Disallow: /login
+Disallow: /dashboard/
+Disallow: /admin/
+Disallow: /nurse/
+Disallow: /doctor/
+Disallow: /unauthorized
+Disallow: /api/
+
+Sitemap: https://victorioabc-coral.vercel.app/sitemap.xml

@@ -70,6 +70,9 @@
 
 .dashboard-dark .bg-\[\#FAF9FC\],
 .dashboard-dark .bg-\[\#F5F3F6\],
+.dashboard-dark .bg-\[\#F5F3F6\]\/60,
+.dashboard-dark .bg-\[\#F5F3F6\]\/75,
+.dashboard-dark .hover\:bg-\[\#F5F3F6\]\/75:hover,
 .dashboard-dark .bg-\[\#F2F2ED\],
 .dashboard-dark .bg-\[\#F2F2ED\]\/70,
 .dashboard-dark .bg-\[\#F2F2ED\]\/60,

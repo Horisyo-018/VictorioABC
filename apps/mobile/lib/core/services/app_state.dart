@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/app_strings.dart';
 import '../config/models.dart';
 import '../widgets/ios_motion.dart';
+import 'app_logger.dart';
 import 'app_state_demo_fixtures.dart';
 import 'biometric_auth_service.dart';
 import 'dose_reminder_service.dart';
@@ -77,8 +78,11 @@ class VabcAppState extends ChangeNotifier {
   String? _activePushToken;
   int _scheduledLocalAlarmCount = 0;
   RealtimeChannel? _realtimeChannel;
+  StreamSubscription<AuthState>? _authSub;
   bool _isAppLocked = false;
   String? _lastDeleteError;
+  String? _lastAuthError;
+  String? _lastBookingError;
   int _currentTab = 0;
   bool _isOfflineMode = false;
   bool _isDarkMode;
@@ -236,30 +240,28 @@ class VabcAppState extends ChangeNotifier {
     return null;
   }
 
-  /// Structured scannable payload encoded into the patient's QR Pass.
+  /// Opaque, PHI-free clinic lookup token encoded into the patient's QR Pass.
   String get scannableMedicalQrPayload {
-    final med = activeMedicalInfo;
-    return 'VABC|UID:$activeProfileUid'
-        '|NAME:$activeProfileName'
-        '|HOME:${_patient.homeBranchCode}'
-        '|WT:${med.weightKg.toStringAsFixed(1)}kg'
-        '|BLOOD:${med.bloodType}'
-        '|ALLERGY:${med.allergiesDisplay}'
-        '|COND:${med.conditionsDisplay}'
-        '|PRIOR_ARV:${med.hasPriorRabiesVaccine ? 'YES' : 'NO'}'
-        '|TET:${med.lastTetanusShot}'
-        '|ICE:${med.emergencyContactPhone}'
-        '|PEP:$completedDosesCount/${_pepDoses.length}';
+    return 'VABC|V2|UID:$activeProfileUid|BRANCH:${_patient.homeBranchCode}';
   }
 
-  Map<String, String> get scannableMedicalSummary {
+  Map<String, String> _buildMedicalSummaryFields({
+    required String nameKey,
+    required String allergyKey,
+    required bool combineWeightAndBlood,
+  }) {
     final med = activeMedicalInfo;
     return <String, String>{
       'Patient UID': activeProfileUid,
-      'Full Name': '$activeProfileName (${med.ageYears}y, ${med.sex})',
-      'Weight': '${med.weightKg.toStringAsFixed(1)} kg',
-      'Blood Type': med.bloodType,
-      'Known Allergies': med.allergiesDisplay,
+      nameKey: '$activeProfileName (${med.ageYears}y, ${med.sex})',
+      if (combineWeightAndBlood)
+        'Weight & Blood':
+            '${med.weightKg.toStringAsFixed(1)} kg · Blood ${med.bloodType}'
+      else ...<String, String>{
+        'Weight': '${med.weightKg.toStringAsFixed(1)} kg',
+        'Blood Type': med.bloodType,
+      },
+      allergyKey: med.allergiesDisplay,
       'Prior Rabies / Tetanus':
           '${med.hasPriorRabiesVaccine ? med.priorRabiesVaccineDetails : 'None'} · Tetanus: ${med.lastTetanusShot}',
       'Conditions / Meds':
@@ -271,24 +273,17 @@ class VabcAppState extends ChangeNotifier {
     };
   }
 
-  Map<String, String> get qrSummaryFields {
-    final med = activeMedicalInfo;
-    return <String, String>{
-      'Patient UID': activeProfileUid,
-      'Name': '$activeProfileName (${med.ageYears}y, ${med.sex})',
-      'Weight & Blood':
-          '${med.weightKg.toStringAsFixed(1)} kg · Blood ${med.bloodType}',
-      'Drug Allergies': med.allergiesDisplay,
-      'Prior Rabies / Tetanus':
-          '${med.hasPriorRabiesVaccine ? med.priorRabiesVaccineDetails : 'None'} · Tetanus: ${med.lastTetanusShot}',
-      'Conditions / Meds':
-          '${med.conditionsDisplay} · Meds: ${med.currentMedications}',
-      'Emergency Contact':
-          '${med.emergencyContactName} (${med.emergencyContactPhone})',
-      'Active PEP Regimen':
-          '$regimenName ($completedDosesCount/${_pepDoses.length} doses)',
-    };
-  }
+  Map<String, String> get scannableMedicalSummary => _buildMedicalSummaryFields(
+        nameKey: 'Full Name',
+        allergyKey: 'Known Allergies',
+        combineWeightAndBlood: false,
+      );
+
+  Map<String, String> get qrSummaryFields => _buildMedicalSummaryFields(
+        nameKey: 'Name',
+        allergyKey: 'Drug Allergies',
+        combineWeightAndBlood: true,
+      );
 
   /// Hydrates cached preferences and fetches live branches/settings/session from Supabase.
   Future<void> bootstrap() async {
@@ -321,15 +316,51 @@ class VabcAppState extends ChangeNotifier {
         if (cachedSettings != null) {
           _siteSettings = cachedSettings;
         }
+        final cachedPatient = localCache.readPatient();
+        if (cachedPatient != null) {
+          _patient = cachedPatient;
+        }
+        final cachedMedical = localCache.readMedicalInfo();
+        if (cachedMedical != null) {
+          _medicalInfo = cachedMedical;
+        }
         notifyListeners();
       }
 
-      await reminderScheduler?.initialize();
+      await reminderScheduler?.initialize(
+        onNotificationTap: handleNotificationPayload,
+      );
       await _initPushMessaging();
 
       final repo = repository;
       if (repo != null) {
         await _syncPublicWebCatalog(repo);
+
+        await _authSub?.cancel();
+        _authSub = repo.onAuthStateChange.listen((AuthState data) {
+          final user = data.session?.user;
+          if ((data.event == AuthChangeEvent.signedIn ||
+                  data.event == AuthChangeEvent.initialSession) &&
+              user != null &&
+              (_liveUserId != user.id || !_isAuthenticated)) {
+            _liveUserId = user.id;
+            _isDemoPreview = false;
+            _isAuthenticated = true;
+            _lastAuthError = null;
+            if (_biometricLockDemo) {
+              _isAppLocked = true;
+            }
+            notifyListeners();
+            unawaited(
+              _hydrateCloudPatient(user.id).then((_) async {
+                if (_isAuthenticated && _liveUserId != null) {
+                  await _syncDeviceTokenToCloud();
+                  _startRealtimeSync();
+                }
+              }),
+            );
+          }
+        });
 
         final existingUser = repo.currentUser;
         if (existingUser != null) {
@@ -340,8 +371,10 @@ class VabcAppState extends ChangeNotifier {
             _isAppLocked = true;
           }
           await _hydrateCloudPatient(existingUser.id);
-          await _syncDeviceTokenToCloud();
-          _startRealtimeSync();
+          if (_isAuthenticated && _liveUserId != null) {
+            await _syncDeviceTokenToCloud();
+            _startRealtimeSync();
+          }
         }
       }
       await _rescheduleLocalReminders();
@@ -365,6 +398,7 @@ class VabcAppState extends ChangeNotifier {
         unawaited(_syncDeviceTokenToCloud());
         notifyListeners();
       },
+      onNotificationTap: handleNotificationPayload,
       onForegroundMessage: ({
         required String title,
         required String body,
@@ -509,13 +543,30 @@ class VabcAppState extends ChangeNotifier {
     }
   }
 
+  String? get lastAuthError => _lastAuthError;
+  String? get lastBookingError => _lastBookingError;
+
+  void clearAuthError() {
+    if (_lastAuthError == null) return;
+    _lastAuthError = null;
+    notifyListeners();
+  }
+
   Future<void> _hydrateCloudPatient(String userId) async {
     final repo = repository;
     if (repo == null) return;
-    final bundle = await repo.loadPatientBundle(
-      userId: userId,
-      branches: _branches,
-    );
+    final PatientCloudBundle bundle;
+    try {
+      bundle = await repo.loadPatientBundle(
+        userId: userId,
+        branches: _branches,
+      );
+    } on StaffAccountBlockedException catch (e) {
+      await signOut();
+      _lastAuthError = e.message;
+      notifyListeners();
+      return;
+    }
     if (bundle.profile != null) {
       _patient = bundle.profile ?? _patient;
       unawaited(cache?.savePatient(_patient) ?? Future<void>.value());
@@ -641,17 +692,27 @@ class VabcAppState extends ChangeNotifier {
   }
 
   /// Google OAuth Sign-In/Sign-Up with graceful showcase fallback offline.
-  Future<String?> signInWithGoogle({bool isSignUp = false}) async {
+  Future<bool> signInWithGoogle({bool isSignUp = false}) async {
     final repo = repository;
     if (repo != null && !_isOfflineMode) {
       _isAuthBusy = true;
+      _lastAuthError = null;
       notifyListeners();
-      final launched = await repo.signInWithGoogle();
+      var launched = false;
+      try {
+        launched = await repo.signInWithGoogle();
+      } catch (error, stack) {
+        AppLogger.capture(error, stack, tag: 'VabcAppState.signInWithGoogle');
+        launched = false;
+      }
       _isAuthBusy = false;
       if (launched) {
         notifyListeners();
-        return null;
+        return true;
       }
+      _lastAuthError = 'Unable to complete Google sign-in. Please try again.';
+      notifyListeners();
+      return false;
     }
 
     _nextIdCounter += 1;
@@ -677,7 +738,7 @@ class VabcAppState extends ChangeNotifier {
     _currentTab = 0;
     unawaited(_rescheduleLocalReminders());
     notifyListeners();
-    return null;
+    return true;
   }
 
   /// Apple / iOS Sign-In/Sign-Up showcase demo creating an incomplete profile.
@@ -876,11 +937,17 @@ class VabcAppState extends ChangeNotifier {
       return res.errorMessage;
     }
 
+    _lastAuthError = null;
     _liveUserId = res.userId;
     _isDemoPreview = false;
     _isAuthenticated = true;
     _currentTab = 0;
     await _hydrateCloudPatient(res.userId ?? '');
+    if (!_isAuthenticated || _liveUserId == null) {
+      notifyListeners();
+      return _lastAuthError ??
+          'This account is registered for Clinic Staff. Please use the Victorio ABC Staff Web Portal.';
+    }
     await _syncDeviceTokenToCloud();
     _startRealtimeSync();
     notifyListeners();
@@ -1096,6 +1163,83 @@ class VabcAppState extends ChangeNotifier {
     }
     if (changed) notifyListeners();
   }
+
+  /// Routes local/push notification taps to the matching shell tab or deep link.
+  void handleNotificationPayload(String? payload) {
+    if (payload == null) return;
+    final trimmed = payload.trim();
+    if (trimmed.isEmpty) return;
+
+    final lower = trimmed.toLowerCase();
+    if (lower.startsWith('pep_dose') ||
+        lower.startsWith('appointment') ||
+        lower == '/visits' ||
+        lower == 'visits') {
+      setTab(2);
+      return;
+    }
+    if (lower.startsWith('qr') || lower == '/qr') {
+      setTab(1);
+      return;
+    }
+    final parsed = Uri.tryParse(trimmed);
+    if (parsed != null &&
+        (parsed.path.isNotEmpty || parsed.hasScheme)) {
+      handleDeepLinkUri(parsed);
+    }
+  }
+
+  /// Routes incoming app/universal links (`/visits`, `/qr`, `/branches/<slug>`).
+  void handleDeepLinkUri(Uri uri) {
+    final segments = uri.pathSegments
+        .where((s) => s.trim().isNotEmpty)
+        .toList(growable: false);
+    if (segments.isEmpty) {
+      setTab(0);
+      return;
+    }
+
+    final head = segments.first.toLowerCase();
+    if (head == 'visits' || head == 'appointments') {
+      setTab(2);
+      return;
+    }
+    if (head == 'qr' || head == 'qr-pass') {
+      setTab(1);
+      return;
+    }
+    if (head == 'profile') {
+      setTab(3);
+      return;
+    }
+    if (head == 'branches') {
+      if (segments.length >= 2) {
+        final target = _normalizeSlug(segments[1]);
+        for (final branch in _branches) {
+          final matches = <String>[
+            branch.id,
+            branch.code,
+            branch.name,
+            branch.area,
+            branch.municipality,
+          ].any((candidate) {
+            final norm = _normalizeSlug(candidate);
+            return norm == target || norm.contains(target);
+          });
+          if (matches) {
+            setSelectedArea(branch.area);
+            break;
+          }
+        }
+      }
+      setTab(0);
+      return;
+    }
+    setTab(0);
+  }
+
+  static String _normalizeSlug(String input) =>
+      input.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
 
   void toggleOfflineMode() {
     _isOfflineMode = !_isOfflineMode;
@@ -1410,7 +1554,13 @@ class VabcAppState extends ChangeNotifier {
     return slotAvailabilityFor(branch, date);
   }
 
-  bool bookAppointment({
+  Future<void> clearLocalCache() async {
+    _slotAvailabilityCache.clear();
+    await cache?.clearNonAuthCache();
+    notifyListeners();
+  }
+
+  Future<bool> bookAppointment({
     required ClinicBranch branch,
     required String visitType,
     required String dateLabel,
@@ -1420,7 +1570,8 @@ class VabcAppState extends ChangeNotifier {
     String? visitNote,
     DateTime? scheduledDate,
     bool autoSchedulePepFollowUps = false,
-  }) {
+  }) async {
+    _lastBookingError = null;
     SlotAvailability? targetSlot;
     if (scheduledDate != null) {
       final slots = slotAvailabilityFor(branch, scheduledDate);
@@ -1431,11 +1582,13 @@ class VabcAppState extends ChangeNotifier {
         }
       }
       if (targetSlot != null && !targetSlot.isAvailable) {
+        _lastBookingError = 'Selected slot is no longer available.';
+        notifyListeners();
         return false;
       }
     }
 
-    _nextIdCounter += 1;
+    var tempCounter = _nextIdCounter + 1;
     final trimmedDependent = dependentName?.trim() ?? '';
     final formattedVisitType = trimmedDependent.isNotEmpty
         ? '$visitType · For $trimmedDependent'
@@ -1448,11 +1601,11 @@ class VabcAppState extends ChangeNotifier {
 
     final shouldAutoPep = autoSchedulePepFollowUps && normalizedDate != null;
     final pepSeriesId =
-        shouldAutoPep ? 'PEP-${branch.code}-$_nextIdCounter' : null;
+        shouldAutoPep ? 'PEP-${branch.code}-$tempCounter' : null;
     final seatNo = targetSlot != null ? targetSlot.bookedCount + 1 : null;
 
     final apt = ClinicAppointment(
-      id: 'APT-2026-$_nextIdCounter',
+      id: 'APT-2026-$tempCounter',
       branchCode: branch.code,
       branchName: branch.name,
       visitType: formattedVisitType,
@@ -1466,6 +1619,43 @@ class VabcAppState extends ChangeNotifier {
       pepSeriesId: pepSeriesId,
       pepDayOffset: shouldAutoPep ? 0 : null,
     );
+
+    final repo = repository;
+    final uid = _liveUserId;
+    if (repo != null && !_isOfflineMode && uid != null) {
+      var ok = false;
+      try {
+        if (normalizedDate != null) {
+          final (startsAt, endsAt) = _slotWindowFor(normalizedDate, timeSlot);
+          ok = await repo.bookClinicSlotRpc(
+            userId: uid,
+            appointment: apt,
+            branchId: branch.id,
+            scheduledDate: normalizedDate,
+            startsAt: startsAt,
+            endsAt: endsAt,
+            patientRowId: _livePatientRowId,
+            dependentId: dependentId,
+            autoSchedulePepFollowUps: shouldAutoPep,
+          );
+        } else {
+          ok = await repo.insertAppointment(
+            userId: uid,
+            appointment: apt,
+            branchId: branch.id,
+            patientRowId: _livePatientRowId,
+          );
+        }
+      } catch (error, stack) {
+        AppLogger.capture(error, stack, tag: 'VabcAppState.bookAppointment');
+        ok = false;
+      }
+      if (!ok) {
+        _lastBookingError = 'Unable to book appointment. Please try again.';
+        notifyListeners();
+        return false;
+      }
+    }
 
     if (shouldAutoPep) {
       const followUpOffsets = <int>[28, 7, 3];
@@ -1482,7 +1672,7 @@ class VabcAppState extends ChangeNotifier {
         if (fuSlot != null && !fuSlot.isAvailable) {
           continue;
         }
-        _nextIdCounter += 1;
+        tempCounter += 1;
         final fuVisitBase = 'Follow-Up PEP Dose (Day $offset)';
         final fuVisitType = trimmedDependent.isNotEmpty
             ? '$fuVisitBase · For $trimmedDependent'
@@ -1490,7 +1680,7 @@ class VabcAppState extends ChangeNotifier {
         _appointments.insert(
           0,
           ClinicAppointment(
-            id: 'APT-2026-$_nextIdCounter',
+            id: 'APT-2026-$tempCounter',
             branchCode: branch.code,
             branchName: branch.name,
             visitType: fuVisitType,
@@ -1508,6 +1698,7 @@ class VabcAppState extends ChangeNotifier {
       }
     }
 
+    _nextIdCounter = tempCounter;
     _appointments.insert(0, apt);
 
     final followUpNotice =
@@ -1525,37 +1716,7 @@ class VabcAppState extends ChangeNotifier {
     );
     _completedOnboardingSteps.add(OnboardingStep.checkVisits);
 
-    final uid = _liveUserId;
-    if (uid != null && !_isOfflineMode) {
-      if (normalizedDate != null) {
-        final (startsAt, endsAt) = _slotWindowFor(normalizedDate, timeSlot);
-        unawaited(
-          repository?.bookClinicSlotRpc(
-                userId: uid,
-                appointment: apt,
-                branchId: branch.id,
-                scheduledDate: normalizedDate,
-                startsAt: startsAt,
-                endsAt: endsAt,
-                patientRowId: _livePatientRowId,
-                dependentId: dependentId,
-                autoSchedulePepFollowUps: shouldAutoPep,
-              ) ??
-              Future<void>.value(),
-        );
-      } else {
-        unawaited(
-          repository?.insertAppointment(
-                userId: uid,
-                appointment: apt,
-                branchId: branch.id,
-                patientRowId: _livePatientRowId,
-              ) ??
-              Future<void>.value(),
-        );
-      }
-    }
-    unawaited(_rescheduleLocalReminders());
+    await _rescheduleLocalReminders();
     notifyListeners();
     return true;
   }
@@ -1660,6 +1821,7 @@ class VabcAppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    unawaited(_authSub?.cancel() ?? Future<void>.value());
     unawaited(_stopRealtimeSync());
     unawaited(pushClient?.dispose() ?? Future<void>.value());
     super.dispose();

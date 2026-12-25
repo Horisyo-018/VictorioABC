@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   User,
   KeyRound,
@@ -34,14 +34,28 @@ function getInitials(name, email) {
   return src.slice(0, 2).toUpperCase();
 }
 
-function getPrcCompliance(expiryStr) {
-  if (!expiryStr) return { label: 'Not Set', cls: 'bg-[#F5F3F6] text-[#464B71]' };
+function getPrcCompliance(expiryStr, isDark = false) {
+  const unsetCls = isDark ? 'bg-slate-800 text-slate-300' : 'bg-[#F5F3F6] text-[#464B71]';
+  if (!expiryStr) return { label: 'Not Set', cls: unsetCls };
   const exp = new Date(expiryStr);
-  if (Number.isNaN(exp.getTime())) return { label: 'Not Set', cls: 'bg-[#F5F3F6] text-[#464B71]' };
+  if (Number.isNaN(exp.getTime())) return { label: 'Not Set', cls: unsetCls };
   const daysLeft = Math.ceil((exp.getTime() - Date.now()) / 86400000);
-  if (daysLeft < 0) return { label: 'Expired', cls: 'bg-[#BA1A1A]/15 text-[#BA1A1A]' };
-  if (daysLeft <= 60) return { label: 'Expiring Soon', cls: 'bg-[#904D00]/15 text-[#904D00]' };
-  return { label: 'Active', cls: 'bg-[#A3EFCD] text-[#006D30]' };
+  if (daysLeft < 0) {
+    return {
+      label: 'Expired',
+      cls: isDark ? 'bg-red-950/70 text-red-300' : 'bg-[#BA1A1A]/15 text-[#BA1A1A]',
+    };
+  }
+  if (daysLeft <= 60) {
+    return {
+      label: 'Expiring Soon',
+      cls: isDark ? 'bg-amber-950/70 text-amber-300' : 'bg-[#904D00]/15 text-[#904D00]',
+    };
+  }
+  return {
+    label: 'Active',
+    cls: isDark ? 'bg-emerald-950/70 text-emerald-300' : 'bg-[#A3EFCD] text-[#006D30]',
+  };
 }
 
 export function ProfileSettingsPanel({
@@ -81,8 +95,37 @@ export function ProfileSettingsPanel({
   // Workspace preferences state
   const [tableDensity, setTableDensity] = useState(profile?.table_density || 'comfortable');
   const [prefsNotice, setPrefsNotice] = useState('');
+  const prefsTimerRef = useRef(null);
 
-  const prcCompliance = getPrcCompliance(prcExpiry);
+  useEffect(() => {
+    setFullName(profile?.full_name || '');
+    setContactNumber(profile?.contact_number || '');
+    setAvatarColor(profile?.avatar_color || '#118AB2');
+    setPrcNumber(profile?.prc_license_number || '');
+    setPrcExpiry(profile?.prc_expiry_date || '');
+    setNewEmail(profile?.email || '');
+    setTableDensity(profile?.table_density || 'comfortable');
+  }, [
+    profile?.id,
+    profile?.updated_at,
+    profile?.full_name,
+    profile?.contact_number,
+    profile?.avatar_color,
+    profile?.prc_license_number,
+    profile?.prc_expiry_date,
+    profile?.email,
+    profile?.table_density,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      if (prefsTimerRef.current) {
+        clearTimeout(prefsTimerRef.current);
+      }
+    };
+  }, []);
+
+  const prcCompliance = getPrcCompliance(prcExpiry, isDark);
   const lastSignIn = session?.user?.last_sign_in_at
     ? new Date(session.user.last_sign_in_at).toLocaleString('en-PH', {
         month: 'short',
@@ -139,9 +182,28 @@ export function ProfileSettingsPanel({
     }
     setPasswordSaving(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password: newPassword });
-      if (error) throw error;
-      await updateMyStaffProfile({ must_change_password: false }).catch(() => {});
+      const {
+        data: { session: currentSession },
+      } = await supabase.auth.getSession();
+      const accessToken = currentSession?.access_token;
+      if (!accessToken) {
+        throw new Error('Your session has expired. Please sign in again.');
+      }
+
+      const resp = await fetch('/api/v1/account/profile', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ new_password: newPassword }),
+      });
+
+      const payload = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(payload?.error || 'Failed to update password.');
+      }
+
       await refreshProfile?.();
       setNewPassword('');
       setConfirmPassword('');
@@ -189,7 +251,8 @@ export function ProfileSettingsPanel({
       await updateMyStaffProfile({ table_density: nextDensity });
       await refreshProfile?.();
       setPrefsNotice(`Table density set to ${nextDensity}.`);
-      setTimeout(() => setPrefsNotice(''), 2200);
+      if (prefsTimerRef.current) clearTimeout(prefsTimerRef.current);
+      prefsTimerRef.current = setTimeout(() => setPrefsNotice(''), 2200);
     } catch {
       // Keep local selection
     }
@@ -202,7 +265,8 @@ export function ProfileSettingsPanel({
     };
     await updatePreferences?.({ notification_prefs: nextPrefs });
     setPrefsNotice('Notification preferences saved.');
-    setTimeout(() => setPrefsNotice(''), 2200);
+    if (prefsTimerRef.current) clearTimeout(prefsTimerRef.current);
+    prefsTimerRef.current = setTimeout(() => setPrefsNotice(''), 2200);
   };
 
   return (
@@ -296,8 +360,11 @@ export function ProfileSettingsPanel({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-bold">Full Name</label>
+              <label htmlFor="profile-full-name" className="mb-1 block text-xs font-bold">
+                Full Name
+              </label>
               <input
+                id="profile-full-name"
                 type="text"
                 required
                 value={fullName}
@@ -306,8 +373,11 @@ export function ProfileSettingsPanel({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-bold">Contact Number</label>
+              <label htmlFor="profile-contact-number" className="mb-1 block text-xs font-bold">
+                Contact Number
+              </label>
               <input
+                id="profile-contact-number"
                 type="tel"
                 placeholder="09XX XXX XXXX"
                 value={contactNumber}
@@ -316,8 +386,11 @@ export function ProfileSettingsPanel({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-bold">Assigned Role (Read-Only)</label>
+              <label htmlFor="profile-assigned-role" className="mb-1 block text-xs font-bold">
+                Assigned Role (Read-Only)
+              </label>
               <input
+                id="profile-assigned-role"
                 type="text"
                 disabled
                 value={String(role || '').toUpperCase()}
@@ -325,8 +398,11 @@ export function ProfileSettingsPanel({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-bold">Assigned Branch (Read-Only)</label>
+              <label htmlFor="profile-assigned-branch" className="mb-1 block text-xs font-bold">
+                Assigned Branch (Read-Only)
+              </label>
               <input
+                id="profile-assigned-branch"
                 type="text"
                 disabled
                 value={role === ROLES.ADMIN ? 'All Branches (Global)' : branchLabel}
@@ -334,8 +410,11 @@ export function ProfileSettingsPanel({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-bold">PRC License Number</label>
+              <label htmlFor="profile-prc-number" className="mb-1 block text-xs font-bold">
+                PRC License Number
+              </label>
               <input
+                id="profile-prc-number"
                 type="text"
                 placeholder="PRC-0892341"
                 value={prcNumber}
@@ -344,8 +423,11 @@ export function ProfileSettingsPanel({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-bold">PRC Expiry Date</label>
+              <label htmlFor="profile-prc-expiry" className="mb-1 block text-xs font-bold">
+                PRC Expiry Date
+              </label>
               <input
+                id="profile-prc-expiry"
                 type="date"
                 value={prcExpiry}
                 onChange={(e) => setPrcExpiry(e.target.value)}
@@ -395,8 +477,11 @@ export function ProfileSettingsPanel({
               </p>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-bold">New Password</label>
+              <label htmlFor="security-new-password" className="mb-1 block text-xs font-bold">
+                New Password
+              </label>
               <input
+                id="security-new-password"
                 type="password"
                 required
                 minLength={8}
@@ -406,8 +491,11 @@ export function ProfileSettingsPanel({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-bold">Confirm New Password</label>
+              <label htmlFor="security-confirm-password" className="mb-1 block text-xs font-bold">
+                Confirm New Password
+              </label>
               <input
+                id="security-confirm-password"
                 type="password"
                 required
                 minLength={8}
@@ -441,7 +529,11 @@ export function ProfileSettingsPanel({
               <p className="text-xs opacity-75">
                 Changing your email sends a verification link to confirm ownership.
               </p>
+              <label htmlFor="security-login-email" className="sr-only">
+                Login Email Address
+              </label>
               <input
+                id="security-login-email"
                 type="email"
                 value={newEmail}
                 onChange={(e) => setNewEmail(e.target.value)}
@@ -507,12 +599,22 @@ export function ProfileSettingsPanel({
                   Switch between Nurse tools and Doctor Clinical Decision Support while staying strictly locked to {branchLabel}.
                 </p>
               </div>
-              <div className="inline-flex rounded-lg border border-[#C4C6CF] bg-[#F5F3F6] p-1">
+              <div
+                className={`inline-flex rounded-lg border p-1 ${
+                  isDark
+                    ? 'border-slate-700 bg-slate-900'
+                    : 'border-[#C4C6CF] bg-[#F5F3F6]'
+                }`}
+              >
                 <button
                   type="button"
                   onClick={() => onChangeClinicalMode?.('nurse')}
                   className={`rounded-md px-3.5 py-1.5 text-xs font-bold ${
-                    clinicalMode !== 'doctor' ? 'bg-[#00142F] text-white' : 'text-[#00142F]/75'
+                    clinicalMode !== 'doctor'
+                      ? 'bg-[#00142F] text-white'
+                      : isDark
+                        ? 'text-slate-300 hover:text-white'
+                        : 'text-[#00142F]/75'
                   }`}
                 >
                   Nurse Mode
@@ -521,7 +623,11 @@ export function ProfileSettingsPanel({
                   type="button"
                   onClick={() => onChangeClinicalMode?.('doctor')}
                   className={`rounded-md px-3.5 py-1.5 text-xs font-bold ${
-                    clinicalMode === 'doctor' ? 'bg-[#1B6B50] text-white' : 'text-[#00142F]/75'
+                    clinicalMode === 'doctor'
+                      ? 'bg-[#1B6B50] text-white'
+                      : isDark
+                        ? 'text-slate-300 hover:text-white'
+                        : 'text-[#00142F]/75'
                   }`}
                 >
                   Doctor Mode
@@ -549,14 +655,24 @@ export function ProfileSettingsPanel({
 
               <div className="flex items-center justify-between rounded-lg border border-[#C4C6CF]/70 p-3.5">
                 <span className="text-xs font-bold">Table Row Density</span>
-                <div className="inline-flex rounded-lg border border-[#C4C6CF] bg-[#F5F3F6] p-0.5">
+                <div
+                  className={`inline-flex rounded-lg border p-0.5 ${
+                    isDark
+                      ? 'border-slate-700 bg-slate-900'
+                      : 'border-[#C4C6CF] bg-[#F5F3F6]'
+                  }`}
+                >
                   {['comfortable', 'compact'].map((mode) => (
                     <button
                       key={mode}
                       type="button"
                       onClick={() => handleDensityChange(mode)}
                       className={`rounded-md px-2.5 py-1 text-xs font-bold capitalize ${
-                        tableDensity === mode ? 'bg-[#00142F] text-white' : 'text-[#00142F]/75'
+                        tableDensity === mode
+                          ? 'bg-[#00142F] text-white'
+                          : isDark
+                            ? 'text-slate-300 hover:text-white'
+                            : 'text-[#00142F]/75'
                       }`}
                     >
                       {mode}

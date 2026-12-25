@@ -1,4 +1,4 @@
-import { requireAdmin, parseBody, logAdminAudit } from './_adminAuth.js';
+import { requireAdmin, parseBody, logAdminAudit, sendServerError } from './_adminAuth.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'PATCH') {
@@ -25,7 +25,9 @@ export default async function handler(req, res) {
         .order('created_at', { ascending: true }),
     ]);
 
-    if (settingsRes.error) return res.status(500).json({ error: settingsRes.error.message });
+    if (settingsRes.error) {
+      return sendServerError(res, '[settings] GET error:', settingsRes.error, 'Failed to load site settings.');
+    }
     return res.status(200).json({
       data: {
         settings: settingsRes.data || { id: 'default', show_partners: false, show_faq: false, branch_configs: {} },
@@ -45,7 +47,7 @@ export default async function handler(req, res) {
         .from('site_partners')
         .select('id, name, category, is_active')
         .eq('is_active', true);
-      if (pErr) return res.status(500).json({ error: pErr.message });
+      if (pErr) return sendServerError(res, '[settings] partners check error:', pErr, 'Failed to validate partners.');
       const hasValidPartner = (partners || []).some(
         (p) => String(p.name || '').trim().length > 0 && String(p.category || '').trim().length > 0
       );
@@ -62,7 +64,7 @@ export default async function handler(req, res) {
         .from('site_faqs')
         .select('id, question, answer, is_active')
         .eq('is_active', true);
-      if (fErr) return res.status(500).json({ error: fErr.message });
+      if (fErr) return sendServerError(res, '[settings] faqs check error:', fErr, 'Failed to validate FAQs.');
       const hasValidFaq = (faqs || []).some(
         (f) => String(f.question || '').trim().length > 0 && String(f.answer || '').trim().length > 0
       );
@@ -122,7 +124,7 @@ export default async function handler(req, res) {
       .select()
       .single();
 
-    if (saveErr) return res.status(500).json({ error: saveErr.message });
+    if (saveErr) return sendServerError(res, '[settings] upsert error:', saveErr, 'Failed to save site settings.');
 
     await logAdminAudit(supabaseAdmin, {
       caller,
@@ -136,6 +138,6 @@ export default async function handler(req, res) {
 
     return res.status(200).json({ ok: true, settings: saved });
   } catch (err) {
-    return res.status(500).json({ error: err?.message || 'Failed to save site settings.' });
+    return sendServerError(res, '[settings] PATCH error:', err, 'Failed to save site settings.');
   }
 }

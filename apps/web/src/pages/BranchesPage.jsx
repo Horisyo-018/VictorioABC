@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   MapPin,
   PhoneCall,
@@ -12,6 +13,8 @@ import {
 } from 'lucide-react';
 import { useBranch } from '../context/BranchContext';
 import { formatPhoneDisplay } from '../config/branches';
+import { usePageMeta } from '../hooks/usePageMeta';
+import { getRouteSeo } from '../config/seoRoutes';
 
 function FacebookIcon({ className = 'h-4 w-4' }) {
   return (
@@ -22,6 +25,8 @@ function FacebookIcon({ className = 'h-4 w-4' }) {
 }
 
 export function BranchesPage() {
+  usePageMeta(getRouteSeo('/branches'));
+
   const {
     branches,
     selectedPublicBranch,
@@ -289,6 +294,13 @@ export function BranchesPage() {
                 >
                   {isSelected ? 'Currently Active Branch' : 'Set as Active Branch'}
                 </button>
+
+                <Link
+                  to={`/branches/${branch.slug}`}
+                  className="flex min-h-[42px] w-full items-center justify-center rounded-xl bg-[#F2F2ED] px-4 py-2 text-xs font-extrabold text-[#464B71] transition hover:bg-[#DDDCD4]"
+                >
+                  View Branch Details &amp; Hours
+                </Link>
               </div>
             </div>
           );

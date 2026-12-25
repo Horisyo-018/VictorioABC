@@ -20,10 +20,24 @@ import accountProfileHandler from './_handlers/account-profile.js';
 function applyCors(req, res) {
   const origin = String(req.headers?.origin || '');
   const allowLocalhost = process.env.VERCEL_ENV !== 'production';
+  const extraOrigins = String(process.env.CORS_ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const allowedOrigins = new Set(
+    [
+      'https://victorioabc.ph',
+      'https://www.victorioabc.ph',
+      'https://victorio-abc-ph.vercel.app',
+      'https://victorioabc-coral.vercel.app',
+      'https://victorioabc-horisyos-corner.vercel.app',
+      process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null,
+      ...extraOrigins,
+    ].filter(Boolean)
+  );
   const isAllowed =
     !origin ||
-    origin === 'https://victorio-abc-ph.vercel.app' ||
-    /^https:\/\/victorio-abc-ph-[a-z0-9-]+\.vercel\.app$/i.test(origin) ||
+    allowedOrigins.has(origin) ||
     (allowLocalhost && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin));
 
   if (isAllowed && origin) {
@@ -35,6 +49,7 @@ function applyCors(req, res) {
     'Access-Control-Allow-Headers',
     'Content-Type, Authorization, X-Branch-Id, X-Branch-Slug, X-Server-Tenant-Id'
   );
+  res.setHeader('Cache-Control', 'no-store, private');
 }
 
 /**

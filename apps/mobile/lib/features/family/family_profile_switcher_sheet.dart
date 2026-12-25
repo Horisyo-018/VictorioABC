@@ -157,9 +157,11 @@ class _FamilyProfileSwitcherSheetState
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 VabcSheetChrome(
-                  title: "Who's Visiting?",
-                  subtitle:
-                      'Switch active QR Passport & booking profile (${deps.length}/${VabcAppState.maxDependents} dependents)',
+                  title: state.strings.whosVisitingTitle,
+                  subtitle: state.strings.whosVisitingSub(
+                    deps.length,
+                    VabcAppState.maxDependents,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 if (!_showForm) ...<Widget>[

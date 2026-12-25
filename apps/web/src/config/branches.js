@@ -1,5 +1,5 @@
 export function resolveRuntimeApiBaseUrl() {
-  const envUrl = import.meta.env.VITE_API_URL || '';
+  const envUrl = import.meta.env?.VITE_API_URL || '';
   if (typeof window !== 'undefined') {
     const host = window.location.hostname;
     const isLocalHost = host === 'localhost' || host === '127.0.0.1';
@@ -10,7 +10,7 @@ export function resolveRuntimeApiBaseUrl() {
       return envUrl;
     }
   }
-  if (import.meta.env.PROD && (envUrl.includes('localhost') || envUrl.includes('127.0.0.1'))) {
+  if (import.meta.env?.PROD && (envUrl.includes('localhost') || envUrl.includes('127.0.0.1'))) {
     return '/api/v1';
   }
   return envUrl || '/api/v1';
@@ -82,6 +82,10 @@ const BRANCH_DEFINITIONS = [
     barangay: 'Benigno S. Aquino Ave',
     municipality: 'Baliwag, Bulacan',
     address: '347 Benigno S. Aquino Avenue, Baliwag, Bulacan',
+    streetAddress: '347 Benigno S. Aquino Avenue',
+    addressLocality: 'Baliwag',
+    addressRegion: 'Bulacan',
+    postalCode: '3006',
     mapsQuery: '347 Benigno S. Aquino Avenue, Baliwag, Bulacan',
     phone: '09933269641',
     hours: 'Open Daily • 8:00 AM – 5:00 PM',
@@ -102,6 +106,10 @@ const BRANCH_DEFINITIONS = [
     barangay: 'Pulong Sampalok',
     municipality: 'Doña Remedios Trinidad, Bulacan',
     address: '201 M. Valte Road, Pulong Sampalok, Doña Remedios Trinidad, Bulacan',
+    streetAddress: '201 M. Valte Road, Pulong Sampalok',
+    addressLocality: 'Doña Remedios Trinidad',
+    addressRegion: 'Bulacan',
+    postalCode: '3009',
     mapsQuery: '201 M. Valte Road, Pulong Sampalok, Doña Remedios Trinidad, Bulacan',
     phone: '09751861541',
     hours: 'Open Daily • 8:00 AM – 5:00 PM',
@@ -122,6 +130,10 @@ const BRANCH_DEFINITIONS = [
     barangay: 'Sto. Niño',
     municipality: 'Bulacan',
     address: 'Sto. Niño, Bulacan (Main Highway)',
+    streetAddress: 'Sto. Niño Main Highway',
+    addressLocality: 'Sto. Niño',
+    addressRegion: 'Bulacan',
+    postalCode: '3004',
     mapsQuery: 'Victorio Animal Bite Center Sto. Nino Bulacan',
     phone: '09454378284',
     hours: 'Open Daily • 8:00 AM – 5:00 PM',
@@ -141,6 +153,10 @@ const BRANCH_DEFINITIONS = [
     barangay: 'Calvario / Poblacion',
     municipality: 'Meycauayan, Bulacan',
     address: '009 Pacheco Street, Calvario / Poblacion, Meycauayan, 3020 Bulacan',
+    streetAddress: '009 Pacheco Street, Calvario / Poblacion',
+    addressLocality: 'Meycauayan',
+    addressRegion: 'Bulacan',
+    postalCode: '3020',
     mapsQuery: '009 Pacheco Street, Calvario, Meycauayan, 3020 Bulacan',
     phone: '09101909050',
     hours: 'Open Daily • 8:00 AM – 5:00 PM',
@@ -161,6 +177,10 @@ const BRANCH_DEFINITIONS = [
     barangay: 'Santa Maria Bypass Rd',
     municipality: 'Sta. Maria, Bulacan',
     address: 'Santa Maria Bypass Rd, Sta. Maria, Bulacan',
+    streetAddress: 'Santa Maria Bypass Rd',
+    addressLocality: 'Sta. Maria',
+    addressRegion: 'Bulacan',
+    postalCode: '3022',
     mapsQuery: 'RXF3+GR7, Santa Maria Bypass Rd, Santa Maria, Bulacan',
     phone: '09454378284',
     hours: 'Open Daily • 8:00 AM – 5:00 PM',
@@ -181,6 +201,10 @@ const BRANCH_DEFINITIONS = [
     barangay: 'Redsoil',
     municipality: 'Bulacan / North Metro Manila',
     address: 'Redsoil Commercial Area, Bulacan / North Metro Manila',
+    streetAddress: 'Redsoil Commercial Area',
+    addressLocality: 'San Jose del Monte',
+    addressRegion: 'Bulacan',
+    postalCode: '3023',
     mapsQuery: 'Victorio Animal Bite Center Redsoil',
     phone: '09517734066',
     hours: 'Open Daily • 8:00 AM – 5:00 PM',
@@ -200,6 +224,10 @@ const BRANCH_DEFINITIONS = [
     barangay: 'Mayamot',
     municipality: 'Antipolo, Rizal',
     address: 'Marcos Highway, Barangay Mayamot, Antipolo, Rizal',
+    streetAddress: 'Marcos Highway, Barangay Mayamot',
+    addressLocality: 'Antipolo',
+    addressRegion: 'Rizal',
+    postalCode: '1870',
     mapsQuery: 'Victorio Animal Bite Center Mayamot Antipolo Rizal',
     phone: '09453311310',
     hours: 'Open Daily • 8:00 AM – 5:00 PM',
@@ -219,6 +247,10 @@ const BRANCH_DEFINITIONS = [
     barangay: 'Cefels',
     municipality: 'Caloocan, Metro Manila',
     address: 'Flojems Building Second Floor, Cefels, Caloocan, 1427 Metro Manila',
+    streetAddress: 'Flojems Building Second Floor, Cefels',
+    addressLocality: 'Caloocan',
+    addressRegion: 'Metro Manila',
+    postalCode: '1427',
     mapsQuery: 'Flojems Building Second Floor, Cefels, Caloocan, 1427 Metro Manila',
     phone: '09453311310',
     hours: 'Open Daily • 8:00 AM – 5:00 PM',
@@ -239,6 +271,10 @@ const BRANCH_DEFINITIONS = [
     barangay: 'Paso de Blas',
     municipality: 'Valenzuela City, Metro Manila',
     address: 'Paso de Blas Road, Barangay Paso de Blas, Valenzuela City, Metro Manila',
+    streetAddress: 'Paso de Blas Road, Barangay Paso de Blas',
+    addressLocality: 'Valenzuela City',
+    addressRegion: 'Metro Manila',
+    postalCode: '1442',
     mapsQuery: 'Victorio Animal Bite Center Paso de Blas Valenzuela City',
     phone: '09517734066',
     hours: 'Open Daily • 8:00 AM – 5:00 PM',
@@ -258,6 +294,10 @@ const BRANCH_DEFINITIONS = [
     barangay: 'Sta. Monica / Jordan Plains',
     municipality: 'Novaliches, Quezon City',
     address: 'Jordan Plains, Barangay Sta. Monica, Novaliches, Quezon City',
+    streetAddress: 'Jordan Plains, Barangay Sta. Monica, Novaliches',
+    addressLocality: 'Quezon City',
+    addressRegion: 'Metro Manila',
+    postalCode: '1123',
     mapsQuery: 'Victorio Animal Bite Center Jordan Plains Novaliches Quezon City',
     phone: '09453311310',
     hours: 'Open Daily • 8:00 AM – 5:00 PM',
@@ -310,6 +350,10 @@ export function normalizeBranchRecord(row, index = 0) {
     barangay: baseDefault?.barangay || area,
     municipality: baseDefault?.municipality || area,
     address,
+    streetAddress: row?.street_address || row?.streetAddress || baseDefault?.streetAddress || address,
+    addressLocality: row?.address_locality || row?.addressLocality || baseDefault?.addressLocality || area,
+    addressRegion: row?.address_region || row?.addressRegion || baseDefault?.addressRegion || '',
+    postalCode: row?.postal_code || row?.postalCode || baseDefault?.postalCode || '',
     mapsQuery,
     mapsUrl: buildMapsUrl(mapsQuery),
     phone,
@@ -341,6 +385,7 @@ export function normalizeBranchRecord(row, index = 0) {
 export const OFFICIAL_BRANCHES = BRANCH_DEFINITIONS.map((branch, idx) =>
   normalizeBranchRecord(branch, idx)
 );
+export const BRANCHES = OFFICIAL_BRANCHES;
 
 export const DEFAULT_BRANCH_SLUG = 'sta-maria';
 export const BRANCH_STORAGE_KEY = 'victorio_abc_active_branch_slug';

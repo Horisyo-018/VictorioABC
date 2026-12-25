@@ -21,6 +21,11 @@ export function getSupabaseAdmin() {
   });
 }
 
+export function sendServerError(res, label, err, fallbackMsg = 'Internal server error.') {
+  console.error(label, err);
+  return res.status(500).json({ error: fallbackMsg });
+}
+
 export function parseBody(req) {
   if (!req?.body) return {};
   if (typeof req.body === 'string') {
@@ -67,7 +72,7 @@ export async function requireAdmin(req, res) {
     .maybeSingle();
 
   if (profileErr) {
-    res.status(500).json({ error: `Failed to verify admin profile: ${profileErr.message}` });
+    sendServerError(res, '[adminAuth] verify admin profile error:', profileErr, 'Failed to verify admin profile.');
     return null;
   }
 

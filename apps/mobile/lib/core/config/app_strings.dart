@@ -505,6 +505,18 @@ class VabcStrings {
   String get supportIssueHint => t('supportIssueHint');
   String get supportEmptyError => t('supportEmptyError');
   String get supportSentToast => t('supportSentToast');
+  String get completeProfileTitle => t('completeProfileTitle');
+  String get completeProfileSub => t('completeProfileSub');
+  String get whosVisitingTitle => t('whosVisitingTitle');
+  String whosVisitingSub(int count, int max) => t(
+        'whosVisitingSub',
+        <String, String>{'count': '$count', 'max': '$max'},
+      );
+  String get completeProfileSheetTitle => t('completeProfileSheetTitle');
+  String get completeProfileStep1Sub => t('completeProfileStep1Sub');
+  String get completeProfileStep2Sub => t('completeProfileStep2Sub');
+  String get switchLabel => t('switchLabel');
+  String get switchProfileTooltip => t('switchProfileTooltip');
   String get sendSupportNote => t('sendSupportNote');
   String get deleteAccountSubtitle => t('deleteAccountSubtitle');
   String get deleteAccountWarning => t('deleteAccountWarning');
@@ -961,7 +973,16 @@ const Map<String, String> _en = <String, String>{
   'supportIssueLabel': 'Accessibility or Account Issue',
   'supportIssueHint': 'Describe what you need help with or where screen-reader focus failed.',
   'supportEmptyError': 'Please enter your question or accessibility issue first.',
-  'supportSentToast': 'Support note logged (demo). Contact support@victorioabc.ph or (044) 766-1021.',
+  'supportSentToast': 'Support note logged (demo). Contact care@victorioabc.ph or (044) 766-1021.',
+  'completeProfileTitle': 'Complete your patient profile',
+  'completeProfileSub': 'Add mobile number, DOB, and emergency contact for faster QR check-in.',
+  'whosVisitingTitle': "Who's Visiting?",
+  'whosVisitingSub': 'Switch active QR Passport & booking profile ({count}/{max} dependents)',
+  'completeProfileSheetTitle': 'Complete Your Patient Profile',
+  'completeProfileStep1Sub': 'Step 1 of 2 · Required clinical identity & ICE contact',
+  'completeProfileStep2Sub': 'Step 2 of 2 · Medical baseline & family dependents',
+  'switchLabel': 'Switch',
+  'switchProfileTooltip': 'Switch profile',
   'sendSupportNote': 'Send Support Note (Demo)',
   'deleteAccountSubtitle': 'Permanently remove your Patient Portal account and locally cached EHR preview.',
   'deleteAccountWarning': 'Deleting your account clears your Digital QR Pass, medical allergy summary, and appointment records from this device.',
@@ -1429,6 +1450,15 @@ const Map<String, String> _tl = <String, String>{
   'supportIssueHint': 'Ilarawan ang kailangan mong tulong.',
   'supportEmptyError': 'Ilagay muna ang iyong tanong o problema.',
   'supportSentToast': 'Naipadala ang mensahe (demo). Tumawag sa (044) 766-1021.',
+  'completeProfileTitle': 'Kumpletuhin ang profile ng pasyente',
+  'completeProfileSub': 'Ilagay ang numero ng telepono, kaarawan, at emergency contact para sa mas mabilis na QR check-in.',
+  'whosVisitingTitle': 'Sino ang Bibisita?',
+  'whosVisitingSub': 'Palitan ang aktibong QR Passport at profile sa pag-book ({count}/{max} dependent)',
+  'completeProfileSheetTitle': 'Kumpletuhin ang Profile ng Pasyente',
+  'completeProfileStep1Sub': 'Hakbang 1 ng 2 · Kinakailangang impormasyon at emergency contact',
+  'completeProfileStep2Sub': 'Hakbang 2 ng 2 · Medikal na detalye at mga dependent sa pamilya',
+  'switchLabel': 'Palitan',
+  'switchProfileTooltip': 'Palitan ang profile',
   'sendSupportNote': 'Ipadala ang Suporta (Demo)',
   'deleteAccountSubtitle': 'Permanenteng tanggalin ang iyong account at nakaimbak na talaan sa device.',
   'deleteAccountWarning': 'Mabubura ang iyong Digital QR Pass, listahan ng allergy, at mga appointment sa device na ito.',
@@ -1896,6 +1926,15 @@ const Map<String, String> _ceb = <String, String>{
   'supportIssueHint': 'Isaysay unsay imong gikinahanglan.',
   'supportEmptyError': 'Palihug isulod una ang imong pangutana.',
   'supportSentToast': 'Nadawat ang mensahe (demo). Tawag sa (044) 766-1021.',
+  'completeProfileTitle': 'Kompletoha ang profile sa pasyente',
+  'completeProfileSub': 'Idugang ang numero sa telepono, adlaw nga natawhan, ug emergency contact para sa paspas nga QR check-in.',
+  'whosVisitingTitle': 'Kinsa ang Mobisita?',
+  'whosVisitingSub': 'Ilisi ang aktibong QR Passport ug profile sa pag-book ({count}/{max} ka dependent)',
+  'completeProfileSheetTitle': 'Kompletoha ang Profile sa Pasyente',
+  'completeProfileStep1Sub': 'Lakang 1 sa 2 · Kinahanglang detalye ug emergency contact',
+  'completeProfileStep2Sub': 'Lakang 2 sa 2 · Medikal nga detalye ug mga dependent sa pamilya',
+  'switchLabel': 'Ilisi',
+  'switchProfileTooltip': 'Ilisi ang profile',
   'sendSupportNote': 'Ipadala ang Suporta (Demo)',
   'deleteAccountSubtitle': 'Permanenteng tangtangon ang imong account ug nakatago nga rekord sa device.',
   'deleteAccountWarning': 'Mawala ang imong Digital QR Pass, mga allergy, ug appointment niini nga device.',
@@ -2363,6 +2402,15 @@ const Map<String, String> _ilo = <String, String>{
   'supportIssueHint': 'Ilawlawag no ania ti kasapulan a tulong.',
   'supportEmptyError': 'Isurat pay ti saludsod wenno problema.',
   'supportSentToast': 'Naipatulod ti mensahe (demo). Tumawag iti (044) 766-1021.',
+  'completeProfileTitle': 'Kumpletuen ti profile ti pasiente',
+  'completeProfileSub': 'Inayon ti numero ti selpon, petsa ti panagkasangay, ken emergency contact para iti napaspas a QR check-in.',
+  'whosVisitingTitle': 'Asino ti Bumisita?',
+  'whosVisitingSub': 'Sukatan ti aktibo a QR Passport ken profile ti panag-book ({count}/{max} a dependent)',
+  'completeProfileSheetTitle': 'Kumpletuen ti Profile ti Pasiente',
+  'completeProfileStep1Sub': 'Addang 1 iti 2 · Kasapulan a detalye ken emergency contact',
+  'completeProfileStep2Sub': 'Addang 2 iti 2 · Medikal a detalye ken dagiti dependent ti pamilia',
+  'switchLabel': 'Sukatan',
+  'switchProfileTooltip': 'Sukatan ti profile',
   'sendSupportNote': 'Ipatulod ti Suporta (Demo)',
   'deleteAccountSubtitle': 'Ikkaten a permanente ti account ken nakatahir nga rekord.',
   'deleteAccountWarning': 'Maikkat ti Digital QR Pass, allergy, ken appointment iti daytoy a device.',

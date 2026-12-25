@@ -10,6 +10,8 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { useBranch } from '../context/BranchContext';
+import { usePageMeta } from '../hooks/usePageMeta';
+import { getRouteSeo } from '../config/seoRoutes';
 
 const PEP_TIMELINE = [
   {
@@ -92,6 +94,8 @@ function addDaysIso(baseDateStr, days) {
 }
 
 export function RoadmapPage() {
+  usePageMeta(getRouteSeo('/roadmap'));
+
   const { selectedPublicBranch } = useBranch();
   const [day0Date, setDay0Date] = useState(() => new Date().toISOString().slice(0, 10));
   const [selectedRegimen, setSelectedRegimen] = useState('ID');

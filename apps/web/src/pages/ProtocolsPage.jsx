@@ -11,6 +11,8 @@ import {
   Baby,
 } from 'lucide-react';
 import { useBranch } from '../context/BranchContext';
+import { usePageMeta } from '../hooks/usePageMeta';
+import { getRouteSeo } from '../config/seoRoutes';
 
 const PROTOCOL_MATRIX = [
   {
@@ -41,6 +43,8 @@ const PROTOCOL_MATRIX = [
 ];
 
 export function ProtocolsPage() {
+  usePageMeta(getRouteSeo('/protocols'));
+
   const { selectedPublicBranch } = useBranch();
   const [weightKg, setWeightKg] = useState('60');
   const [igType, setIgType] = useState('ERIG');

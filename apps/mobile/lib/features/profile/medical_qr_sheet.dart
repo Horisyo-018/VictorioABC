@@ -36,8 +36,8 @@ class _MedicalQrSheetState extends State<_MedicalQrSheet> {
     final s = VabcStrings.of(context);
     final reduce = VabcMotion.reduceMotion(context);
     final summary = widget.state.scannableMedicalSummary;
-    final hasAllergy =
-        widget.state.medicalInfo.allergiesDisplay != 'None known';
+    final activeMedical = widget.state.activeMedicalInfo;
+    final hasAllergy = activeMedical.allergiesDisplay != 'None known';
 
     return SafeArea(
       child: SizedBox(
@@ -54,12 +54,12 @@ class _MedicalQrSheetState extends State<_MedicalQrSheet> {
               child: Column(
                 children: <Widget>[
                   Text(
-                    widget.state.patient.fullName,
+                    widget.state.activeProfileName,
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    widget.state.patient.patientUid,
+                    widget.state.activeProfileUid,
                     style: VabcTheme.monoIdStyleOf(context),
                   ),
                   const SizedBox(height: 14),
@@ -83,7 +83,7 @@ class _MedicalQrSheetState extends State<_MedicalQrSheet> {
                           Expanded(
                             child: Text(
                               s.allergyAlertEncoded(
-                                widget.state.medicalInfo.allergiesDisplay,
+                                activeMedical.allergiesDisplay,
                               ),
                               style: TextStyle(
                                 fontSize: 12.5,

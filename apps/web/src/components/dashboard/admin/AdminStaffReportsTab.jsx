@@ -63,6 +63,17 @@ export function AdminStaffReportsTab({
     return unsub;
   }, [loadInbox]);
 
+  useEffect(() => {
+    if (!selectedReport) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setSelectedReport(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedReport]);
+
   const handleUpdateStatus = async (nextStatus) => {
     if (!selectedReport?.id) return;
     setSavingReply(true);
@@ -118,7 +129,11 @@ export function AdminStaffReportsTab({
               type="button"
               onClick={() => setStatusFilter(st)}
               className={`rounded-lg px-3.5 py-1.5 text-xs font-bold capitalize vco-transition ${
-                statusFilter === st ? 'bg-[#00142F] text-white' : 'bg-[#F5F3F6]'
+                statusFilter === st
+                  ? 'bg-[#00142F] text-white'
+                  : isDark
+                    ? 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+                    : 'bg-[#F5F3F6] text-[#00142F]'
               }`}
             >
               {st}
@@ -127,10 +142,18 @@ export function AdminStaffReportsTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="admin-reports-branch-filter" className="sr-only">
+            Filter by branch
+          </label>
           <select
+            id="admin-reports-branch-filter"
             value={branchFilter}
             onChange={(e) => setBranchFilter(e.target.value)}
-            className="rounded-lg border border-[#C4C6CF] bg-white px-2.5 py-1.5 text-xs font-bold text-[#00142F]"
+            className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${
+              isDark
+                ? 'border-slate-700 bg-slate-900 text-slate-100'
+                : 'border-[#C4C6CF] bg-white text-[#00142F]'
+            }`}
           >
             <option value="all">All Branches</option>
             {branches.map((b) => (
@@ -140,10 +163,18 @@ export function AdminStaffReportsTab({
             ))}
           </select>
 
+          <label htmlFor="admin-reports-type-filter" className="sr-only">
+            Filter by report type
+          </label>
           <select
+            id="admin-reports-type-filter"
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
-            className="rounded-lg border border-[#C4C6CF] bg-white px-2.5 py-1.5 text-xs font-bold text-[#00142F]"
+            className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${
+              isDark
+                ? 'border-slate-700 bg-slate-900 text-slate-100'
+                : 'border-[#C4C6CF] bg-white text-[#00142F]'
+            }`}
           >
             <option value="all">All Types</option>
             <option value="shift_summary">Shift Summary</option>
@@ -153,10 +184,18 @@ export function AdminStaffReportsTab({
             <option value="general_notice">General Notice</option>
           </select>
 
+          <label htmlFor="admin-reports-priority-filter" className="sr-only">
+            Filter by priority
+          </label>
           <select
+            id="admin-reports-priority-filter"
             value={priorityFilter}
             onChange={(e) => setPriorityFilter(e.target.value)}
-            className="rounded-lg border border-[#C4C6CF] bg-white px-2.5 py-1.5 text-xs font-bold text-[#00142F]"
+            className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${
+              isDark
+                ? 'border-slate-700 bg-slate-900 text-slate-100'
+                : 'border-[#C4C6CF] bg-white text-[#00142F]'
+            }`}
           >
             <option value="all">All Priorities</option>
             <option value="urgent">Urgent</option>
@@ -204,7 +243,9 @@ export function AdminStaffReportsTab({
                       setSelectedReport(rep);
                       setReplyText(rep.admin_response || '');
                     }}
-                    className="cursor-pointer vco-transition hover:bg-[#F5F3F6]/75"
+                    className={`cursor-pointer vco-transition ${
+                      isDark ? 'hover:bg-slate-800/75' : 'hover:bg-[#F5F3F6]/75'
+                    }`}
                   >
                     <td className="px-5 py-3.5">
                       <p className="font-bold">{rep.branch_name}</p>
@@ -223,7 +264,9 @@ export function AdminStaffReportsTab({
                         className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
                           rep.priority === 'urgent' || rep.priority === 'high'
                             ? 'bg-[#BA1A1A]/15 text-[#BA1A1A]'
-                            : 'bg-[#F5F3F6] text-[#00142F]'
+                            : isDark
+                              ? 'bg-slate-800 text-slate-200'
+                              : 'bg-[#F5F3F6] text-[#00142F]'
                         }`}
                       >
                         {rep.priority}
@@ -255,7 +298,12 @@ export function AdminStaffReportsTab({
 
       {/* Inspection & Response Slide-Over Drawer */}
       {selectedReport && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-xs">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-report-drawer-title"
+          className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-xs"
+        >
           <div
             className={`vco-drawer flex h-full w-full max-w-lg flex-col justify-between border-l p-6 ${
               isDark
@@ -269,7 +317,9 @@ export function AdminStaffReportsTab({
                   <span className="vco-mono text-[11px] font-bold uppercase text-[#1B6B50]">
                     {selectedReport.branch_name} · {selectedReport.report_type.replace(/_/g, ' ')}
                   </span>
-                  <h3 className="vco-display mt-1 text-xl font-bold">{selectedReport.title}</h3>
+                  <h3 id="admin-report-drawer-title" className="vco-display mt-1 text-xl font-bold">
+                    {selectedReport.title}
+                  </h3>
                   <p className="text-xs opacity-75">
                     From {selectedReport.sender_name} ({selectedReport.sender_role}) ·{' '}
                     {formatDateTime(selectedReport.created_at)}
@@ -289,7 +339,14 @@ export function AdminStaffReportsTab({
               {selectedReport.payload && Object.keys(selectedReport.payload).length > 0 && (
                 <div className="grid grid-cols-2 gap-2.5">
                   {Object.entries(selectedReport.payload).map(([k, v]) => (
-                    <div key={k} className="rounded-xl border border-[#C4C6CF]/70 bg-[#F5F3F6] p-3">
+                    <div
+                      key={k}
+                      className={`rounded-xl border p-3 ${
+                        isDark
+                          ? 'border-slate-700 bg-slate-900 text-slate-100'
+                          : 'border-[#C4C6CF]/70 bg-[#F5F3F6]'
+                      }`}
+                    >
                       <p className="text-[10px] font-bold uppercase opacity-65">
                         {k.replace(/_/g, ' ')}
                       </p>
@@ -299,16 +356,23 @@ export function AdminStaffReportsTab({
                 </div>
               )}
 
-              <div className="rounded-xl border border-[#C4C6CF]/70 bg-[#F5F3F6] p-4 text-xs leading-relaxed">
+              <div
+                className={`rounded-xl border p-4 text-xs leading-relaxed ${
+                  isDark
+                    ? 'border-slate-700 bg-slate-900 text-slate-100'
+                    : 'border-[#C4C6CF]/70 bg-[#F5F3F6]'
+                }`}
+              >
                 {selectedReport.message}
               </div>
 
               <div className="space-y-2">
-                <label className="flex items-center gap-1.5 text-xs font-bold">
+                <label htmlFor="admin-report-reply" className="flex items-center gap-1.5 text-xs font-bold">
                   <MessageSquare className="h-3.5 w-3.5 text-[#118AB2]" />
                   <span>Admin Response (Visible to Branch Staff)</span>
                 </label>
                 <textarea
+                  id="admin-report-reply"
                   rows={4}
                   placeholder="Write acknowledgement, restock ETA, or clinical instructions..."
                   value={replyText}

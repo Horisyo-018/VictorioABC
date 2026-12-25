@@ -1,5 +1,13 @@
 /**
  * Centralized mobile app download URL used by the footer QR Code Card and the patient app screen.
- * SAMPLE placeholder — replace with the final Google Play / App Store link when published.
+ * Points to the web /app-download funnel during internal pilot; store URLs are gated behind APP_STORE_STATUS.
  */
-export const MOBILE_APP_DOWNLOAD_URL = 'https://victorio-abc-ph.vercel.app/app-download';
+export const MOBILE_APP_DOWNLOAD_URL =
+  (import.meta.env?.VITE_SITE_URL || 'https://victorioabc-coral.vercel.app').replace(/\/+$/, '') +
+  '/app-download';
+
+export const APP_STORE_STATUS = {
+  googlePlayUrl: null,
+  appStoreUrl: null,
+  comingSoon: true,
+};

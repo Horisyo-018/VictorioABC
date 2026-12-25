@@ -1,4 +1,4 @@
-import { requireAdmin } from './_adminAuth.js';
+import { requireAdmin, sendServerError } from './_adminAuth.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -37,7 +37,7 @@ export default async function handler(req, res) {
     }
 
     const { data, error } = await query;
-    if (error) return res.status(500).json({ error: error.message });
+    if (error) return sendServerError(res, '[audit-logs] query error:', error, 'Failed to load audit logs.');
 
     let rows = data || [];
     if (search) {
@@ -51,6 +51,6 @@ export default async function handler(req, res) {
 
     return res.status(200).json({ data: rows });
   } catch (err) {
-    return res.status(500).json({ error: err?.message || 'Failed to load audit logs.' });
+    return sendServerError(res, '[audit-logs] handler error:', err, 'Failed to load audit logs.');
   }
 }

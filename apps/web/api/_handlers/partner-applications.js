@@ -1,7 +1,11 @@
 import crypto from 'node:crypto';
-import { requireAdmin, parseBody, logAdminAudit } from './_adminAuth.js';
+import { requireAdmin, parseBody, logAdminAudit, sendServerError } from './_adminAuth.js';
 
 const ALLOWED_ROLES = ['nurse', 'doctor', 'franchise'];
+
+function getStaffLoginUrl() {
+  return (process.env.PUBLIC_APP_URL || 'https://victorioabc-coral.vercel.app').replace(/\/+$/, '') + '/staff-login';
+}
 
 function generateTempPassword() {
   const part1 = crypto.randomBytes(2).toString('hex').toUpperCase();
@@ -31,7 +35,7 @@ async function sendApprovalEmailIfConfigured({ to, fullName, role, branchName, d
           `Congratulations! Your Victorio Animal Bite Center ${role.toUpperCase()} partnership application has been approved.`,
           '',
           'Your Default Staff Portal Login Credentials:',
-          'Portal URL: https://victorio-abc-ph.vercel.app/staff-login',
+          `Portal URL: ${getStaffLoginUrl()}`,
           `Email: ${to}`,
           `Temporary Password: ${defaultPassword}`,
           `Assigned Branch: ${branchName || 'Assigned by Administration'}`,
@@ -74,7 +78,9 @@ export default async function handler(req, res) {
         supabaseAdmin.from('branches').select('id, short_name, name'),
       ]);
 
-      if (appsRes.error) return res.status(500).json({ error: appsRes.error.message });
+      if (appsRes.error) {
+        return sendServerError(res, '[partner-applications] load apps error:', appsRes.error, 'Failed to load partner requests.');
+      }
 
       const branchMap = new Map(
         (branchesRes.data || []).map((b) => [b.id, b.short_name || b.name])
@@ -89,7 +95,7 @@ export default async function handler(req, res) {
 
       return res.status(200).json({ data: rows, pendingCount });
     } catch (err) {
-      return res.status(500).json({ error: err?.message || 'Failed to load partner requests.' });
+      return sendServerError(res, '[partner-applications] GET error:', err, 'Failed to load partner requests.');
     }
   }
 
@@ -103,7 +109,9 @@ export default async function handler(req, res) {
         .eq('id', id)
         .maybeSingle();
 
-      if (findErr) return res.status(500).json({ error: findErr.message });
+      if (findErr) {
+        return sendServerError(res, '[partner-applications] find app error:', findErr, 'Failed to look up partner application.');
+      }
       if (!app) return res.status(404).json({ error: 'Partner application not found.' });
       if (app.status !== 'pending') {
         return res.status(400).json({ error: `Application is already ${app.status}.` });
@@ -171,9 +179,7 @@ export default async function handler(req, res) {
 
       if (profileErr) {
         await supabaseAdmin.auth.admin.deleteUser(newUserId).catch(() => {});
-        return res.status(500).json({
-          error: `Profile setup failed (Auth user rolled back): ${profileErr.message}`,
-        });
+        return sendServerError(res, '[partner-applications] profile upsert error:', profileErr, 'Profile setup failed (Auth user rolled back).');
       }
 
       // 3. Mark application approved
@@ -190,7 +196,9 @@ export default async function handler(req, res) {
         .select()
         .single();
 
-      if (updErr) return res.status(500).json({ error: updErr.message });
+      if (updErr) {
+        return sendServerError(res, '[partner-applications] approve update error:', updErr, 'Failed to mark application approved.');
+      }
 
       const { data: branchRow } = assignedBranchId
         ? await supabaseAdmin
@@ -220,15 +228,16 @@ export default async function handler(req, res) {
         metadata: { created_user_id: newUserId, role: assignedRole, branch_id: assignedBranchId },
       });
 
+      const staffLoginUrl = getStaffLoginUrl();
       const gmailSubject = 'Victorio Animal Bite Center — Your Partner Account Is Approved';
       const gmailBody = [
         `Hello ${app.full_name},`,
         '',
         `Your Victorio Animal Bite Center ${assignedRole.toUpperCase()} partnership application has been approved!`,
         '',
-        'Login URL: https://victorio-abc-ph.vercel.app/staff-login',
+        `Login URL: ${staffLoginUrl}`,
         `Gmail Login: ${app.gmail.toLowerCase()}`,
-        `Temporary Password: ${defaultPassword}`,
+        'Temporary Password: Your temporary password will be shared separately by Administration.',
         `Assigned Branch: ${branchName}`,
         '',
         'Please sign in and update your temporary password right away inside Dashboard -> Settings.',
@@ -248,13 +257,13 @@ export default async function handler(req, res) {
           password: defaultPassword,
           role: assignedRole,
           branchName,
-          loginUrl: 'https://victorio-abc-ph.vercel.app/staff-login',
+          loginUrl: staffLoginUrl,
           gmailComposeUrl,
           emailSentAutomatically: emailResult.sent,
         },
       });
     } catch (err) {
-      return res.status(500).json({ error: err?.message || 'Approval failed.' });
+      return sendServerError(res, '[partner-applications] approve error:', err, 'Approval failed.');
     }
   }
 
@@ -276,7 +285,9 @@ export default async function handler(req, res) {
         .select()
         .maybeSingle();
 
-      if (updErr) return res.status(500).json({ error: updErr.message });
+      if (updErr) {
+        return sendServerError(res, '[partner-applications] reject update error:', updErr, 'Rejection failed.');
+      }
       if (!updated) return res.status(404).json({ error: 'Application not found.' });
 
       await logAdminAudit(supabaseAdmin, {
@@ -291,7 +302,7 @@ export default async function handler(req, res) {
 
       return res.status(200).json({ ok: true, application: updated });
     } catch (err) {
-      return res.status(500).json({ error: err?.message || 'Rejection failed.' });
+      return sendServerError(res, '[partner-applications] reject error:', err, 'Rejection failed.');
     }
   }
 

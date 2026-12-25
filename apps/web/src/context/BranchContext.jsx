@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { useAuth, ROLES, BRANCH_SWITCH_SIGNOUT_MESSAGE } from './AuthContext';
@@ -38,8 +38,9 @@ function resolveInitialBranchState() {
 }
 
 export function BranchProvider({ children }) {
-  const { profile, role, isAuthenticated, signOut } = useAuth();
+  const { profile, role, isAuthenticated, loading: authLoading, signOut } = useAuth();
   const navigate = useNavigate();
+  const hasAutoDetectedRef = useRef(false);
 
   const [branches, setBranches] = useState(OFFICIAL_BRANCHES);
   const [initialState] = useState(resolveInitialBranchState);
@@ -55,7 +56,8 @@ export function BranchProvider({ children }) {
   const enforceBranchSwitchSessionRule = useCallback(
     async (nextBranchSlug) => {
       if (!isAuthenticated || !profile) return;
-      const isBranchBoundStaff = role === ROLES.DOCTOR || role === ROLES.NURSE;
+      const isBranchBoundStaff =
+        role === ROLES.DOCTOR || role === ROLES.NURSE || role === ROLES.FRANCHISE;
       const normalizedProfileBranch = profile.branch_id
         ? getBranchBySlug(profile.branch_id, branches).slug
         : null;
@@ -169,12 +171,18 @@ export function BranchProvider({ children }) {
   );
 
   useEffect(() => {
+    if (authLoading) return;
     const isBranchBoundStaff =
       isAuthenticated &&
       (role === ROLES.DOCTOR || role === ROLES.NURSE || role === ROLES.FRANCHISE);
-    if (isBranchBoundStaff) return;
+    if (isBranchBoundStaff) {
+      hasAutoDetectedRef.current = true;
+      return;
+    }
+    if (hasAutoDetectedRef.current) return;
+    hasAutoDetectedRef.current = true;
     detectNearestBranch({ autoSelect: !hasManualSelection });
-  }, [detectNearestBranch, hasManualSelection, isAuthenticated, role]);
+  }, [authLoading, detectNearestBranch, hasManualSelection, isAuthenticated, role]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;

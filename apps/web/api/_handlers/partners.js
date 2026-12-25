@@ -1,4 +1,4 @@
-import { requireAdmin, parseBody, logAdminAudit } from './_adminAuth.js';
+import { requireAdmin, parseBody, logAdminAudit, sendServerError } from './_adminAuth.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -45,6 +45,6 @@ export default async function handler(req, res) {
 
     return res.status(201).json({ ok: true, partner: data });
   } catch (err) {
-    return res.status(500).json({ error: err?.message || 'Failed to create partner.' });
+    return sendServerError(res, '[partners] create error:', err, 'Failed to create partner.');
   }
 }

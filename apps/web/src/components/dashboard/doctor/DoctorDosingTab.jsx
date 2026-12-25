@@ -13,6 +13,11 @@ export function DoctorDosingTab({
   handleDosingSignoffSubmit,
   handleQuickPrcSignoff,
 }) {
+  const requiresEquineOverride =
+    computedDosing.hasEquineAllergy &&
+    !dosingForm.erig_hrig_type.includes('HRIG') &&
+    computedDosing.rigIu > 0;
+
   return (
     <div className="space-y-6">
       <div className="rounded-3xl border border-[#DDDCD4] bg-white p-6 shadow-xs">
@@ -31,8 +36,11 @@ export function DoctorDosingTab({
         <div className="rounded-3xl border border-[#DDDCD4] bg-white p-6 shadow-xs lg:col-span-7">
           <form onSubmit={handleDosingSignoffSubmit} className="space-y-4 text-xs">
             <div>
-              <label className="block font-extrabold">Select Branch Patient Case</label>
+              <label htmlFor="dosing-case-select" className="block font-extrabold">
+                Select Branch Patient Case
+              </label>
               <select
+                id="dosing-case-select"
                 value={selectedCaseId}
                 onChange={(e) => {
                   const id = e.target.value;
@@ -53,8 +61,11 @@ export function DoctorDosingTab({
 
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
-                <label className="block font-extrabold">Patient Weight (kg)</label>
+                <label htmlFor="dosing-weight-kg" className="block font-extrabold">
+                  Patient Weight (kg)
+                </label>
                 <input
+                  id="dosing-weight-kg"
                   type="number"
                   step="0.5"
                   min="2"
@@ -72,8 +83,11 @@ export function DoctorDosingTab({
               </div>
 
               <div>
-                <label className="block font-extrabold">WHO Exposure Category</label>
+                <label htmlFor="dosing-exposure-category" className="block font-extrabold">
+                  WHO Exposure Category
+                </label>
                 <select
+                  id="dosing-exposure-category"
                   value={dosingForm.exposure_category}
                   onChange={(e) =>
                     setDosingForm({
@@ -91,8 +105,11 @@ export function DoctorDosingTab({
               </div>
 
               <div>
-                <label className="block font-extrabold">RIG Biologic Type</label>
+                <label htmlFor="dosing-rig-type" className="block font-extrabold">
+                  RIG Biologic Type
+                </label>
                 <select
+                  id="dosing-rig-type"
                   value={dosingForm.erig_hrig_type}
                   onChange={(e) =>
                     setDosingForm({
@@ -114,8 +131,11 @@ export function DoctorDosingTab({
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="block font-extrabold">Anatomical Wound Site</label>
+                <label htmlFor="dosing-anatomical-site" className="block font-extrabold">
+                  Anatomical Wound Site
+                </label>
                 <input
+                  id="dosing-anatomical-site"
                   type="text"
                   value={dosingForm.anatomical_site}
                   onChange={(e) =>
@@ -125,8 +145,11 @@ export function DoctorDosingTab({
                 />
               </div>
               <div>
-                <label className="block font-extrabold">Known Drug / Serum Allergies</label>
+                <label htmlFor="dosing-allergies" className="block font-extrabold">
+                  Known Drug / Serum Allergies
+                </label>
                 <input
+                  id="dosing-allergies"
                   type="text"
                   value={dosingForm.allergies}
                   onChange={(e) =>
@@ -139,8 +162,12 @@ export function DoctorDosingTab({
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border-2 border-[#118AB2]/40 bg-[#118AB2]/5 p-3 font-extrabold">
+              <label
+                htmlFor="dosing-prior-pep"
+                className="flex cursor-pointer items-center gap-2.5 rounded-xl border-2 border-[#118AB2]/40 bg-[#118AB2]/5 p-3 font-extrabold"
+              >
                 <input
+                  id="dosing-prior-pep"
                   type="checkbox"
                   checked={dosingForm.prior_pep_within_3_months}
                   onChange={(e) =>
@@ -154,8 +181,12 @@ export function DoctorDosingTab({
                 <span>Prior PEP Completed Within 3 Months (Auto 2-Dose Booster)</span>
               </label>
 
-              <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-[#DDDCD4] bg-[#F2F2ED]/60 p-3 font-extrabold">
+              <label
+                htmlFor="dosing-is-pregnant"
+                className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-[#DDDCD4] bg-[#F2F2ED]/60 p-3 font-extrabold"
+              >
                 <input
+                  id="dosing-is-pregnant"
                   type="checkbox"
                   checked={dosingForm.is_pregnant}
                   onChange={(e) =>
@@ -170,8 +201,12 @@ export function DoctorDosingTab({
               </label>
             </div>
 
-            <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 font-extrabold">
+            <label
+              htmlFor="dosing-philhealth-abtp"
+              className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 font-extrabold"
+            >
               <input
+                id="dosing-philhealth-abtp"
                 type="checkbox"
                 checked={dosingForm.philhealth_abtp_validated}
                 onChange={(e) =>
@@ -187,9 +222,35 @@ export function DoctorDosingTab({
               </span>
             </label>
 
+            {requiresEquineOverride && (
+              <label
+                htmlFor="dosing-equine-override"
+                className="flex cursor-pointer items-center gap-2.5 rounded-xl border-2 border-red-500/60 bg-red-500/10 p-3 font-extrabold text-red-700"
+              >
+                <input
+                  id="dosing-equine-override"
+                  type="checkbox"
+                  checked={Boolean(dosingForm.equine_skin_test_override)}
+                  onChange={(e) =>
+                    setDosingForm({
+                      ...dosingForm,
+                      equine_skin_test_override: e.target.checked,
+                    })
+                  }
+                  className="h-4 w-4 accent-red-600"
+                />
+                <span>
+                  Confirmed negative equine skin test / HRIG unavailable override
+                </span>
+              </label>
+            )}
+
             <button
               type="submit"
-              disabled={dosingSubmitting}
+              disabled={
+                dosingSubmitting ||
+                (requiresEquineOverride && !dosingForm.equine_skin_test_override)
+              }
               className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#118AB2] px-5 py-3 text-xs font-extrabold text-white shadow-md hover:bg-[#0D6E8E] disabled:opacity-60"
             >
               <Stamp className="h-4 w-4" />

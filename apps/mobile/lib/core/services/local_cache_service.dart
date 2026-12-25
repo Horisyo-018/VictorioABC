@@ -272,6 +272,11 @@ class LocalCacheService {
     return _secureStore.write(_kMedicalJson, encoded);
   }
 
+  Future<void> clearNonAuthCache() async {
+    await _prefs.remove(_kBranchesJson);
+    await _prefs.remove(_kSiteSettingsJson);
+  }
+
   Future<void> clearPatientData() async {
     for (final key in _secureKeys) {
       _secureCache.remove(key);

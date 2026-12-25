@@ -21,6 +21,9 @@ class _SlowBootstrapRepo implements SupabaseRepository {
   User? get currentUser => null;
 
   @override
+  Stream<AuthState> get onAuthStateChange => const Stream<AuthState>.empty();
+
+  @override
   Future<List<ClinicBranch>?> fetchActiveBranches() async {
     await _gate.future;
     return null;
@@ -165,7 +168,11 @@ void main() {
     state.selectActiveProfile(lucas.id);
     expect(state.activeProfileName, 'Lucas Santos');
     expect(state.activeProfileUid, lucas.dependentUid);
-    expect(state.scannableMedicalQrPayload, contains('Lucas Santos'));
+    expect(
+      state.scannableMedicalQrPayload,
+      'VABC|V2|UID:${lucas.dependentUid}|BRANCH:${state.patient.homeBranchCode}',
+    );
+    expect(state.scannableMedicalQrPayload, isNot(contains('Lucas Santos')));
 
     await state.signOut();
     expect(state.dependents, isEmpty);

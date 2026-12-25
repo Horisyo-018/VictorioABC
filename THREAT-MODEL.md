@@ -33,15 +33,17 @@ Victorio Animal Bite Center (VABC) is a multi-branch clinical operations and pat
 ## Surfaces
 
 ### S1 Vercel Admin & Public Web API
-- paths: `apps/web/api/admin.js`, `apps/web/api/_handlers/*.js`, `apps/web/api/_handlers/**/*.js`
+- paths: `apps/web/api/admin.js`, `apps/web/api/_handlers/*.js`, `apps/web/api/_handlers/**/*.js`, `apps/web/vercel.json`
 - reached by: P1, P2, P3, P4
 - input: HTTP headers (`Authorization`, `Origin`), URL path/query params, JSON request body.
 - invariants:
   - I1 Every `/api/v1/admin/*` handler calls `requireAdmin` before accessing admin resources. Enforced: `apps/web/api/_handlers/_adminAuth.js` `requireAdmin`.
-  - I2 Non-admin self-service profile updates only permit safe personal fields (`full_name`, `prc_license_number`, `prc_expiry_date`, `must_change_password`), never `role`, `branch_id`, or `is_active`. Enforced: `apps/web/api/_handlers/account-profile.js` `handler`.
+  - I2 Non-admin self-service profile updates only permit safe personal fields (`full_name`, `prc_license_number`, `prc_expiry_date`, `must_change_password`), never `role`, `branch_id`, or `is_active`; `must_change_password = FALSE` is cleared strictly server-side after `auth.admin.updateUserById`. Enforced: `apps/web/api/_handlers/account-profile.js` `handler`.
   - I3 Public partner applications validate Gmail format, phone length, and partner type, and force `status: 'pending'`. Enforced: `apps/web/api/_handlers/public-partner-applications.js` `handler`.
-  - I14 CORS origin checks enforce strict production origin matching (`https://victorio-abc-ph.vercel.app` or scoped preview `https://victorio-abc-ph-*.vercel.app`, with localhost restricted to non-production). Enforced: `apps/web/api/admin.js` `applyCors`.
-- sinks: `supabaseAdmin` service-role queries/mutations, `audit_logs` inserts, HTTP CORS headers.
+  - I14 CORS origin checks enforce strict production origin matching (`https://victorioabc.ph`, `https://www.victorioabc.ph`, `https://victorio-abc-ph.vercel.app`, or scoped preview `https://victorio-abc-ph-*.vercel.app`, with localhost restricted to non-production). Enforced: `apps/web/api/admin.js` `applyCors`.
+  - I15 Vercel HTTP security headers (`Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) are enforced on all web responses. Enforced: `apps/web/vercel.json` `headers`.
+  - I16 Atomic vaccine stock transfers execute server-side via `transfer_vaccine_stock` (`service_role` only) with row-level `FOR UPDATE` locking on source/destination lots. Enforced: `apps/web/api/_handlers/admin/inventory.js`, `supabase/migrations/20261226000100_phase11_security_and_rls_hardening.sql` `public.transfer_vaccine_stock`.
+- sinks: `supabaseAdmin` service-role queries/mutations, `audit_logs` inserts, HTTP CORS & security headers.
 
 ### S2 Supabase PostgreSQL Schema, RLS & RPCs
 - paths: `supabase/migrations/*.sql`
@@ -51,7 +53,10 @@ Victorio Animal Bite Center (VABC) is a multi-branch clinical operations and pat
   - I4 `is_vabc_admin()` checks only `app_metadata.role` and `public.profiles.role`, never `user_metadata`. Enforced: `supabase/migrations/20261221_phase3_pep_reminders.sql` `public.is_vabc_admin`.
   - I5 Multi-seat slot booking enforces race-free exclusion via `appointments_no_double_book_excl` and regex-guarded `scheduled_date` casting. Enforced: `supabase/migrations/20261221_phase2_booking_engine.sql` `public.book_clinic_slot`, `public.get_branch_slot_availability`.
   - I6 `get_due_pep_reminders` is revoked from `PUBLIC`, `anon`, and `authenticated`, and granted only to `service_role`. Enforced: `supabase/migrations/20261221_phase3_pep_reminders.sql` `public.get_due_pep_reminders`.
-  - I7 `delete_my_patient_account()` blocks staff roles (`admin`, `doctor`, `nurse`, `franchise`), logs a PII-free audit entry, and revokes `auth.sessions`/`auth.refresh_tokens` before deleting `auth.users`. Enforced: `supabase/migrations/20261221_phase4_mobile_hardening.sql` `public.delete_my_patient_account`.
+  - I7 `delete_my_patient_account()` blocks staff roles (`admin`, `doctor`, `nurse`, `franchise`), logs a PII-free audit entry, cleans up `patient_dependents`, and revokes `auth.sessions`/`auth.refresh_tokens` before deleting `auth.users`. Enforced: `supabase/migrations/20261221_phase4_mobile_hardening.sql`, `supabase/migrations/20261224000300_phase9_family_dependents.sql` `public.delete_my_patient_account`.
+  - I17 Clinical dashboard RPCs (`triage_check_in`, `administer_pep_dose`, `get_branch_dashboard_summary`) enforce `is_branch_staff(branch_id)`, cross-branch patient ownership (`42501`), row-level `FOR UPDATE` locking, and vial expiry/capacity checks before mutating clinical state. Enforced: `supabase/migrations/20261224000100_phase7_clinical_dashboards.sql`, `supabase/migrations/20261226000100_phase11_security_and_rls_hardening.sql`.
+  - I18 Family dependents (`patient_dependents`) enforce max 5 dependents per guardian (`23514`), guardian-scoped RLS on `SELECT`/`INSERT`/`UPDATE`/`DELETE`, and `primary_patient_id` ownership verification on both `INSERT` and `UPDATE`. Enforced: `supabase/migrations/20261224000300_phase9_family_dependents.sql`, `supabase/migrations/20261226000100_phase11_security_and_rls_hardening.sql`.
+  - I19 Staff session audit (`log_staff_session_event`), operational reports (`staff_admin_reports`), and `audit_logs` enforce `is_branch_staff` / `is_vabc_admin()`, force non-admin report inserts to `status = 'pending'` with `NULL` review fields, block `update_my_staff_profile` from clearing `must_change_password` to `FALSE`, and restrict direct `audit_logs` inserts to admins only. Enforced: `supabase/migrations/20261225000100_phase10_session_audit_and_staff_reports.sql`, `supabase/migrations/20261226000100_phase11_security_and_rls_hardening.sql`.
 - sinks: `SECURITY DEFINER` RPCs, `auth.users` deletion, `net.http_post` cron trigger.
 
 ### S3 Supabase Edge Functions (Reminders & Account Erasure)
@@ -67,18 +72,21 @@ Victorio Animal Bite Center (VABC) is a multi-branch clinical operations and pat
 ### S4 Web Portal (React/Vite SPA)
 - paths: `apps/web/src/lib/*.js`, `apps/web/src/context/*.jsx`, `apps/web/src/components/routing/*.jsx`, `apps/web/src/pages/**/*.jsx`, `apps/web/src/pages/*.jsx`
 - reached by: P1, P2, P3, P4
-- input: Browser URL routes, form inputs, Supabase Auth session, API JSON responses.
+- input: Browser URL routes, form inputs, Supabase Auth session (including Google/Apple OAuth callbacks), API JSON responses.
 - invariants:
   - I11 Protected dashboard routes gate rendering on authenticated session and resolved role. Enforced: `apps/web/src/components/routing/ProtectedRoute.jsx` `ProtectedRoute`.
+  - I20 Shared-PC clinical & admin sessions enforce a 15-minute idle timeout (`IDLE_TIMEOUT_MS`) that logs `STAFF_SESSION_TIMEOUT` and signs out inactive staff. Enforced: `apps/web/src/context/AuthContext.jsx`.
+  - I21 Patient QR check-in payloads minimize PHI, carrying only non-sensitive opaque identifiers rather than full clinical/PII records. Enforced: `apps/web/src/pages/patient/`.
 - sinks: Browser DOM rendering, `fetch` calls with Bearer token via `apps/web/src/lib/api.js`.
 
 ### S5 Mobile Patient App (Flutter)
 - paths: `apps/mobile/lib/core/services/*.dart`, `apps/mobile/lib/core/config/*.dart`, `apps/mobile/lib/app.dart`, `apps/mobile/lib/main.dart`
 - reached by: P1, P2
-- input: Patient form inputs, local `SharedPreferences` cache, FCM remote messages, Supabase Realtime events.
+- input: Patient form inputs, Google/Apple OAuth tokens, local `SharedPreferences` cache, FCM remote messages, Supabase Realtime events.
 - invariants:
   - I12 Biometric lock enforces `BiometricAuthClient` verification on toggle-on and re-locks on app background-to-resume when enabled. Enforced: `apps/mobile/lib/core/services/app_state.dart` `toggleBiometricLock`, `apps/mobile/lib/app.dart` `didChangeAppLifecycleState`.
   - I13 Live account deletion calls `delete_my_patient_account` RPC and preserves local session/state on server failure. Enforced: `apps/mobile/lib/core/services/supabase_repository.dart` `deletePatientAccount`, `apps/mobile/lib/core/services/app_state.dart` `deleteAccount`.
+  - I22 Mobile QR pass minimizes PHI and OAuth sign-in uses PKCE / native provider flows with canonical `https://victorioabc.ph` / deep-link redirect validation. Enforced: `apps/mobile/lib/core/services/supabase_repository.dart`.
 - sinks: `SupabaseClient` queries/RPCs, `flutter_local_notifications` scheduling, `SharedPreferences` local storage.
 
 ## Global invariants

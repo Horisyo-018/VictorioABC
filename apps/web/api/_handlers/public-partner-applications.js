@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { z } from 'zod';
-import { getSupabaseAdmin, parseBody } from './_adminAuth.js';
+import { getSupabaseAdmin, parseBody, sendServerError } from './_adminAuth.js';
 
 const PartnerApplicationSchema = z.object({
   full_name: z
@@ -36,13 +36,18 @@ const PartnerApplicationSchema = z.object({
 });
 
 function getClientIp(req) {
+  const vercelForwarded = req.headers?.['x-vercel-forwarded-for'] || req.headers?.['X-Vercel-Forwarded-For'];
+  if (vercelForwarded) {
+    const first = String(vercelForwarded).split(',')[0].trim();
+    if (first) return first;
+  }
+  const realIp = req.headers?.['x-real-ip'] || req.headers?.['X-Real-IP'];
+  if (realIp) return String(realIp).trim();
   const forwarded = req.headers?.['x-forwarded-for'] || req.headers?.['X-Forwarded-For'];
   if (forwarded) {
     const first = String(forwarded).split(',')[0].trim();
     if (first) return first;
   }
-  const realIp = req.headers?.['x-real-ip'] || req.headers?.['X-Real-IP'];
-  if (realIp) return String(realIp).trim();
   return req.socket?.remoteAddress || 'unknown';
 }
 
@@ -129,7 +134,14 @@ export default async function handler(req, res) {
     }
 
     const clientIp = getClientIp(req);
+    const isProduction = process.env.VERCEL_ENV === 'production';
     const turnstileSecret = (process.env.TURNSTILE_SECRET_KEY || '').trim();
+    if (!turnstileSecret && isProduction) {
+      console.error('[public-partner-applications] TURNSTILE_SECRET_KEY is missing in production.');
+      return res.status(503).json({
+        error: 'Partner application verification service is temporarily unavailable.',
+      });
+    }
     if (turnstileSecret) {
       if (!turnstileToken) {
         return res.status(400).json({
@@ -158,8 +170,12 @@ export default async function handler(req, res) {
     });
 
     if (rateErr) {
-      // Degrade gracefully if RPC is not yet deployed, while logging for observability
       console.error('check_public_rate_limit RPC failed:', rateErr.message);
+      if (isProduction) {
+        return res.status(503).json({
+          error: 'Rate-limit service is temporarily unavailable. Please try again later.',
+        });
+      }
     } else if (rateRes && rateRes.allowed === false) {
       const resetAtMs = rateRes.reset_at ? Date.parse(rateRes.reset_at) : NaN;
       const retryAfterSecs = Number.isFinite(resetAtMs)
@@ -180,7 +196,7 @@ export default async function handler(req, res) {
       .limit(1);
 
     if (checkErr) {
-      return res.status(500).json({ error: checkErr.message });
+      return sendServerError(res, '[public-partner-applications] duplicate check error:', checkErr, 'Unable to submit partner application.');
     }
     if (existingPending && existingPending.length > 0) {
       return res.status(409).json({
@@ -206,13 +222,11 @@ export default async function handler(req, res) {
       .single();
 
     if (insertErr) {
-      return res.status(500).json({ error: insertErr.message });
+      return sendServerError(res, '[public-partner-applications] insert error:', insertErr, 'Unable to submit partner application.');
     }
 
     return res.status(201).json({ ok: true, application: created });
   } catch (err) {
-    return res.status(500).json({
-      error: err?.message || 'Unable to submit partner application.',
-    });
+    return sendServerError(res, '[public-partner-applications] handler error:', err, 'Unable to submit partner application.');
   }
 }

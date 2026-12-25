@@ -10,6 +10,8 @@ import {
   PhoneCall,
 } from 'lucide-react';
 import { useBranch } from '../context/BranchContext';
+import { usePageMeta } from '../hooks/usePageMeta';
+import { getRouteSeo } from '../config/seoRoutes';
 
 const PILLARS = [
   {
@@ -19,7 +21,7 @@ const PILLARS = [
       'Every bite and scratch exposure is categorized using World Health Organization (WHO) Category I, II, and III guidelines, ensuring timely Anti-Rabies Vaccination (PVRV/PCECV) and life-saving ERIG/HRIG wound infiltration.',
   },
   {
-    title: '7-Branch Connected Care Network',
+    title: '10-Branch Connected Care Network',
     icon: Building2,
     description:
       'Patients registered at any of our 10 branches in Baliwag, Santa Maria, Pandi, Doña Remedios Trinidad (DRT), Meycauayan (Camalig & Poblacion), and Cefels Caloocan can seamlessly receive follow-up Day 3, 7, 14, or 28 doses at any location.',
@@ -39,6 +41,8 @@ const PILLARS = [
 ];
 
 export function AboutPage() {
+  usePageMeta(getRouteSeo('/about'));
+
   const { publicBranches, selectedPublicBranch, setSelectedBranchSlug } = useBranch();
 
   return (
@@ -55,7 +59,7 @@ export function AboutPage() {
               Accessible, Multi-Branch Rabies Prevention Across Bulacan &amp; Metro Manila
             </h1>
             <p className="text-sm leading-relaxed text-white/85 sm:text-base">
-              Victorio Animal Bite Center was established to provide fast, affordable, and physician-supervised rabies Post-Exposure Prophylaxis (PEP) with modern digital continuity across our 7 official outpatient clinics.
+              Victorio Animal Bite Center was established to provide fast, affordable, and physician-supervised rabies Post-Exposure Prophylaxis (PEP) with modern digital continuity across our 10 official outpatient clinics.
             </p>
           </div>
 
@@ -68,7 +72,7 @@ export function AboutPage() {
               <ArrowRight className="h-4 w-4" />
             </Link>
             <Link
-              to="/contact"
+              to="/branches"
               className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#118AB2] px-5 py-2.5 text-sm font-extrabold text-white"
             >
               <span>View All 10 Branches</span>
@@ -96,7 +100,7 @@ export function AboutPage() {
         ))}
       </div>
 
-      {/* 7-Branch Network Overview */}
+      {/* 10-Branch Network Overview */}
       <div className="rounded-3xl border border-[#DDDCD4] bg-white p-6 shadow-sm sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>

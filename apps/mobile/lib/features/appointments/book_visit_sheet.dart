@@ -159,7 +159,7 @@ class _BookVisitSheetState extends State<BookVisitSheet> {
     } else {
       _selectedBranch = active.firstWhere(
         (b) => b.code == widget.state.patient.homeBranchCode,
-        orElse: () => active.first,
+        orElse: () => active.firstOrNull ?? widget.state.branches.first,
       );
     }
     _selectedSlot = _selectedBranch.availableSlots.first;
@@ -271,24 +271,35 @@ class _BookVisitSheetState extends State<BookVisitSheet> {
     final dateOpt = _dates[_selectedDateIdx];
     final date = dateOpt.label;
     final slot = _selectedSlot;
+    final activeDep = widget.state.activeDependent;
     final depName = _forDependent ? _dependentCtrl.text.trim() : null;
+    final matchesActiveDep = activeDep != null &&
+        depName != null &&
+        depName == activeDep.fullName.trim();
     final note = _noteCtrl.text.trim();
     final autoPep =
         _visitType == 'Initial Bite Assessment' && _autoSchedulePepFollowUps;
 
-    final booked = widget.state.bookAppointment(
+    final booked = await widget.state.bookAppointment(
       branch: branch,
       visitType: _visitType,
       dateLabel: date,
       timeSlot: slot,
       dependentName: depName,
-      dependentId: _forDependent ? widget.state.activeDependentId : null,
+      dependentId: matchesActiveDep ? activeDep.id : null,
       visitNote: note,
       scheduledDate: dateOpt.date,
       autoSchedulePepFollowUps: autoPep,
     );
+    if (!mounted) return;
     if (!booked) {
       setState(_ensureOpenSlotSelected);
+      final err = widget.state.lastBookingError;
+      if (err != null && err.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(err)),
+        );
+      }
       return;
     }
     Navigator.of(context).pop();

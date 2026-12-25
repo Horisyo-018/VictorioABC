@@ -162,9 +162,9 @@ class _QrPassScreenState extends State<QrPassScreen> {
                             size: 15,
                             color: VabcColors.mint,
                           ),
-                          label: const Text(
-                            'Switch',
-                            style: TextStyle(
+                          label: Text(
+                            s.switchLabel,
+                            style: const TextStyle(
                               color: VabcColors.mint,
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
@@ -197,14 +197,15 @@ class _QrPassScreenState extends State<QrPassScreen> {
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            patient.patientUid,
+                            widget.state.activeProfileUid,
                             style: VabcTheme.monoIdStyle.copyWith(
                               color: Colors.white,
                             ),
                           ),
                         ),
                         TactilePress(
-                          onTap: () => _copyPatientId(patient.patientUid),
+                          onTap: () =>
+                              _copyPatientId(widget.state.activeProfileUid),
                           pressScale: 0.95,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(

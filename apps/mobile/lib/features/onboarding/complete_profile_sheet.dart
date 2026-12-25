@@ -150,6 +150,7 @@ class _CompleteProfileSheetState extends State<CompleteProfileSheet> {
   Widget build(BuildContext context) {
     final p = VabcColors.of(context);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final s = widget.state.strings;
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -159,10 +160,10 @@ class _CompleteProfileSheetState extends State<CompleteProfileSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             VabcSheetChrome(
-              title: 'Complete Your Patient Profile',
+              title: s.completeProfileSheetTitle,
               subtitle: _step == 0
-                  ? 'Step 1 of 2 · Required clinical identity & ICE contact'
-                  : 'Step 2 of 2 · Medical baseline & family dependents',
+                  ? s.completeProfileStep1Sub
+                  : s.completeProfileStep2Sub,
               leading: VabcTintedIconBox(
                 icon: CupertinoIcons.person_crop_circle_badge_checkmark,
                 size: 38,

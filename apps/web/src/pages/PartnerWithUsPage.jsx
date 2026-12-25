@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { useBranch } from '../context/BranchContext';
 import api from '../lib/api';
+import { usePageMeta } from '../hooks/usePageMeta';
+import { getRouteSeo } from '../config/seoRoutes';
 
 const PARTNER_ROLES = [
   {
@@ -65,6 +67,8 @@ const ONBOARDING_STEPS = [
 ];
 
 export function PartnerWithUsPage() {
+  usePageMeta(getRouteSeo('/partner-with-us'));
+
   const { branches } = useBranch();
 
   const [form, setForm] = useState({

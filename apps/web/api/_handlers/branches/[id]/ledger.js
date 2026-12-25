@@ -1,4 +1,4 @@
-import { requireAdmin } from '../../_adminAuth.js';
+import { requireAdmin, sendServerError } from '../../_adminAuth.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -47,7 +47,9 @@ export default async function handler(req, res) {
         .in('role', ['doctor', 'nurse']),
     ]);
 
-    if (branchRes.error) return res.status(500).json({ error: branchRes.error.message });
+    if (branchRes.error) {
+      return sendServerError(res, '[branches/[id]/ledger] query error:', branchRes.error, 'Failed to load branch ledger.');
+    }
     if (!branchRes.data) return res.status(404).json({ error: 'Branch not found.' });
 
     return res.status(200).json({
@@ -61,6 +63,6 @@ export default async function handler(req, res) {
       },
     });
   } catch (err) {
-    return res.status(500).json({ error: err?.message || 'Failed to load branch ledger.' });
+    return sendServerError(res, '[branches/[id]/ledger] handler error:', err, 'Failed to load branch ledger.');
   }
 }

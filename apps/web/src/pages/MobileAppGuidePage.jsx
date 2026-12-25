@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import {
   Smartphone,
-  Camera,
+  CalendarCheck,
   QrCode,
   MapPin,
   Stamp,
@@ -10,7 +10,12 @@ import {
   Building2,
   ArrowRight,
   CheckCircle2,
+  Clock,
+  Compass,
 } from 'lucide-react';
+import { usePageMeta } from '../hooks/usePageMeta';
+import { getRouteSeo } from '../config/seoRoutes';
+import { APP_STORE_STATUS } from '../config/appLinks';
 
 const PEP_TIMELINE_DAYS = [
   { day: 'D0', done: true },
@@ -22,16 +27,16 @@ const PEP_TIMELINE_DAYS = [
 
 const COMPANION_FAQ = [
   {
-    q: 'Why does AI wound screening run on the mobile app instead of the website?',
-    a: 'Smartphone cameras provide direct macro focus and flash calibration for wound images, while your encrypted digital intake QR pass stays securely on your device for instant scanning at any of our 10 CLINICS.',
+    q: 'What can I manage inside the Victorio ABC Mobile Companion App?',
+    a: 'You can create your patient profile, manage up to 5 family dependents, book clinic appointment slots, carry an encrypted Digital QR Pass for zero-paperwork check-in, and track Day 0–28 PEP booster reminders across all 10 clinics.',
   },
   {
-    q: 'Is the AI preliminary category a final medical diagnosis?',
-    a: 'No. The mobile app provides an instant preliminary WHO Category I, II, or III screening and 15-minute wound-washing timer. Upon arrival at Victorio ABC, an attending physician physically examines the wound, verifies or overrides the AI classification, and stamps their PRC License sign-off.',
+    q: 'How is my bite exposure category (Category I, II, or III) determined?',
+    a: 'Upon arrival at any Victorio ABC branch, our triage nurse and attending physician physically examine the wound, confirm your WHO Category I, II, or III classification, prescribe weight-based ERIG/HRIG when needed, and stamp your digital card with their PRC License.',
   },
   {
     q: 'Can I take my Day 3, 7, 14, or 28 booster at a different Victorio ABC branch?',
-    a: 'Yes. Your doctor-verified digital vaccination card and PEP schedule sync across all 7 official Bulacan and Caloocan clinics. Simply present your app QR pass at any branch triage desk.',
+    a: 'Yes. Your doctor-verified digital vaccination card and PEP schedule sync across all 10 official Bulacan and Caloocan clinics. Simply present your app QR pass at any branch triage desk.',
   },
   {
     q: 'Can I walk into a clinic even if I have not installed the mobile app yet?',
@@ -40,6 +45,8 @@ const COMPANION_FAQ = [
 ];
 
 export function MobileAppGuidePage() {
+  usePageMeta(getRouteSeo('/mobile-app'));
+
   return (
     <div className="mx-auto max-w-7xl space-y-10 px-4 py-10 sm:px-6 lg:px-8">
       {/* 1. VISUAL CLINICAL INFOGRAPHIC: "PATIENT MOBILE COMPANION GUIDE" */}
@@ -57,7 +64,7 @@ export function MobileAppGuidePage() {
               Patient Mobile Companion Guide
             </h1>
             <p className="mt-1 text-xs text-white/85 sm:text-sm">
-              From AI wound screening to cross-branch Day 0–28 PEP tracking in 4 connected steps.
+              From online clinic booking to cross-branch Day 0–28 PEP tracking in 4 connected steps.
             </p>
           </div>
 
@@ -94,38 +101,38 @@ export function MobileAppGuidePage() {
             </svg>
 
             <div className="mt-2 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {/* STEP 1: SNAP & SCREEN */}
+              {/* STEP 1: REGISTER & BOOK SLOT */}
               <div className="relative flex flex-col justify-between rounded-2xl border border-[#7CD5C7]/35 bg-[#343857] p-4 shadow-md">
                 <div>
                   <div className="flex items-center justify-between">
                     <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#7CD5C7] font-mono text-xs font-extrabold text-[#464B71]">
                       01
                     </span>
-                    <span className="rounded-full bg-red-500/25 px-2 py-0.5 text-[10px] font-extrabold text-red-200 ring-1 ring-red-400/40">
-                      AI CAT I–III
+                    <span className="rounded-full bg-[#118AB2]/35 px-2 py-0.5 text-[10px] font-extrabold text-[#7CD5C7]">
+                      ONLINE BOOKING
                     </span>
                   </div>
 
                   <div className="mt-3 flex h-20 flex-col items-center justify-center rounded-xl border border-dashed border-[#7CD5C7]/40 bg-[#1E2238] p-2">
-                    <Camera className="h-6 w-6 text-[#7CD5C7]" />
+                    <CalendarCheck className="h-6 w-6 text-[#7CD5C7]" />
                     <div className="mt-1.5 flex items-center gap-1">
                       <span className="rounded bg-sky-600 px-1.5 py-0.5 text-[9px] font-extrabold">
-                        CAT I
+                        SELF
                       </span>
-                      <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[9px] font-extrabold">
-                        CAT II
+                      <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[9px] font-extrabold">
+                        FAMILY
                       </span>
-                      <span className="rounded bg-red-600 px-1.5 py-0.5 text-[9px] font-extrabold">
-                        CAT III
+                      <span className="rounded bg-[#118AB2] px-1.5 py-0.5 text-[9px] font-extrabold">
+                        10 CLINICS
                       </span>
                     </div>
                   </div>
 
                   <h2 className="mt-3 text-sm font-extrabold text-white">
-                    1. Snap &amp; Screen
+                    1. Register &amp; Book Slot
                   </h2>
                   <p className="mt-1 text-[11px] leading-snug text-white/80">
-                    Capture wound photo for instant AI Category I–III screening.
+                    Create your patient profile, add family dependents, and reserve a clinic slot.
                   </p>
                 </div>
               </div>
@@ -259,6 +266,9 @@ export function MobileAppGuidePage() {
                     <img
                       src="/victorio_logo.jpg"
                       alt="Victorio App Icon"
+                      width={28}
+                      height={28}
+                      loading="lazy"
                       className="h-7 w-7 rounded-full border border-[#118AB2] object-cover"
                     />
                     <div>
@@ -316,14 +326,86 @@ export function MobileAppGuidePage() {
         </div>
       </section>
 
+      {/* 1.5. STORE AVAILABILITY STATUS ("COMING SOON — INTERNAL PILOT") */}
+      <section
+        data-testid="app-store-coming-soon"
+        className="rounded-3xl border-2 border-[#7CD5C7] bg-white p-6 shadow-sm sm:p-8"
+      >
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="max-w-2xl space-y-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-amber-900 ring-1 ring-amber-300">
+              <Clock className="h-3.5 w-3.5" />
+              <span>Coming Soon — Google Play &amp; Apple App Store (Internal Pilot)</span>
+            </span>
+            <h2 className="text-xl font-extrabold text-[#464B71] sm:text-2xl">
+              Public Store Release In Progress
+            </h2>
+            <p className="text-xs leading-relaxed text-[#464B71]/80 sm:text-sm">
+              The Victorio ABC Mobile Companion App is currently in internal clinic pilot. Public
+              downloads on Google Play and the Apple App Store will open soon. All 10 clinics
+              continue to accept immediate walk-in bite patients daily.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div
+              aria-disabled="true"
+              className="flex min-w-[185px] cursor-not-allowed items-center justify-between gap-3 rounded-2xl border border-[#DDDCD4] bg-[#F2F2ED] px-4 py-3 opacity-80"
+            >
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#464B71]/65">
+                  Android
+                </p>
+                <p className="text-sm font-extrabold text-[#464B71]">Google Play</p>
+              </div>
+              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-900">
+                {APP_STORE_STATUS.comingSoon ? 'Coming Soon' : 'Available'}
+              </span>
+            </div>
+
+            <div
+              aria-disabled="true"
+              className="flex min-w-[185px] cursor-not-allowed items-center justify-between gap-3 rounded-2xl border border-[#DDDCD4] bg-[#F2F2ED] px-4 py-3 opacity-80"
+            >
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#464B71]/65">
+                  iOS
+                </p>
+                <p className="text-sm font-extrabold text-[#464B71]">Apple App Store</p>
+              </div>
+              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-900">
+                {APP_STORE_STATUS.comingSoon ? 'Coming Soon' : 'Available'}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-[#DDDCD4] pt-5">
+          <Link
+            to="/branches"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#464B71] px-5 py-2.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#343857]"
+          >
+            <Building2 className="h-4 w-4 text-[#7CD5C7]" />
+            <span>Browse All 10 Clinic Branches</span>
+          </Link>
+          <Link
+            to="/triage-guide"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#118AB2] bg-[#118AB2]/10 px-5 py-2.5 text-xs font-extrabold text-[#118AB2] transition hover:bg-[#118AB2]/15"
+          >
+            <Compass className="h-4 w-4" />
+            <span>Read WHO Bite Triage Guide</span>
+          </Link>
+        </div>
+      </section>
+
       {/* 2. HOW THE MOBILE APP CONNECTS TO YOUR IN-CLINIC VISIT */}
       <section className="grid gap-5 md:grid-cols-3">
         {[
           {
             icon: ShieldCheck,
-            title: 'Human-in-the-Loop Physician Verification',
+            title: 'In-Clinic Physician Verification',
             detail:
-              'Every mobile AI wound submission is reviewed in person by an attending Victorio ABC physician who confirms the exposure category and calculates exact weight-based ERIG/HRIG dosing.',
+              'Every animal bite or scratch is examined in person by an attending Victorio ABC physician who confirms the WHO exposure category and calculates exact weight-based ERIG/HRIG dosing.',
           },
           {
             icon: Bell,

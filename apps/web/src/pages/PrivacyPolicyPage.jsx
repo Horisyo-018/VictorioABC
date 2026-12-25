@@ -10,6 +10,8 @@ import {
 } from 'lucide-react';
 import { useCookieConsent } from '../context/CookieConsentContext';
 import { useBranch } from '../context/BranchContext';
+import { usePageMeta } from '../hooks/usePageMeta';
+import { getRouteSeo } from '../config/seoRoutes';
 
 const RA10173_RIGHTS = [
   {
@@ -40,6 +42,8 @@ const RA10173_RIGHTS = [
 ];
 
 export function PrivacyPolicyPage() {
+  usePageMeta(getRouteSeo('/privacy-policy'));
+
   const { isAccepted, consentRecord, acceptAll } = useCookieConsent();
   const { selectedPublicBranch } = useBranch();
 

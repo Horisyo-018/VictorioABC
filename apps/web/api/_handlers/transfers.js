@@ -1,4 +1,4 @@
-import { requireAdmin, parseBody, logAdminAudit } from './_adminAuth.js';
+import { requireAdmin, parseBody, logAdminAudit, sendServerError } from './_adminAuth.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -32,104 +32,25 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Quantity must be a positive integer.' });
     }
 
-    // 1. Validate sufficient stock in source branch vaccine_inventory
-    let query = supabaseAdmin
-      .from('vaccine_inventory')
-      .select('id, branch_id, vaccine_name, vaccine_type, lot_number, quantity_vials, unit_cost_php, expiry_date')
-      .eq('branch_id', fromBranchId)
-      .gte('quantity_vials', quantityVials)
-      .order('expiry_date', { ascending: true });
+    const { data, error } = await supabaseAdmin.rpc('transfer_vaccine_stock', {
+      p_from_branch_id: fromBranchId,
+      p_to_branch_id: toBranchId,
+      p_vaccine_name: vaccineName,
+      p_lot_number: lotNumber || null,
+      p_quantity_vials: quantityVials,
+      p_dispatched_by: caller.id,
+      p_notes: notes || null,
+    });
 
-    if (lotNumber) {
-      query = query.eq('lot_number', lotNumber);
-    } else {
-      query = query.ilike('vaccine_name', `%${vaccineName}%`);
+    if (error) {
+      return sendServerError(res, '[transfers] transfer_vaccine_stock RPC error:', error, 'Stock transfer failed.');
     }
 
-    const { data: sourceLots, error: srcErr } = await query;
-    if (srcErr) {
-      return res.status(500).json({ error: `Inventory lookup failed: ${srcErr.message}` });
-    }
-    if (!sourceLots || sourceLots.length === 0) {
-      return res.status(400).json({
-        error: `Insufficient stock in ${fromBranchId} for ${vaccineName}${lotNumber ? ` (Lot ${lotNumber})` : ''}.`,
-      });
+    if (data?.ok === false) {
+      return res.status(400).json({ error: data.error || 'Stock transfer failed.' });
     }
 
-    const sourceLot = sourceLots[0];
-    const nextSourceQty = Number(sourceLot.quantity_vials) - quantityVials;
-
-    // 2. Deduct from source lot
-    const { error: deductErr } = await supabaseAdmin
-      .from('vaccine_inventory')
-      .update({ quantity_vials: nextSourceQty, updated_at: new Date().toISOString() })
-      .eq('id', sourceLot.id);
-    if (deductErr) {
-      return res.status(500).json({ error: `Failed to deduct source stock: ${deductErr.message}` });
-    }
-
-    // 3. Add/upsert matching lot in destination branch
-    const { data: destLot } = await supabaseAdmin
-      .from('vaccine_inventory')
-      .select('id, quantity_vials')
-      .eq('branch_id', toBranchId)
-      .eq('vaccine_name', sourceLot.vaccine_name)
-      .eq('lot_number', sourceLot.lot_number)
-      .maybeSingle();
-
-    if (destLot?.id) {
-      const { error: addErr } = await supabaseAdmin
-        .from('vaccine_inventory')
-        .update({
-          quantity_vials: Number(destLot.quantity_vials || 0) + quantityVials,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', destLot.id);
-      if (addErr) {
-        await supabaseAdmin
-          .from('vaccine_inventory')
-          .update({ quantity_vials: sourceLot.quantity_vials })
-          .eq('id', sourceLot.id);
-        return res.status(500).json({ error: `Failed to credit destination lot: ${addErr.message}` });
-      }
-    } else {
-      const { error: insertLotErr } = await supabaseAdmin.from('vaccine_inventory').insert({
-        branch_id: toBranchId,
-        vaccine_name: sourceLot.vaccine_name,
-        vaccine_type: sourceLot.vaccine_type,
-        lot_number: sourceLot.lot_number,
-        quantity_vials: quantityVials,
-        unit_cost_php: sourceLot.unit_cost_php,
-        expiry_date: sourceLot.expiry_date,
-      });
-      if (insertLotErr) {
-        await supabaseAdmin
-          .from('vaccine_inventory')
-          .update({ quantity_vials: sourceLot.quantity_vials })
-          .eq('id', sourceLot.id);
-        return res.status(500).json({ error: `Failed to create destination lot: ${insertLotErr.message}` });
-      }
-    }
-
-    // 4. Insert row into stock_transfers
-    const { data: transferRow, error: transferErr } = await supabaseAdmin
-      .from('stock_transfers')
-      .insert({
-        from_branch_id: fromBranchId,
-        to_branch_id: toBranchId,
-        vaccine_name: sourceLot.vaccine_name,
-        lot_number: sourceLot.lot_number,
-        quantity_vials: quantityVials,
-        status: 'in_transit',
-        dispatched_by: caller.id,
-        notes: notes || null,
-      })
-      .select()
-      .single();
-
-    if (transferErr) {
-      return res.status(500).json({ error: `Failed to record transfer: ${transferErr.message}` });
-    }
+    const transferRow = data?.transfer || data;
 
     await logAdminAudit(supabaseAdmin, {
       caller,
@@ -137,14 +58,14 @@ export default async function handler(req, res) {
       branch_id: fromBranchId,
       action: 'STOCK_TRANSFER',
       entity_type: 'stock_transfers',
-      entity_id: transferRow.id,
-      summary: `Dispatched ${quantityVials} vials of ${sourceLot.vaccine_name} (${sourceLot.lot_number}) from ${fromBranchId} to ${toBranchId}`,
+      entity_id: transferRow?.id || null,
+      summary: `Dispatched ${quantityVials} vials of ${transferRow?.vaccine_name || vaccineName} (${transferRow?.lot_number || lotNumber || 'FEFO'}) from ${fromBranchId} to ${toBranchId}`,
       reason: notes,
-      metadata: transferRow,
+      metadata: transferRow || {},
     });
 
     return res.status(201).json({ ok: true, transfer: transferRow });
   } catch (err) {
-    return res.status(500).json({ error: err?.message || 'Stock transfer failed.' });
+    return sendServerError(res, '[transfers] handler error:', err, 'Stock transfer failed.');
   }
 }

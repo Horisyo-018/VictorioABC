@@ -91,7 +91,7 @@ class HomeScreen extends StatelessWidget {
           TactilePress(
             onTap: () => showCompleteProfileSheet(context, state),
             semanticButton: true,
-            semanticLabel: 'Complete your patient profile',
+            semanticLabel: s.completeProfileTitle,
             child: AccentInfoStrip(
               accentColor: p.cat2Fg,
               backgroundColor: p.cat2Bg,
@@ -108,7 +108,7 @@ class HomeScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          'Complete your patient profile',
+                          s.completeProfileTitle,
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
@@ -117,7 +117,7 @@ class HomeScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Add mobile number, DOB, and emergency contact for faster QR check-in.',
+                          s.completeProfileSub,
                           style: TextStyle(
                             fontSize: 12,
                             color: p.heading,

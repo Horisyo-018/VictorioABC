@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { useBranch } from '../context/BranchContext';
 import { useSiteContent } from '../context/SiteContentContext';
+import { usePageMeta } from '../hooks/usePageMeta';
+import { getRouteSeo } from '../config/seoRoutes';
 
 const WHO_BITE_CATEGORIES = [
   {
@@ -107,6 +109,8 @@ const WHAT_TO_BRING = [
 ];
 
 export function ServicesPage() {
+  usePageMeta(getRouteSeo('/services'));
+
   const { branches, selectedPublicBranch } = useBranch();
   const { siteSettings } = useSiteContent();
 

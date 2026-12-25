@@ -34,6 +34,7 @@ abstract class PushMessagingClient {
   Future<String?> initializeAndGetToken({
     required void Function(String token) onTokenRefresh,
     required ForegroundPushCallback onForegroundMessage,
+    void Function(String? payload)? onNotificationTap,
   });
 
   Future<void> dispose();
@@ -44,6 +45,7 @@ abstract class PushMessagingClient {
 class FirebasePushMessagingService implements PushMessagingClient {
   StreamSubscription<String>? _tokenSub;
   StreamSubscription<RemoteMessage>? _messageSub;
+  StreamSubscription<RemoteMessage>? _openedAppSub;
 
   bool get _isSupportedMobilePlatform =>
       !kIsWeb &&
@@ -54,6 +56,7 @@ class FirebasePushMessagingService implements PushMessagingClient {
   Future<String?> initializeAndGetToken({
     required void Function(String token) onTokenRefresh,
     required ForegroundPushCallback onForegroundMessage,
+    void Function(String? payload)? onNotificationTap,
   }) async {
     if (!_isSupportedMobilePlatform) return null;
 
@@ -98,6 +101,17 @@ class FirebasePushMessagingService implements PushMessagingClient {
         );
       });
 
+      await _openedAppSub?.cancel();
+      _openedAppSub =
+          FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+        onNotificationTap?.call(message.data['payload']?.toString());
+      });
+
+      final initialMessage = await messaging.getInitialMessage();
+      if (initialMessage != null) {
+        onNotificationTap?.call(initialMessage.data['payload']?.toString());
+      }
+
       return await messaging.getToken();
     } catch (error, stack) {
       AppLogger.capture(error, stack, tag: 'FirebasePushMessaging.getToken');
@@ -111,5 +125,7 @@ class FirebasePushMessagingService implements PushMessagingClient {
     _tokenSub = null;
     await _messageSub?.cancel();
     _messageSub = null;
+    await _openedAppSub?.cancel();
+    _openedAppSub = null;
   }
 }

@@ -159,49 +159,68 @@ class _VictorioAbcAppState extends State<VictorioAbcApp>
               theme: VabcTheme.light(),
               darkTheme: VabcTheme.dark(),
               themeMode: _state.isDarkMode ? ThemeMode.dark : ThemeMode.light,
-              home: AnimatedSwitcher(
-                duration: VabcMotion.reduceMotion(context)
-                    ? Duration.zero
-                    : VabcMotion.standard,
-                switchInCurve: VabcMotion.easeOut,
-                switchOutCurve: Curves.easeIn,
-                child: _state.isAuthenticated
-                    ? (!_splashDone
-                        ? KeyedSubtree(
-                            key: const ValueKey<String>('returning-splash'),
-                            child: _ReturningPatientSplash(
-                              animation: _splashCtrl,
-                            ),
-                          )
-                        : (_state.isAppLocked
-                            ? KeyedSubtree(
-                                key: const ValueKey<String>('biometric-lock'),
-                                child: _BiometricLockOverlay(state: _state),
-                              )
-                            : KeyedSubtree(
-                                key: const ValueKey<String>('shell'),
-                                child: PatientShell(state: _state),
-                              )))
-                    : (!_splashDone
-                        ? KeyedSubtree(
-                            key: const ValueKey<String>('app-launch-splash'),
-                            child: _AppLaunchSplash(
-                              animation: _splashCtrl,
-                              isBootstrapping: _state.isBootstrapping,
-                            ),
-                          )
-                        : KeyedSubtree(
-                            key: const ValueKey<String>('auth'),
-                            child: AuthScreen(
-                              state: _state,
-                              playOpeningMorph: _playAuthMorph,
-                            ),
-                          )),
-              ),
+              onGenerateRoute: (RouteSettings settings) {
+                final rawName = settings.name;
+                if (rawName != null && rawName.isNotEmpty && rawName != '/') {
+                  final uri = Uri.tryParse(rawName);
+                  if (uri != null) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      _state.handleDeepLinkUri(uri);
+                    });
+                  }
+                }
+                return MaterialPageRoute<void>(
+                  settings: settings,
+                  builder: (_) => _buildRootShell(context),
+                );
+              },
+              home: _buildRootShell(context),
             ),
           ),
         );
       },
+    );
+  }
+
+  Widget _buildRootShell(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: VabcMotion.reduceMotion(context)
+          ? Duration.zero
+          : VabcMotion.standard,
+      switchInCurve: VabcMotion.easeOut,
+      switchOutCurve: Curves.easeIn,
+      child: _state.isAuthenticated
+          ? (!_splashDone
+              ? KeyedSubtree(
+                  key: const ValueKey<String>('returning-splash'),
+                  child: _ReturningPatientSplash(
+                    animation: _splashCtrl,
+                  ),
+                )
+              : (_state.isAppLocked
+                  ? KeyedSubtree(
+                      key: const ValueKey<String>('biometric-lock'),
+                      child: _BiometricLockOverlay(state: _state),
+                    )
+                  : KeyedSubtree(
+                      key: const ValueKey<String>('shell'),
+                      child: PatientShell(state: _state),
+                    )))
+          : (!_splashDone
+              ? KeyedSubtree(
+                  key: const ValueKey<String>('app-launch-splash'),
+                  child: _AppLaunchSplash(
+                    animation: _splashCtrl,
+                    isBootstrapping: _state.isBootstrapping,
+                  ),
+                )
+              : KeyedSubtree(
+                  key: const ValueKey<String>('auth'),
+                  child: AuthScreen(
+                    state: _state,
+                    playOpeningMorph: _playAuthMorph,
+                  ),
+                )),
     );
   }
 }
@@ -515,7 +534,7 @@ class PatientShell extends StatelessWidget {
                         ),
                       ),
                       _FrostedAppBarAction(
-                        tooltip: 'Switch profile',
+                        tooltip: s.switchProfileTooltip,
                         onTap: () =>
                             showFamilyProfileSwitcherSheet(context, state),
                         icon: Icon(

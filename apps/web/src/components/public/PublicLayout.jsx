@@ -1,5 +1,4 @@
-import { useEffect } from 'react';
-import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Navigate, Outlet } from 'react-router-dom';
 import { PublicNavbar } from './PublicNavbar';
 import { PublicFooter } from './PublicFooter';
 import { PagePetBackground } from '../PagePetBackground';
@@ -14,12 +13,7 @@ import { BufferLoader } from '../ui/BufferLoader';
  *   dedicated role dashboard workspace.
  */
 export function PublicLayout() {
-  const { pathname } = useLocation();
   const { isAuthenticated, role, loading, bufferMessage } = useAuth();
-
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [pathname]);
 
   if (loading || bufferMessage) {
     return (

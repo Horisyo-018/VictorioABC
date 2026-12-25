@@ -1,11 +1,11 @@
 {
-    "name": "victorio_abc_mobile",
-    "short_name": "victorio_abc_mobile",
+    "name": "Victorio ABC",
+    "short_name": "Victorio ABC",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F2F2ED",
+    "theme_color": "#00142F",
+    "description": "Victorio Animal Bite Center — Patient Care & PEP Passport",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

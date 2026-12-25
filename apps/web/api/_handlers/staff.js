@@ -1,4 +1,4 @@
-import { requireAdmin, parseBody, logAdminAudit } from './_adminAuth.js';
+import { requireAdmin, parseBody, logAdminAudit, sendServerError } from './_adminAuth.js';
 
 const ALLOWED_STAFF_ROLES = ['admin', 'doctor', 'nurse'];
 
@@ -46,7 +46,7 @@ export default async function handler(req, res) {
       ]);
 
       if (profilesRes.error) {
-        return res.status(500).json({ error: profilesRes.error.message });
+        return sendServerError(res, '[staff] list profiles error:', profilesRes.error, 'Failed to load staff directory.');
       }
 
       const branchMap = new Map((branchesRes.data || []).map((b) => [b.id, b.short_name || b.name]));
@@ -91,7 +91,7 @@ export default async function handler(req, res) {
         },
       });
     } catch (err) {
-      return res.status(500).json({ error: err?.message || 'Failed to load staff directory.' });
+      return sendServerError(res, '[staff] GET error:', err, 'Failed to load staff directory.');
     }
   }
 
@@ -163,7 +163,7 @@ export default async function handler(req, res) {
 
     if (profileErr) {
       await supabaseAdmin.auth.admin.deleteUser(newUserId).catch(() => {});
-      return res.status(500).json({ error: `Failed to save staff profile: ${profileErr.message}` });
+      return sendServerError(res, '[staff] profile upsert error:', profileErr, 'Failed to save staff profile.');
     }
 
     await logAdminAudit(supabaseAdmin, {
@@ -179,6 +179,6 @@ export default async function handler(req, res) {
 
     return res.status(201).json({ ok: true, staff: upsertedProfile || profilePayload });
   } catch (err) {
-    return res.status(500).json({ error: err?.message || 'Unexpected error creating staff account.' });
+    return sendServerError(res, '[staff] POST error:', err, 'Unexpected error creating staff account.');
   }
 }

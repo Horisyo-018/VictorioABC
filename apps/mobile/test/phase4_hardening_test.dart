@@ -45,7 +45,9 @@ class FakeDoseReminderScheduler implements DoseReminderScheduler {
       <({int id, String title, String body, String? payload, bool isUrgent})>[];
 
   @override
-  Future<void> initialize() async {}
+  Future<void> initialize({
+    void Function(String? payload)? onNotificationTap,
+  }) async {}
 
   @override
   Future<void> syncPlans(List<ScheduledReminderPlan> plans) async {}
@@ -82,6 +84,7 @@ class FakePushMessagingClient implements PushMessagingClient {
   Future<String?> initializeAndGetToken({
     required void Function(String token) onTokenRefresh,
     required ForegroundPushCallback onForegroundMessage,
+    void Function(String? payload)? onNotificationTap,
   }) async {
     return token;
   }
@@ -185,7 +188,9 @@ void main() {
 
   group('BiometricAuthClient integration', () {
     test('enabling requires auth pass, fails cleanly when denied/unsupported, and persists to cache', () async {
-      final cache = await LocalCacheService.createSafe();
+      final cache = await LocalCacheService.createSafe(
+        secureStore: MemorySecureKeyValueStore(),
+      );
       expect(cache, isNotNull);
 
       final bio = FakeBiometricAuthClient(
@@ -277,7 +282,9 @@ void main() {
 
   group('deleteAccount() hardening', () {
     test('demo/offline reset clears alarms, cache, and biometric lock', () async {
-      final cache = await LocalCacheService.createSafe();
+      final cache = await LocalCacheService.createSafe(
+        secureStore: MemorySecureKeyValueStore(),
+      );
       final scheduler = FakeDoseReminderScheduler();
       final bio = FakeBiometricAuthClient(supported: true, authenticateResult: true);
       final state = VabcAppState(

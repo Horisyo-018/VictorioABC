@@ -26,8 +26,12 @@ import { formatBranchLabel } from '../config/branches';
 import { supabaseConfigWarning } from '../lib/supabase';
 import { PagePetBackground } from '../components/PagePetBackground';
 import { BufferLoader } from '../components/ui/BufferLoader';
+import { usePageMeta } from '../hooks/usePageMeta';
+import { getRouteSeo } from '../config/seoRoutes';
 
 export function LoginPage() {
+  usePageMeta(getRouteSeo('/staff-login'));
+
   const {
     isAuthenticated,
     role,

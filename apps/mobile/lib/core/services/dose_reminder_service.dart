@@ -307,7 +307,9 @@ int _deterministicPositive32BitId(String input) {
 
 /// Abstract local notification scheduler interface for testability.
 abstract class DoseReminderScheduler {
-  Future<void> initialize();
+  Future<void> initialize({
+    void Function(String? payload)? onNotificationTap,
+  });
   Future<void> syncPlans(List<ScheduledReminderPlan> plans);
   Future<void> showImmediate({
     required int id,
@@ -333,7 +335,9 @@ class LocalDoseReminderService implements DoseReminderScheduler {
           defaultTargetPlatform == TargetPlatform.iOS);
 
   @override
-  Future<void> initialize() async {
+  Future<void> initialize({
+    void Function(String? payload)? onNotificationTap,
+  }) async {
     ensureManilaTimezone();
     if (_initialized || !_isSupportedMobilePlatform) {
       _initialized = true;
@@ -353,7 +357,17 @@ class LocalDoseReminderService implements DoseReminderScheduler {
         android: androidSettings,
         iOS: darwinSettings,
       );
-      await _plugin.initialize(settings: initSettings);
+      await _plugin.initialize(
+        settings: initSettings,
+        onDidReceiveNotificationResponse: (NotificationResponse resp) {
+          onNotificationTap?.call(resp.payload);
+        },
+      );
+
+      final launchDetails = await _plugin.getNotificationAppLaunchDetails();
+      if (launchDetails != null && launchDetails.didNotificationLaunchApp) {
+        onNotificationTap?.call(launchDetails.notificationResponse?.payload);
+      }
 
       if (defaultTargetPlatform == TargetPlatform.android) {
         final androidPlugin = _plugin.resolvePlatformSpecificImplementation<

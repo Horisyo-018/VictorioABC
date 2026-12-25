@@ -12,7 +12,6 @@ import {
   TrendingUp,
   ShieldCheck,
   FileCheck2,
-  ScanEye,
   Calculator,
   AlertTriangle,
   Users,
@@ -26,15 +25,10 @@ import {
   Menu,
   X,
   Lock,
-  CheckCircle2,
   RefreshCw,
   KeyRound,
-  Award,
-  Volume2,
   ChevronLeft,
   ChevronRight,
-  Save,
-  Stethoscope,
   HeartHandshake,
   Inbox,
   Send,
@@ -49,17 +43,14 @@ import {
 } from '../../context/AuthContext';
 import { useBranch } from '../../context/BranchContext';
 import { getBranchBySlug, formatBranchLabel } from '../../config/branches';
-import { supabase } from '../../lib/supabase';
-import api from '../../lib/api';
 import { BufferLoader } from '../ui/BufferLoader';
-import { AdminSiteContentManager } from './AdminSiteContentManager';
 import { ProfileSettingsPanel } from './ProfileSettingsPanel';
 import { StaffReportToAdminTab } from './StaffReportToAdminTab';
 
 /**
  * Phase 2.3.1 Decluttered Sidebar Navigation (4–5 Focused Views per Role):
  * - Admin (Owner): Overview & 7-Branch Matrix, Inventory & Transfers, Staff & PRC, Audit Log, Settings
- * - Doctor (Branch-Locked): AI Triage Queue, Patient Dosing & Sign-Off, High-Risk & AEFI, Settings
+ * - Doctor (Branch-Locked): Patient Dosing & Sign-Off, High-Risk & AEFI, Report to Admin, Settings
  * - Nurse (Branch-Locked): Triage & Boosters, Open-Vial & FEFO, Cold-Chain & Defaulters, Settings
  */
 const ROLE_MODULES = {
@@ -123,12 +114,6 @@ const ROLE_MODULES = {
   ],
   [ROLES.DOCTOR]: [
     {
-      tab: 'ai_queue',
-      label: 'AI Triage Queue',
-      icon: ScanEye,
-      subtitle: 'Human-in-the-loop wound photo verification',
-    },
-    {
       tab: 'dosing',
       label: 'Patient Dosing & Sign-Off',
       icon: Calculator,
@@ -187,471 +172,6 @@ const ROLE_MODULES = {
   ],
 };
 
-function WorkspaceSettingsView({
-  profile,
-  role,
-  branchLabel,
-  isDark,
-  updatePreferences,
-  notificationPrefs,
-  clinicalMode,
-  onChangeClinicalMode,
-  refreshProfile,
-}) {
-  const [fullName, setFullName] = useState(profile?.full_name || '');
-  const [prcNumber, setPrcNumber] = useState(profile?.prc_license_number || '');
-  const [prcExpiry, setPrcExpiry] = useState(profile?.prc_expiry_date || '2028-06-30');
-  const [newEmail, setNewEmail] = useState(profile?.email || '');
-  const [emailStatus, setEmailStatus] = useState({ type: '', text: '' });
-  const [emailSaving, setEmailSaving] = useState(false);
-  const [profileSaving, setProfileSaving] = useState(false);
-  const [profileMsg, setProfileMsg] = useState(null);
-
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [passwordStatus, setPasswordStatus] = useState({ type: '', text: '' });
-  const [passwordSaving, setPasswordSaving] = useState(false);
-
-  const [prefsSaving, setPrefsSaving] = useState(false);
-  const [prefsSavedNotice, setPrefsSavedNotice] = useState(false);
-
-  const handleSaveProfileCredentials = async (e) => {
-    e.preventDefault();
-    setProfileSaving(true);
-    setProfileMsg(null);
-    try {
-      await api.patch('/account/profile', {
-        full_name: fullName,
-        prc_license_number: prcNumber,
-        prc_expiry_date: prcExpiry,
-      });
-      await refreshProfile?.();
-      setProfileMsg({
-        type: 'success',
-        text: 'Profile & PRC credentials saved to Supabase.',
-      });
-    } catch (err) {
-      setProfileMsg({
-        type: 'error',
-        text: err?.userMessage || err?.message || 'Failed to update profile credentials.',
-      });
-    } finally {
-      setProfileSaving(false);
-    }
-  };
-
-  const handleEmailChange = async (e) => {
-    e.preventDefault();
-    setEmailStatus({ type: '', text: '' });
-    const trimmed = newEmail.trim().toLowerCase();
-    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-      setEmailStatus({ type: 'error', text: 'Please enter a valid email address.' });
-      return;
-    }
-    if (trimmed === String(profile?.email || '').toLowerCase()) {
-      setEmailStatus({ type: 'error', text: 'Enter a different email address to update.' });
-      return;
-    }
-    setEmailSaving(true);
-    try {
-      const { error } = await supabase.auth.updateUser({ email: trimmed });
-      if (error) {
-        setEmailStatus({ type: 'error', text: error.message });
-      } else {
-        setEmailStatus({
-          type: 'success',
-          text: 'Verification email sent. Confirm the link in your inbox to complete the email change.',
-        });
-      }
-    } catch (err) {
-      setEmailStatus({ type: 'error', text: err?.message || 'Failed to request email update.' });
-    } finally {
-      setEmailSaving(false);
-    }
-  };
-
-  const handleToggleNotifPref = async (key) => {
-    setPrefsSaving(true);
-    setPrefsSavedNotice(false);
-    try {
-      const nextPrefs = {
-        ...notificationPrefs,
-        [key]: !notificationPrefs[key],
-      };
-      await updatePreferences({ notification_prefs: nextPrefs });
-      setPrefsSavedNotice(true);
-      setTimeout(() => setPrefsSavedNotice(false), 2200);
-    } finally {
-      setPrefsSaving(false);
-    }
-  };
-
-  const handlePasswordChange = async (e) => {
-    e.preventDefault();
-    setPasswordStatus({ type: '', text: '' });
-
-    if (!newPassword || newPassword.length < 8) {
-      setPasswordStatus({
-        type: 'error',
-        text: 'New password must be at least 8 characters long.',
-      });
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setPasswordStatus({
-        type: 'error',
-        text: 'New password and confirmation do not match.',
-      });
-      return;
-    }
-
-    setPasswordSaving(true);
-    try {
-      const { error } = await supabase.auth.updateUser({ password: newPassword });
-      if (error) {
-        setPasswordStatus({ type: 'error', text: error.message });
-      } else {
-        await api
-          .patch('/account/profile', {
-            must_change_password: false,
-            password_changed: true,
-          })
-          .catch(() => {});
-        await refreshProfile?.();
-        setPasswordStatus({
-          type: 'success',
-          text: 'Password updated cleanly in Supabase Auth. Your account is now customized.',
-        });
-        setNewPassword('');
-        setConfirmPassword('');
-      }
-    } catch (err) {
-      setPasswordStatus({
-        type: 'error',
-        text: err?.message || 'Failed to update password.',
-      });
-    } finally {
-      setPasswordSaving(false);
-    }
-  };
-
-  return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <div className="rounded-3xl border border-[#DDDCD4] bg-white p-6 shadow-xs">
-        <span className="rounded-full bg-[#118AB2]/15 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#118AB2]">
-          Workspace Settings &amp; Security
-        </span>
-        <h1 className="mt-1.5 text-2xl font-extrabold">
-          Clinical Profile, Theme &amp; Notification Preferences
-        </h1>
-        <p className="mt-1 text-xs opacity-75">
-          All preferences persist directly to your Supabase profile and local workspace session.
-        </p>
-      </div>
-
-      {/* Unified Clinical Staff Mode Toggle (Nurse Mode Default <-> Doctor Mode) */}
-      {(role === ROLES.NURSE || role === ROLES.DOCTOR) && (
-        <section
-          data-testid="clinical-mode-toggle-section"
-          className="rounded-3xl border-2 border-[#118AB2]/40 bg-white p-6 shadow-xs"
-        >
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-            <div className="space-y-1">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#118AB2]/15 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#118AB2]">
-                <Stethoscope className="h-3.5 w-3.5" />
-                <span>Unified Clinical Workspace Mode</span>
-              </span>
-              <h2 className="text-base font-extrabold">
-                Clinical Workspace Mode ({clinicalMode === 'doctor' ? 'Doctor Mode Active' : 'Nurse Mode — Default'})
-              </h2>
-              <p className="text-xs opacity-75">
-                {clinicalMode === 'doctor'
-                  ? 'Showing Doctor Clinical Decision Support tools (AI Triage Queue, Patient Dosing & PRC Sign-Off, High-Risk & AEFI). Strictly locked to '
-                  : 'Showing default Nurse Workspace tools (Triage & Boosters, Open-Vial & FEFO, Cold-Chain & Defaulters). Strictly locked to '}
-                <strong>{branchLabel}</strong>.
-              </p>
-            </div>
-
-            <div className="inline-flex shrink-0 rounded-2xl border border-[#DDDCD4] bg-[#F2F2ED] p-1">
-              <button
-                type="button"
-                data-testid="mode-nurse-btn"
-                onClick={() => onChangeClinicalMode('nurse')}
-                className={`rounded-xl px-4 py-2 text-xs font-extrabold transition ${
-                  clinicalMode !== 'doctor'
-                    ? 'bg-[#118AB2] text-white shadow-xs'
-                    : 'opacity-75 hover:opacity-100'
-                }`}
-              >
-                Nurse Mode (Default)
-              </button>
-              <button
-                type="button"
-                data-testid="mode-doctor-btn"
-                onClick={() => onChangeClinicalMode('doctor')}
-                className={`rounded-xl px-4 py-2 text-xs font-extrabold transition ${
-                  clinicalMode === 'doctor'
-                    ? 'bg-[#464B71] text-[#7CD5C7] shadow-xs'
-                    : 'opacity-75 hover:opacity-100'
-                }`}
-              >
-                Doctor Mode
-              </button>
-            </div>
-          </div>
-        </section>
-      )}
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* 1. Theme & Notification Preferences */}
-        <div className="space-y-6">
-          <section className="rounded-3xl border border-[#DDDCD4] bg-white p-6 shadow-xs">
-            <h2 className="text-base font-extrabold">1. Workspace Appearance</h2>
-            <p className="mt-0.5 text-xs opacity-75">
-              Applies high-contrast slate-navy dark mode to your clinical workspace while keeping the public website in its default light theme.
-            </p>
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => updatePreferences({ theme_preference: 'light' })}
-                className={`flex min-h-[52px] items-center justify-center gap-2 rounded-xl border-2 px-4 py-3 text-xs font-extrabold transition ${
-                  !isDark
-                    ? 'border-[#118AB2] bg-[#118AB2]/10 text-[#464B71]'
-                    : 'border-slate-700 bg-slate-800/60 text-slate-300'
-                }`}
-              >
-                <Sun className="h-4 w-4 text-amber-500" />
-                <span>Clinical Light Mode</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => updatePreferences({ theme_preference: 'dark' })}
-                className={`flex min-h-[52px] items-center justify-center gap-2 rounded-xl border-2 px-4 py-3 text-xs font-extrabold transition ${
-                  isDark
-                    ? 'border-[#7CD5C7] bg-[#0F172A] text-[#7CD5C7]'
-                    : 'border-[#DDDCD4] bg-[#F2F2ED] text-[#464B71]'
-                }`}
-              >
-                <Moon className="h-4 w-4 text-[#118AB2]" />
-                <span>Slate-Navy Dark Mode</span>
-              </button>
-            </div>
-          </section>
-
-          <section className="rounded-3xl border border-[#DDDCD4] bg-white p-6 shadow-xs">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-extrabold">
-                2. Real-Time Clinical Alert Toggles
-              </h2>
-              {prefsSavedNotice && (
-                <span className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-600">
-                  <CheckCircle2 className="h-4 w-4" />
-                  <span>Saved to Supabase</span>
-                </span>
-              )}
-            </div>
-            <div className="mt-4 space-y-2.5">
-              {[
-                {
-                  key: 'critical_clinical',
-                  label: 'High-Risk Cat III AI Uploads & Overdue Boosters',
-                },
-                {
-                  key: 'cold_chain',
-                  label: 'Cold-Chain Temperature Breach Escalations (2.0°C–8.0°C)',
-                },
-                {
-                  key: 'inventory_alerts',
-                  label: '6-Hr Open-Vial Expiry & 14-Day Stockout Warnings',
-                },
-                {
-                  key: 'sound_alerts',
-                  label: 'Visual & Audible Priority Chime on Critical Alerts',
-                },
-              ].map((item) => (
-                <label
-                  key={item.key}
-                  className="flex cursor-pointer items-center justify-between rounded-xl border border-[#DDDCD4] bg-[#F2F2ED]/60 px-4 py-3 text-xs font-bold"
-                >
-                  <span className="flex items-center gap-2.5 pr-2">
-                    <Volume2 className="h-4 w-4 shrink-0 text-[#118AB2]" />
-                    <span>{item.label}</span>
-                  </span>
-                  <input
-                    type="checkbox"
-                    disabled={prefsSaving}
-                    checked={Boolean(notificationPrefs?.[item.key])}
-                    onChange={() => handleToggleNotifPref(item.key)}
-                    className="h-4 w-4 accent-[#118AB2]"
-                  />
-                </label>
-              ))}
-            </div>
-          </section>
-        </div>
-
-        {/* 2. Profile & PRC Credentials + Change Password */}
-        <div className="space-y-6">
-          <section className="rounded-3xl border border-[#DDDCD4] bg-white p-6 shadow-xs">
-            <h2 className="flex items-center gap-2 text-base font-extrabold">
-              <Award className="h-5 w-5 text-[#118AB2]" />
-              <span>3. Profile &amp; Verified PRC Credentials</span>
-            </h2>
-            <form onSubmit={handleSaveProfileCredentials} className="mt-4 space-y-3.5 text-xs">
-              <div className="grid grid-cols-2 gap-3 rounded-2xl border border-[#DDDCD4] bg-[#F2F2ED]/60 p-3.5">
-                <div>
-                  <span className="block text-[10px] font-bold uppercase opacity-70">
-                    Account Email
-                  </span>
-                  <span className="font-mono font-extrabold">{profile?.email}</span>
-                </div>
-                <div>
-                  <span className="block text-[10px] font-bold uppercase opacity-70">
-                    Locked Branch Assignment
-                  </span>
-                  <span className="inline-flex items-center gap-1 font-extrabold text-[#118AB2]">
-                    <Lock className="h-3 w-3" />
-                    <span>{branchLabel}</span>
-                  </span>
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-extrabold">Full Name &amp; Clinical Title</label>
-                <input
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full rounded-xl border border-[#DDDCD4] px-3.5 py-2 font-semibold"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-extrabold">PRC License Number</label>
-                  <input
-                    type="text"
-                    value={prcNumber}
-                    onChange={(e) => setPrcNumber(e.target.value)}
-                    placeholder="PRC-0148291"
-                    className="mt-1 min-h-[44px] w-full rounded-xl border border-[#DDDCD4] px-3.5 py-2 font-mono font-semibold"
-                  />
-                </div>
-                <div>
-                  <label className="block font-extrabold">PRC Expiration Date</label>
-                  <input
-                    type="date"
-                    value={prcExpiry}
-                    onChange={(e) => setPrcExpiry(e.target.value)}
-                    className="mt-1 min-h-[44px] w-full rounded-xl border border-[#DDDCD4] px-3.5 py-2 font-semibold"
-                  />
-                </div>
-              </div>
-
-              {profileMsg && (
-                <p
-                  className={`font-extrabold ${
-                    profileMsg.type === 'success' ? 'text-emerald-600' : 'text-red-600'
-                  }`}
-                >
-                  {profileMsg.text}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                disabled={profileSaving}
-                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#118AB2] px-4 py-2.5 text-xs font-extrabold text-white hover:bg-[#0D6E8E] disabled:opacity-60"
-              >
-                <Save className="h-4 w-4" />
-                <span>
-                  {profileSaving ? 'Saving to Supabase...' : 'Save Profile & PRC Credentials'}
-                </span>
-              </button>
-            </form>
-          </section>
-
-          <section className="rounded-3xl border border-[#DDDCD4] bg-white p-6 shadow-xs">
-            <h2 className="flex items-center gap-2 text-base font-extrabold">
-              <KeyRound className="h-5 w-5 text-[#118AB2]" />
-              <span>4. Update Supabase Auth Password</span>
-            </h2>
-            <form onSubmit={handlePasswordChange} className="mt-4 space-y-3 text-xs">
-              <input
-                type="password"
-                placeholder="New password (min. 8 characters)"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="min-h-[44px] w-full rounded-xl border border-[#DDDCD4] px-3.5 py-2 font-semibold"
-              />
-              <input
-                type="password"
-                placeholder="Confirm new password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="min-h-[44px] w-full rounded-xl border border-[#DDDCD4] px-3.5 py-2 font-semibold"
-              />
-              {passwordStatus.text && (
-                <p
-                  className={`font-extrabold ${
-                    passwordStatus.type === 'success'
-                      ? 'text-emerald-600'
-                      : 'text-red-600'
-                  }`}
-                >
-                  {passwordStatus.text}
-                </p>
-              )}
-              <button
-                type="submit"
-                disabled={passwordSaving}
-                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-[#464B71] px-4 py-2.5 text-xs font-extrabold text-white transition hover:bg-[#343857] disabled:opacity-60"
-              >
-                {passwordSaving ? 'Updating Password...' : 'Change Password'}
-              </button>
-            </form>
-
-            {/* Optional Account Email Change */}
-            <form onSubmit={handleEmailChange} className="mt-5 space-y-2.5 border-t border-[#DDDCD4] pt-4">
-              <label className="block text-xs font-extrabold">
-                Change Login Email (Requires Inbox Verification)
-              </label>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  type="email"
-                  value={newEmail}
-                  onChange={(e) => setNewEmail(e.target.value)}
-                  className="min-h-[40px] flex-1 rounded-xl border border-[#DDDCD4] bg-[#F2F2ED] px-3 py-2 text-xs font-semibold"
-                />
-                <button
-                  type="submit"
-                  disabled={emailSaving}
-                  className="rounded-xl border border-[#118AB2] px-4 py-2 text-xs font-extrabold text-[#118AB2] hover:bg-[#118AB2] hover:text-white disabled:opacity-50"
-                >
-                  {emailSaving ? 'Sending...' : 'Update Email'}
-                </button>
-              </div>
-              {emailStatus.text && (
-                <p
-                  className={`text-xs font-bold ${
-                    emailStatus.type === 'success' ? 'text-emerald-600' : 'text-red-600'
-                  }`}
-                >
-                  {emailStatus.text}
-                </p>
-              )}
-            </form>
-          </section>
-        </div>
-      </div>
-
-      {/* Admin-Only Dynamic Public Site CMS (Master Edit Toggle OFF by default) */}
-      {role === ROLES.ADMIN && <AdminSiteContentManager isDark={isDark} />}
-    </div>
-  );
-}
-
 export function DashboardLayout() {
   const {
     session,
@@ -672,6 +192,7 @@ export function DashboardLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [moduleTransitionMsg, setModuleTransitionMsg] = useState(null);
+  const moduleTransitionTimerRef = useRef(null);
   const [lowStockAlertCount, setLowStockAlertCount] = useState(0);
   const [pendingPartnerCount, setPendingPartnerCount] = useState(0);
   const [pendingStaffReportsCount, setPendingStaffReportsCount] = useState(0);
@@ -855,14 +376,27 @@ export function DashboardLayout() {
     setSidebarOpen(false);
     if (tabKey === activeTab && location.pathname === getRoleHome(role)) return;
 
+    if (moduleTransitionTimerRef.current) {
+      clearTimeout(moduleTransitionTimerRef.current);
+    }
     setModuleTransitionMsg(`Loading ${label}...`);
-    setTimeout(() => {
+    moduleTransitionTimerRef.current = setTimeout(() => {
       setModuleTransitionMsg(null);
+      moduleTransitionTimerRef.current = null;
     }, 360);
 
     const homePath = getRoleHome(role);
     navigate(`${homePath}?tab=${tabKey}`);
   };
+
+  useEffect(() => {
+    return () => {
+      if (moduleTransitionTimerRef.current) {
+        clearTimeout(moduleTransitionTimerRef.current);
+        moduleTransitionTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const handleNotificationJump = (notif) => {
     const nextRead = Array.from(new Set([...readIds, notif.id]));
@@ -1187,7 +721,7 @@ export function DashboardLayout() {
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={fetchNotifications}
+                        onClick={fetchNotificationsList}
                         title="Refresh live alerts"
                         className="rounded-lg p-1.5 opacity-75 hover:bg-current/10 hover:opacity-100"
                       >

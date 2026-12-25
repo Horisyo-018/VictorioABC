@@ -1,4 +1,4 @@
-import { requireAdmin } from './_adminAuth.js';
+import { requireAdmin, sendServerError } from './_adminAuth.js';
 
 function startOfIsoWeek(date) {
   const d = new Date(date);
@@ -70,7 +70,7 @@ export default async function handler(req, res) {
       (r) => r.error
     );
     if (criticalErr?.error) {
-      return res.status(500).json({ error: criticalErr.error.message });
+      return sendServerError(res, '[overview] query error:', criticalErr.error, 'Failed to compute admin overview.');
     }
 
     const branches = branchesRes.data || [];
@@ -302,6 +302,6 @@ export default async function handler(req, res) {
       },
     });
   } catch (err) {
-    return res.status(500).json({ error: err?.message || 'Failed to compute admin overview.' });
+    return sendServerError(res, '[overview] handler error:', err, 'Failed to compute admin overview.');
   }
 }

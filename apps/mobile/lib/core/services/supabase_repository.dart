@@ -14,6 +14,19 @@ class AuthOperationResult {
   bool get ok => userId != null && errorMessage == null;
 }
 
+/// Thrown when a clinic staff account attempts to sign in to the patient app.
+class StaffAccountBlockedException implements Exception {
+  const StaffAccountBlockedException([
+    this.message =
+        'This account is registered for Clinic Staff. Please use the Victorio ABC Staff Web Portal.',
+  ]);
+
+  final String message;
+
+  @override
+  String toString() => 'StaffAccountBlockedException: $message';
+}
+
 /// Hydrated patient state fetched from Supabase tables.
 class PatientCloudBundle {
   const PatientCloudBundle({
@@ -54,6 +67,64 @@ class SupabaseRepository {
   Stream<AuthState> get onAuthStateChange => _client.auth.onAuthStateChange;
 
   static const String _oauthRedirectUri = 'io.supabase.victorioabc://login-callback';
+  static const Set<String> _staffRoles = <String>{
+    'admin',
+    'doctor',
+    'nurse',
+    'franchise',
+  };
+
+  /// Pure role-resolution helper; never trusts `userMetadata['role']`.
+  static bool isAllowedPatientRoleValues({
+    String? appMetadataRole,
+    String? profileRole,
+  }) {
+    final appRole = appMetadataRole?.trim().toLowerCase();
+    if (appRole != null &&
+        appRole.isNotEmpty &&
+        (_staffRoles.contains(appRole) || appRole != 'patient')) {
+      return false;
+    }
+
+    final dbRole = profileRole?.trim().toLowerCase();
+    if (dbRole != null &&
+        dbRole.isNotEmpty &&
+        (_staffRoles.contains(dbRole) || dbRole != 'patient')) {
+      return false;
+    }
+
+    return true;
+  }
+
+  /// Checks `user.appMetadata['role']` and `public.profiles.role` to ensure
+  /// clinic staff (`admin`, `doctor`, `nurse`, `franchise`) cannot use the
+  /// patient mobile app. Never trusts `user.userMetadata['role']`.
+  Future<bool> isPatientRole(User user) async {
+    final appRole = user.appMetadata['role']?.toString();
+    if (!isAllowedPatientRoleValues(appMetadataRole: appRole)) {
+      return false;
+    }
+
+    try {
+      final profileRow = await _client
+          .from('profiles')
+          .select('role')
+          .eq('id', user.id)
+          .maybeSingle();
+      final profileRole = profileRow?['role']?.toString();
+      return isAllowedPatientRoleValues(
+        appMetadataRole: appRole,
+        profileRole: profileRole,
+      );
+    } catch (error, stack) {
+      AppLogger.capture(
+        error,
+        stack,
+        tag: 'SupabaseRepository.isPatientRole',
+      );
+      return true;
+    }
+  }
 
   Future<bool> signInWithGoogle() async {
     try {
@@ -151,29 +222,12 @@ class SupabaseRepository {
       }
 
       // Enforce patient-only access on patient mobile app
-      try {
-        final profileRow = await _client
-            .from('profiles')
-            .select('role')
-            .eq('id', user.id)
-            .maybeSingle();
-        final role = (profileRow?['role'] ??
-                user.userMetadata?['role'] ??
-                'patient')
-            .toString()
-            .toLowerCase();
-        if (role != 'patient') {
-          await _client.auth.signOut();
-          return const AuthOperationResult(
-            errorMessage:
-                'This account is registered for Clinic Staff. Please use the Victorio ABC Staff Web Portal.',
-          );
-        }
-      } catch (error, stack) {
-        AppLogger.capture(
-          error,
-          stack,
-          tag: 'SupabaseRepository.signInWithPassword.roleCheck',
+      final isPatient = await isPatientRole(user);
+      if (!isPatient) {
+        await _client.auth.signOut();
+        return const AuthOperationResult(
+          errorMessage:
+              'This account is registered for Clinic Staff. Please use the Victorio ABC Staff Web Portal.',
         );
       }
 
@@ -291,6 +345,15 @@ class SupabaseRepository {
     required String userId,
     required List<ClinicBranch> branches,
   }) async {
+    final current = _client.auth.currentUser;
+    if (current != null && current.id == userId) {
+      final isPatient = await isPatientRole(current);
+      if (!isPatient) {
+        await _client.auth.signOut();
+        throw const StaffAccountBlockedException();
+      }
+    }
+
     try {
       final results = await Future.wait<dynamic>(<Future<dynamic>>[
         _safeSelectSingle('profiles', 'id', userId),

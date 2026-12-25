@@ -386,7 +386,7 @@ export function NurseDashboardPage() {
                 Walk-In Triage &amp; Scheduled Booster Queue
               </h1>
               <p className="text-xs opacity-75">
-                Register walk-in bite patients, review mobile AI pre-triage badges, and administer scheduled Day 3, 7, 14, and 28 boosters.
+                Register walk-in bite patients, manage scheduled visits, and administer Day 0, 3, 7, and 28 PEP doses.
               </p>
             </div>
 
@@ -449,16 +449,9 @@ export function NurseDashboardPage() {
                         <span className="font-mono font-extrabold text-[#118AB2]">
                           {c.case_number}
                         </span>
-                        {c.aiTriage ? (
-                          <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-[10px] font-extrabold text-white">
-                            Mobile AI Pre-Triage: Cat {c.aiTriage.ai_predicted_category} (
-                            {c.aiTriage.confidence_score}%)
-                          </span>
-                        ) : (
-                          <span className="rounded-full bg-[#118AB2]/15 px-2.5 py-0.5 text-[10px] font-extrabold text-[#118AB2]">
-                            Cat {c.exposure_category || 'II'} Walk-In
-                          </span>
-                        )}
+                        <span className="rounded-full bg-[#118AB2]/15 px-2.5 py-0.5 text-[10px] font-extrabold text-[#118AB2]">
+                          Cat {c.exposure_category || 'II'} Walk-In
+                        </span>
                       </div>
                       <h3 className="mt-1.5 text-sm font-extrabold">
                         {c.patient?.full_name || 'Patient'} ({c.patient?.age || '—'}y •{' '}

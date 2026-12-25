@@ -8,6 +8,8 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { useSiteContent } from '../context/SiteContentContext';
+import { usePageMeta } from '../hooks/usePageMeta';
+import { getRouteSeo } from '../config/seoRoutes';
 
 // 6 intentionally blank placeholder partner slots (zero fake company names or fake logos)
 const BLANK_PARTNER_SLOTS = [1, 2, 3, 4, 5, 6];
@@ -34,6 +36,8 @@ const PARTNERSHIP_PILLARS = [
 ];
 
 export function PartnersPage() {
+  usePageMeta(getRouteSeo('/partners'));
+
   const { partners } = useSiteContent();
 
   return (
@@ -113,6 +117,9 @@ export function PartnersPage() {
                     <img
                       src={partner.logo_url}
                       alt={`${partner.name} logo`}
+                      width={48}
+                      height={48}
+                      loading="lazy"
                       className="h-12 w-12 shrink-0 rounded-xl border border-[#DDDCD4] bg-white object-contain p-1"
                     />
                   ) : (

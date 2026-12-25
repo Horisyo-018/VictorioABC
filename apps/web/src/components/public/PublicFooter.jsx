@@ -53,6 +53,8 @@ export function PublicFooter() {
                 <img
                   src="/victorio_logo.jpg"
                   alt="Victorio Animal Bite Center Logo"
+                  width={56}
+                  height={56}
                   className="h-full w-full rounded-full object-cover"
                 />
               </div>
@@ -127,14 +129,6 @@ export function PublicFooter() {
                 <li>
                   <Link to="/privacy-policy" className="hover:text-[#7CD5C7] hover:underline">
                     Privacy Policy
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    to="/staff-login"
-                    className="font-bold text-white/95 hover:text-[#7CD5C7] hover:underline"
-                  >
-                    Staff Portal
                   </Link>
                 </li>
                 <li>
@@ -246,7 +240,7 @@ export function PublicFooter() {
             <div className="rounded-xl border border-[#7CD5C7] bg-white p-3 text-center text-[#464B71] shadow-md">
               <div className="inline-flex items-center gap-1 rounded-full bg-[#7CD5C7]/35 px-2 py-0.5 text-[10px] font-extrabold text-[#464B71]">
                 <Smartphone className="h-3.5 w-3.5 text-[#118AB2]" />
-                <span>Victorio ABC Mobile App</span>
+                <span>Mobile App — Coming Soon (Preview Guide)</span>
               </div>
 
               <div className="mx-auto mt-2 flex h-24 w-24 items-center justify-center rounded-lg border border-[#DDDCD4] bg-white p-1.5">
@@ -255,7 +249,7 @@ export function PublicFooter() {
                   className="h-full w-full"
                   shapeRendering="crispEdges"
                   role="img"
-                  aria-label="QR Code to download the Victorio ABC Mobile App"
+                  aria-label="QR Code to preview the Victorio ABC Mobile App Guide"
                 >
                   {qrMatrix.map((row, rIdx) =>
                     row.map((cell, cIdx) =>
@@ -275,13 +269,13 @@ export function PublicFooter() {
               </div>
 
               <p className="mt-1.5 text-[11px] font-bold text-[#464B71]">
-                AI Pre-Triage &amp; Digital PEP Card
+                Clinic Booking &amp; Digital PEP Card
               </p>
               <Link
-                to="/mobile-app"
+                to="/app-download"
                 className="mt-1 inline-block text-[11px] font-extrabold text-[#118AB2] hover:underline"
               >
-                How the Mobile App Works &rarr;
+                Preview Mobile App Guide &rarr;
               </Link>
             </div>
           </div>
@@ -293,16 +287,10 @@ export function PublicFooter() {
             &copy; {new Date().getFullYear()} Victorio Animal Bite Center. All rights reserved.
           </span>
           <div className="flex flex-wrap items-center gap-4">
-            <Link
-              to="/privacy-policy"
-              className="font-semibold text-white/75 transition hover:text-[#7CD5C7] hover:underline"
-            >
-              Privacy Policy (RA 10173)
-            </Link>
             <button
               type="button"
               onClick={openCookiePreferences}
-              className="font-semibold text-white/75 transition hover:text-[#7CD5C7] hover:underline"
+              className="cursor-pointer font-semibold text-white/75 transition hover:text-[#7CD5C7] hover:underline"
             >
               Cookie Preferences
             </button>

@@ -979,7 +979,7 @@ void main() {
 
       // Fill all 4 seats of 08:30 AM at Mayamot for today
       for (var i = 0; i < VabcAppState.defaultSlotCapacity; i++) {
-        final ok = state.bookAppointment(
+        final ok = await state.bookAppointment(
           branch: mayamot,
           visitType: 'PrEP Vaccination',
           dateLabel: 'Today · $expectedTodayMonth $expectedTodayDay',
@@ -990,7 +990,7 @@ void main() {
       }
 
       // 5th booking for the same full slot is blocked by local capacity guard
-      final overflowOk = state.bookAppointment(
+      final overflowOk = await state.bookAppointment(
         branch: mayamot,
         visitType: 'PrEP Vaccination',
         dateLabel: 'Today · $expectedTodayMonth $expectedTodayDay',

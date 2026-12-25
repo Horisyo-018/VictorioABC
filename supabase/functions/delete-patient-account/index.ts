@@ -101,6 +101,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   await supabaseAdmin.from("reminder_dispatches").delete().eq("user_id", user.id);
   await supabaseAdmin.from("patient_notifications").delete().eq("user_id", user.id);
   await supabaseAdmin.from("appointments").delete().eq("user_id", user.id);
+  await supabaseAdmin.from("patient_dependents").delete().eq("guardian_user_id", user.id);
 
   const { error: patientsErr } = await supabaseAdmin
     .from("patients")

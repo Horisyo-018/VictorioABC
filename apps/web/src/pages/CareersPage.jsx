@@ -1,7 +1,11 @@
 import { Link } from 'react-router-dom';
 import { Briefcase, ArrowRight } from 'lucide-react';
+import { usePageMeta } from '../hooks/usePageMeta';
+import { getRouteSeo } from '../config/seoRoutes';
 
 export function CareersPage() {
+  usePageMeta(getRouteSeo('/careers'));
+
   return (
     <div className="mx-auto max-w-4xl px-4 py-14 sm:px-6 lg:px-8">
       <div className="rounded-3xl border-2 border-[#7CD5C7] bg-white/95 p-8 text-center text-[#464B71] shadow-lg backdrop-blur-[2px] sm:p-12 space-y-6">
@@ -23,7 +27,7 @@ export function CareersPage() {
 
         <div className="pt-2">
           <Link
-            to="/contact"
+            to="/branches"
             className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#118AB2] px-6 py-3 text-sm font-extrabold text-white shadow-md transition hover:bg-[#0D6E8E] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#7CD5C7]"
           >
             <span>Contact Us for General Inquiries</span>

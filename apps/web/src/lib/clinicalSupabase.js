@@ -118,13 +118,34 @@ export async function signoffDosingOrder(
   caseId,
   exposureCategory = null,
   serviceType = null,
-  status = 'active'
+  status = 'active',
+  details = {}
 ) {
   const { data, error } = await supabase.rpc('signoff_dosing_order', {
     p_case_id: caseId,
     p_exposure_category: exposureCategory,
     p_service_type: serviceType,
     p_status: status,
+    p_patient_weight_kg:
+      details?.patient_weight_kg != null ? Number(details.patient_weight_kg) : null,
+    p_anatomical_site: details?.anatomical_site ?? null,
+    p_allergies: details?.allergies ?? null,
+    p_prior_pep_within_3_months:
+      typeof details?.prior_pep_within_3_months === 'boolean'
+        ? details.prior_pep_within_3_months
+        : null,
+    p_is_pregnant:
+      typeof details?.is_pregnant === 'boolean' ? details.is_pregnant : null,
+    p_erig_hrig_type: details?.erig_hrig_type ?? null,
+    p_erig_hrig_iu:
+      details?.erig_hrig_iu != null ? Number(details.erig_hrig_iu) : null,
+    p_erig_hrig_ml:
+      details?.erig_hrig_ml != null ? Number(details.erig_hrig_ml) : null,
+    p_regimen_type: details?.regimen_type ?? null,
+    p_philhealth_abtp_validated:
+      typeof details?.philhealth_abtp_validated === 'boolean'
+        ? details.philhealth_abtp_validated
+        : null,
   });
   return unwrapRpc(data, error, 'Failed to sign off dosing order.');
 }
@@ -419,7 +440,18 @@ export async function fetchNurseWorkspace(branchId) {
       .limit(20),
   ]);
 
+  if (vialsRes.error) {
+    throw new Error(vialsRes.error.message || 'Failed to load open reconstituted vials.');
+  }
+  if (coldRes.error) {
+    throw new Error(coldRes.error.message || 'Failed to load cold-chain logs.');
+  }
+  if (callsRes.error) {
+    throw new Error(callsRes.error.message || 'Failed to load defaulter call logs.');
+  }
+
   const todayStr = new Date().toISOString().slice(0, 10);
+
   return {
     kpis: summary,
     triageQueue: cases.filter((c) => c.status === 'pending_triage' || c.status === 'pending_doctor'),
@@ -449,6 +481,13 @@ export async function fetchDoctorWorkspace(branchId) {
       .order('created_at', { ascending: false })
       .limit(50),
   ]);
+
+  if (aiRes.error) {
+    throw new Error(aiRes.error.message || 'Failed to load AI triage submissions.');
+  }
+  if (aefiRes.error) {
+    throw new Error(aefiRes.error.message || 'Failed to load AEFI reports.');
+  }
 
   return {
     kpis: summary,
@@ -491,8 +530,7 @@ export async function updateMyStaffProfile(fields = {}) {
     p_theme_preference: fields.theme_preference ?? null,
     p_table_density: fields.table_density ?? null,
     p_notification_prefs: fields.notification_prefs ?? null,
-    p_must_change_password:
-      fields.must_change_password !== undefined ? Boolean(fields.must_change_password) : null,
+    p_must_change_password: null,
   });
   return unwrapRpc(data, error, 'Failed to update staff profile.');
 }
@@ -553,13 +591,25 @@ export async function fetchAllStaffAdminReports({
   if (priority && priority !== 'all') query = query.eq('priority', priority);
   if (status && status !== 'all') query = query.eq('status', status);
 
-  const [reportsRes, profilesRes, branchesRes] = await Promise.all([
+  let pendingCountQuery = supabase
+    .from('staff_admin_reports')
+    .select('id', { count: 'exact', head: true })
+    .eq('status', 'pending');
+  if (branchId && branchId !== 'all') {
+    pendingCountQuery = pendingCountQuery.eq('branch_id', branchId);
+  }
+
+  const [reportsRes, profilesRes, branchesRes, pendingCountRes] = await Promise.all([
     query,
     supabase.from('profiles').select('id, full_name, email, role'),
     supabase.from('branches').select('id, short_name, name'),
+    pendingCountQuery,
   ]);
   if (reportsRes.error) {
     throw new Error(reportsRes.error.message || 'Failed to load Staff Reports inbox.');
+  }
+  if (pendingCountRes.error) {
+    throw new Error(pendingCountRes.error.message || 'Failed to load pending staff reports count.');
   }
 
   const profileMap = new Map((profilesRes.data || []).map((p) => [p.id, p]));
@@ -577,7 +627,7 @@ export async function fetchAllStaffAdminReports({
     };
   });
 
-  const pendingCount = rows.filter((r) => r.status === 'pending').length;
+  const pendingCount = pendingCountRes.count ?? 0;
   return { rows, pendingCount };
 }
 

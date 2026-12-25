@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { HelpCircle, ArrowRight, ChevronDown } from 'lucide-react';
 import { useSiteContent } from '../context/SiteContentContext';
 import { useBranch } from '../context/BranchContext';
+import { usePageMeta } from '../hooks/usePageMeta';
+import { getRouteSeo } from '../config/seoRoutes';
 
 /**
  * Dynamic FAQ Page (`/faq` — Phase 2.4):
@@ -13,6 +15,7 @@ import { useBranch } from '../context/BranchContext';
  */
 export function FaqPage() {
   const { faqs } = useSiteContent();
+  usePageMeta(getRouteSeo('/faq', { faqs }));
   const { branches } = useBranch();
   const [openId, setOpenId] = useState(null);
 

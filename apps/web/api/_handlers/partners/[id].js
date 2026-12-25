@@ -1,4 +1,4 @@
-import { requireAdmin, parseBody, logAdminAudit } from '../_adminAuth.js';
+import { requireAdmin, parseBody, logAdminAudit, sendServerError } from '../_adminAuth.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'PATCH' && req.method !== 'DELETE') {
@@ -15,7 +15,7 @@ export default async function handler(req, res) {
 
   if (req.method === 'DELETE') {
     const { error } = await supabaseAdmin.from('site_partners').delete().eq('id', id);
-    if (error) return res.status(500).json({ error: error.message });
+    if (error) return sendServerError(res, '[partners/[id]] delete error:', error, 'Failed to delete partner.');
 
     await logAdminAudit(supabaseAdmin, {
       caller,
@@ -61,6 +61,6 @@ export default async function handler(req, res) {
 
     return res.status(200).json({ ok: true, partner: data });
   } catch (err) {
-    return res.status(500).json({ error: err?.message || 'Failed to update partner.' });
+    return sendServerError(res, '[partners/[id]] PATCH error:', err, 'Failed to update partner.');
   }
 }

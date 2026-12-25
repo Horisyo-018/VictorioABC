@@ -1,4 +1,4 @@
-import { requireAdmin, parseBody, logAdminAudit } from '../_adminAuth.js';
+import { requireAdmin, parseBody, logAdminAudit, sendServerError } from '../_adminAuth.js';
 
 const ALLOWED_ROLES = ['admin', 'doctor', 'nurse'];
 
@@ -23,7 +23,7 @@ export default async function handler(req, res) {
       .eq('id', id)
       .maybeSingle();
 
-    if (findErr) return res.status(500).json({ error: findErr.message });
+    if (findErr) return sendServerError(res, '[staff/[id]] find error:', findErr, 'Failed to load staff profile.');
     if (!existing) return res.status(404).json({ error: 'Staff profile not found.' });
 
     const nextRole = body.role ? String(body.role).trim().toLowerCase() : existing.role;
@@ -60,7 +60,7 @@ export default async function handler(req, res) {
       .select()
       .single();
 
-    if (updErr) return res.status(500).json({ error: updErr.message });
+    if (updErr) return sendServerError(res, '[staff/[id]] update error:', updErr, 'Failed to update staff profile.');
 
     const nextIsActive = updated.is_active !== false;
     await supabaseAdmin.auth.admin.updateUserById(id, {
@@ -95,6 +95,6 @@ export default async function handler(req, res) {
 
     return res.status(200).json({ ok: true, staff: updated });
   } catch (err) {
-    return res.status(500).json({ error: err?.message || 'Failed to update staff profile.' });
+    return sendServerError(res, '[staff/[id]] PATCH error:', err, 'Failed to update staff profile.');
   }
 }

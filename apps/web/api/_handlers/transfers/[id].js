@@ -1,4 +1,4 @@
-import { requireAdmin, parseBody, logAdminAudit } from '../_adminAuth.js';
+import { requireAdmin, parseBody, logAdminAudit, sendServerError } from '../_adminAuth.js';
 
 const ALLOWED_STATUSES = ['in_transit', 'received', 'cancelled'];
 
@@ -34,7 +34,7 @@ export default async function handler(req, res) {
       .select()
       .maybeSingle();
 
-    if (updErr) return res.status(500).json({ error: updErr.message });
+    if (updErr) return sendServerError(res, '[transfers/[id]] update error:', updErr, 'Failed to update transfer.');
     if (!updated) return res.status(404).json({ error: 'Transfer not found.' });
 
     await logAdminAudit(supabaseAdmin, {
@@ -50,6 +50,6 @@ export default async function handler(req, res) {
 
     return res.status(200).json({ ok: true, transfer: updated });
   } catch (err) {
-    return res.status(500).json({ error: err?.message || 'Failed to update transfer.' });
+    return sendServerError(res, '[transfers/[id]] PATCH error:', err, 'Failed to update transfer.');
   }
 }

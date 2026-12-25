@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import {
   Calculator,
@@ -25,8 +25,8 @@ export function DoctorDashboardPage() {
   const { profile } = useAuth();
   const outletCtx = useOutletContext() || {};
   const isDark = Boolean(outletCtx.isDark);
-  const rawTab = outletCtx.activeTab || 'ai_queue';
-  const activeTab = rawTab === 'signoff' ? 'dosing' : rawTab;
+  const rawTab = outletCtx.activeTab || 'dosing';
+  const activeTab = rawTab === 'signoff' || rawTab === 'ai_queue' ? 'dosing' : rawTab;
   const setSearchParams = outletCtx.setSearchParams;
 
   const assignedBranch = getBranchBySlug(profile?.branch_id || 'santa-maria');
@@ -46,6 +46,9 @@ export function DoctorDashboardPage() {
 
   // Weight-Based Dosing Engine State
   const [selectedCaseId, setSelectedCaseId] = useState('');
+  const selectedCaseIdRef = useRef(selectedCaseId);
+  selectedCaseIdRef.current = selectedCaseId;
+
   const [dosingForm, setDosingForm] = useState({
     exposure_category: 'III',
     patient_weight_kg: 62,
@@ -57,6 +60,7 @@ export function DoctorDashboardPage() {
     erig_hrig_type: 'ERIG (Equirab 200 IU/mL)',
     tetanus_given: true,
     philhealth_abtp_validated: true,
+    equine_skin_test_override: false,
     notes: '',
   });
   const [dosingSubmitting, setDosingSubmitting] = useState(false);
@@ -73,15 +77,17 @@ export function DoctorDashboardPage() {
 
   const populateDosingFromCase = useCallback((c) => {
     if (!c) return;
+    const normalizedCategory =
+      String(c.exposure_category || '').replace(/^Category\s+/i, '').trim() || 'III';
     setDosingForm({
-      exposure_category: c.exposure_category || 'III',
+      exposure_category: normalizedCategory,
       patient_weight_kg: Number(c.patient_weight_kg) || 60,
       prior_pep_within_3_months: Boolean(c.prior_pep_within_3_months),
       allergies: c.allergies || 'None reported',
       is_pregnant: Boolean(c.is_pregnant),
       anatomical_site: c.anatomical_site || c.wound_site || 'Right Hand',
       is_high_risk_cat3: Boolean(
-        c.is_high_risk_cat3 || c.exposure_category === 'III'
+        c.is_high_risk_cat3 || normalizedCategory === 'III'
       ),
       erig_hrig_type:
         c.erig_hrig_type && c.erig_hrig_type.includes('HRIG')
@@ -89,6 +95,7 @@ export function DoctorDashboardPage() {
           : 'ERIG (Equirab 200 IU/mL)',
       tetanus_given: Boolean(c.tetanus_given),
       philhealth_abtp_validated: c.philhealth_abtp_validated !== false,
+      equine_skin_test_override: false,
       notes: c.notes || '',
     });
   }, []);
@@ -100,7 +107,7 @@ export function DoctorDashboardPage() {
       const payload = await fetchDoctorWorkspace(assignedBranch.slug);
       setData(payload);
 
-      if (payload?.cases?.length > 0 && !selectedCaseId) {
+      if (payload?.cases?.length > 0 && !selectedCaseIdRef.current) {
         const firstCase =
           payload.cases.find((c) => c.status === 'pending_doctor') ||
           payload.cases[0];
@@ -118,7 +125,7 @@ export function DoctorDashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [assignedBranch.slug, selectedCaseId, populateDosingFromCase]);
+  }, [assignedBranch.slug, populateDosingFromCase]);
 
   useEffect(() => {
     fetchWorkspace();
@@ -211,14 +218,37 @@ export function DoctorDashboardPage() {
   const handleDosingSignoffSubmit = async (e) => {
     e.preventDefault();
     if (!selectedCaseId) return;
+    const requiresEquineOverride =
+      computedDosing.hasEquineAllergy &&
+      !dosingForm.erig_hrig_type.includes('HRIG') &&
+      computedDosing.rigIu > 0;
+    if (requiresEquineOverride && !dosingForm.equine_skin_test_override) {
+      setError(
+        'Equine serum allergy detected: switch to HRIG or confirm the negative equine skin test / HRIG unavailable override before signing off.'
+      );
+      return;
+    }
     setDosingSubmitting(true);
+    setError(null);
     setNotice(null);
     try {
       await signoffDosingOrder(
         selectedCaseId,
         `Category ${dosingForm.exposure_category}`,
         dosingForm.prior_pep_within_3_months ? 'Booster' : 'PEP',
-        'active'
+        'active',
+        {
+          patient_weight_kg: Number(dosingForm.patient_weight_kg) || 60,
+          anatomical_site: dosingForm.anatomical_site,
+          allergies: dosingForm.allergies,
+          prior_pep_within_3_months: Boolean(dosingForm.prior_pep_within_3_months),
+          is_pregnant: Boolean(dosingForm.is_pregnant),
+          erig_hrig_type: dosingForm.erig_hrig_type,
+          erig_hrig_iu: computedDosing.rigIu,
+          erig_hrig_ml: computedDosing.rigMl,
+          regimen_type: computedDosing.regimenLabel,
+          philhealth_abtp_validated: Boolean(dosingForm.philhealth_abtp_validated),
+        }
       );
       setNotice(
         `Electronic PRC Sign-Off (${doctorPrc}) & Weight-Based Regimen saved to Supabase.`
@@ -345,211 +375,7 @@ export function DoctorDashboardPage() {
       )}
 
       {/* =====================================================================
-          VIEW 1: AI TRIAGE QUEUE (`activeTab === 'ai_queue'`)
-         ===================================================================== */}
-      {activeTab === 'ai_queue' && (
-        <div className="space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#DDDCD4] bg-white p-6 shadow-xs">
-            <div>
-              <div className="inline-flex items-center gap-2 rounded-full bg-emerald-500/15 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
-                <Lock className="h-3.5 w-3.5" />
-                <span>Doctor Portal • {branchLabel} • {doctorPrc}</span>
-              </div>
-              <h1 className="mt-1.5 text-xl font-extrabold sm:text-2xl">
-                Human-in-the-Loop Mobile AI Wound Verification Queue
-              </h1>
-              <p className="text-xs opacity-75">
-                Confirm or override mobile-uploaded wound Category I/II/III predictions to update live clinical concordance metrics.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={fetchWorkspace}
-              disabled={loading}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#118AB2] px-4 py-2.5 text-xs font-extrabold text-white hover:bg-[#0D6E8E]"
-            >
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-              <span>Refresh AI Queue</span>
-            </button>
-          </div>
-
-          {/* 3-Card AI Concordance Strip */}
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-2xl border border-[#DDDCD4] bg-white p-4">
-              <span className="text-[11px] font-extrabold uppercase opacity-75">
-                Pending Mobile AI Uploads
-              </span>
-              <p className="mt-1.5 text-2xl font-extrabold text-[#118AB2]">
-                {aiMetrics.pendingCount ?? 0}
-              </p>
-              <p className="mt-1 text-[11px] opacity-75">
-                {aiMetrics.totalSubmissions ?? 0} total submissions synced
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-[#DDDCD4] bg-white p-4">
-              <span className="text-[11px] font-extrabold uppercase opacity-75">
-                AI-Physician Concordance Rate
-              </span>
-              <p className="mt-1.5 text-2xl font-extrabold text-emerald-600">
-                {aiMetrics.concordanceRatePct ?? 100}%
-              </p>
-              <p className="mt-1 text-[11px] opacity-75">
-                {aiMetrics.confirmedCount ?? 0} confirmed • {aiMetrics.overriddenCount ?? 0} overridden
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-[#DDDCD4] bg-white p-4">
-              <span className="text-[11px] font-extrabold uppercase opacity-75">
-                Verified PRC Stamp
-              </span>
-              <p className="mt-1.5 font-mono text-xl font-extrabold text-[#118AB2]">
-                {doctorPrc}
-              </p>
-              <p className="mt-1 text-[11px] opacity-75">
-                All verifications logged to immutable audit feed
-              </p>
-            </div>
-          </div>
-
-          {/* AI Submissions Grid */}
-          {aiQueue.length === 0 ? (
-            <div className="rounded-3xl border border-[#DDDCD4] bg-white p-8 text-center text-xs font-bold opacity-75">
-              No mobile AI wound triage submissions recorded for {branchLabel} yet.
-            </div>
-          ) : (
-            <div className="grid gap-5 lg:grid-cols-2">
-              {aiQueue.map((sub) => {
-                const isPending = sub.verification_status === 'pending';
-                return (
-                  <div
-                    key={sub.id}
-                    className={`flex flex-col justify-between rounded-3xl border-2 p-5 shadow-xs ${
-                      isPending
-                        ? 'border-[#118AB2] bg-white'
-                        : 'border-[#DDDCD4] bg-white/80'
-                    }`}
-                  >
-                    <div className="space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <span className="font-mono text-xs font-extrabold text-[#118AB2]">
-                            {sub.clinical_case?.case_number || 'Walk-In Intake'}
-                          </span>
-                          <h2 className="text-base font-extrabold">
-                            {sub.patient?.full_name || 'Branch Patient'} (
-                            {sub.patient?.age || '—'}y • {sub.patient?.sex || '—'})
-                          </h2>
-                        </div>
-
-                        <span
-                          className={`rounded-full px-3 py-1 text-xs font-extrabold uppercase ${
-                            sub.ai_predicted_category === 'III'
-                              ? 'bg-red-600 text-white'
-                              : sub.ai_predicted_category === 'II'
-                                ? 'bg-amber-500 text-white'
-                                : 'bg-sky-600 text-white'
-                          }`}
-                        >
-                          AI Cat {sub.ai_predicted_category} • {sub.confidence_score}%
-                        </span>
-                      </div>
-
-                      <div className="overflow-hidden rounded-2xl border border-[#DDDCD4] bg-slate-900">
-                        <img
-                          src={sub.wound_image_url}
-                          alt={`Wound preview for ${sub.patient?.full_name || 'patient'}`}
-                          className="h-44 w-full object-cover"
-                        />
-                      </div>
-
-                      <div className="flex flex-wrap gap-1.5">
-                        {(sub.anatomical_risk_flags || []).map((flag) => (
-                          <span
-                            key={flag}
-                            className="rounded-lg bg-red-100 px-2.5 py-1 text-[11px] font-extrabold text-red-900"
-                          >
-                            {flag}
-                          </span>
-                        ))}
-                      </div>
-
-                      {sub.verification_status !== 'pending' && (
-                        <div className="rounded-xl border border-[#DDDCD4] bg-[#F2F2ED] p-3 text-xs">
-                          <p className="font-extrabold">
-                            Physician Decision:{' '}
-                            <span className="uppercase text-[#118AB2]">
-                              {sub.verification_status} (Final Category{' '}
-                              {sub.doctor_final_category})
-                            </span>
-                          </p>
-                          {sub.override_reason && (
-                            <p className="mt-1 text-[11px] opacity-80">
-                              Reason: {sub.override_reason}
-                            </p>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#DDDCD4] pt-3.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={verifyingId === sub.id}
-                          onClick={() => handleConfirmAi(sub)}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-emerald-700 disabled:opacity-60"
-                        >
-                          <CheckCircle2 className="h-4 w-4" />
-                          <span>
-                            {verifyingId === sub.id
-                              ? 'Saving...'
-                              : `Confirm Cat ${sub.ai_predicted_category}`}
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOverrideTarget(sub);
-                            setOverrideCat(
-                              sub.ai_predicted_category === 'III' ? 'II' : 'III'
-                            );
-                            setOverrideReason('');
-                          }}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500 bg-amber-50 px-3.5 py-2 text-xs font-extrabold text-amber-950 hover:bg-amber-100"
-                        >
-                          <XCircle className="h-4 w-4 text-amber-600" />
-                          <span>Override</span>
-                        </button>
-                      </div>
-
-                      {sub.clinical_case && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedCaseId(sub.clinical_case.id);
-                            populateDosingFromCase(sub.clinical_case);
-                            switchTab('dosing');
-                          }}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#118AB2]/15 px-3 py-2 text-xs font-extrabold text-[#118AB2] hover:bg-[#118AB2] hover:text-white"
-                        >
-                          <Calculator className="h-3.5 w-3.5" />
-                          <span>Dosing &amp; Sign-Off &rarr;</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* =====================================================================
-          VIEW 2: PATIENT DOSING & SIGN-OFF (`activeTab === 'dosing'`)
+          VIEW 1: PATIENT DOSING & SIGN-OFF (`activeTab === 'dosing'`)
          ===================================================================== */}
       {activeTab === 'dosing' && (
         <DoctorDosingTab

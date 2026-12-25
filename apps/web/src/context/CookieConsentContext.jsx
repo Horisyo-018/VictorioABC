@@ -8,6 +8,7 @@ export const CONSENT_STORAGE_KEY = 'vabc_cookie_consent';
 export const CONSENT_COOKIE_NAME = 'vabc_consent';
 export const CONSENT_VALUES = Object.freeze({
   ACCEPTED: 'accepted',
+  ESSENTIAL_ONLY: 'essential_only',
 });
 
 const SIX_MONTHS_SECONDS = 15552000; // 180 days
@@ -44,12 +45,13 @@ function sanitizeBrowserStorageForHealthcarePrivacy() {
   }
 }
 
-function buildAcceptedRecord(timestamp) {
+function buildConsentRecord(status, timestamp) {
+  const isAccepted = status === CONSENT_VALUES.ACCEPTED;
   return {
     consentGiven: true,
-    analytics: true,
+    analytics: isAccepted,
     essential: true,
-    status: CONSENT_VALUES.ACCEPTED,
+    status: isAccepted ? CONSENT_VALUES.ACCEPTED : CONSENT_VALUES.ESSENTIAL_ONLY,
     timestamp: timestamp || new Date().toISOString(),
   };
 }
@@ -57,17 +59,20 @@ function buildAcceptedRecord(timestamp) {
 function parseStoredConsentRecord(raw) {
   if (!raw) return null;
   if (raw === CONSENT_VALUES.ACCEPTED) {
-    return buildAcceptedRecord();
+    return buildConsentRecord(CONSENT_VALUES.ACCEPTED);
+  }
+  if (raw === CONSENT_VALUES.ESSENTIAL_ONLY) {
+    return buildConsentRecord(CONSENT_VALUES.ESSENTIAL_ONLY);
   }
   try {
     const parsed = JSON.parse(raw);
-    if (
-      parsed &&
-      typeof parsed === 'object' &&
-      parsed.consentGiven === true &&
-      (parsed.analytics === true || parsed.status === CONSENT_VALUES.ACCEPTED)
-    ) {
-      return buildAcceptedRecord(parsed.timestamp);
+    if (parsed && typeof parsed === 'object' && parsed.consentGiven === true) {
+      if (parsed.status === CONSENT_VALUES.ESSENTIAL_ONLY || parsed.analytics === false) {
+        return buildConsentRecord(CONSENT_VALUES.ESSENTIAL_ONLY, parsed.timestamp);
+      }
+      if (parsed.analytics === true || parsed.status === CONSENT_VALUES.ACCEPTED) {
+        return buildConsentRecord(CONSENT_VALUES.ACCEPTED, parsed.timestamp);
+      }
     }
   } catch {
     // Ignore malformed JSON
@@ -134,8 +139,8 @@ export function CookieConsentProvider({ children }) {
     }
   }, [isAccepted]);
 
-  const acceptAll = useCallback(() => {
-    const record = buildAcceptedRecord();
+  const persistConsent = useCallback((status) => {
+    const record = buildConsentRecord(status);
     setConsentRecord(record);
     setIsBannerOpen(false);
 
@@ -147,27 +152,43 @@ export function CookieConsentProvider({ children }) {
       // Ignore storage write errors
     }
     writeConsentCookie(record);
-    loadNonEssentialScripts(CONSENT_VALUES.ACCEPTED);
+    if (record.analytics) {
+      loadNonEssentialScripts(CONSENT_VALUES.ACCEPTED);
+    } else {
+      blockOrCleanupNonEssentialScripts();
+    }
     return record;
   }, []);
 
+  const acceptAll = useCallback(
+    () => persistConsent(CONSENT_VALUES.ACCEPTED),
+    [persistConsent]
+  );
+
+  const setEssentialOnly = useCallback(
+    () => persistConsent(CONSENT_VALUES.ESSENTIAL_ONLY),
+    [persistConsent]
+  );
+
   const openCookiePreferences = useCallback(() => {
-    if (!isAccepted) {
-      setIsBannerOpen(true);
-    }
-  }, [isAccepted]);
+    setIsBannerOpen(true);
+  }, []);
 
   const closeCookiePreferences = useCallback(() => {
     setIsBannerOpen(false);
   }, []);
+
+  const hasSavedChoice = Boolean(consentRecord?.consentGiven);
 
   const value = useMemo(
     () => ({
       consent,
       consentRecord,
       isAccepted,
-      isBannerOpen: !isAccepted && isBannerOpen,
+      hasSavedChoice,
+      isBannerOpen,
       acceptAll,
+      setEssentialOnly,
       openCookiePreferences,
       closeCookiePreferences,
     }),
@@ -175,8 +196,10 @@ export function CookieConsentProvider({ children }) {
       consent,
       consentRecord,
       isAccepted,
+      hasSavedChoice,
       isBannerOpen,
       acceptAll,
+      setEssentialOnly,
       openCookiePreferences,
       closeCookiePreferences,
     ]

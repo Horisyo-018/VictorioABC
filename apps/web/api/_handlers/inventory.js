@@ -1,4 +1,4 @@
-import { requireAdmin } from './_adminAuth.js';
+import { requireAdmin, sendServerError } from './_adminAuth.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -60,7 +60,7 @@ export default async function handler(req, res) {
 
     const firstErr = [branchesRes, invRes, transfersRes].find((r) => r.error);
     if (firstErr?.error) {
-      return res.status(500).json({ error: firstErr.error.message });
+      return sendServerError(res, '[inventory] query error:', firstErr.error, 'Failed to load vaccine inventory.');
     }
 
     const branches = branchesRes.data || [];
@@ -193,6 +193,6 @@ export default async function handler(req, res) {
       },
     });
   } catch (err) {
-    return res.status(500).json({ error: err?.message || 'Failed to load vaccine inventory.' });
+    return sendServerError(res, '[inventory] handler error:', err, 'Failed to load vaccine inventory.');
   }
 }

@@ -11,6 +11,9 @@ on:
       - 'supabase/**'
       - '.github/workflows/db-rls-tests.yml'
 
+permissions:
+  contents: read
+
 jobs:
   db-rls-tests:
     runs-on: ubuntu-latest
