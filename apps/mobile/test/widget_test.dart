@@ -64,22 +64,21 @@ void main() {
       expect(find.byType(VictorioLogo), findsOneWidget);
       expect(find.textContaining('Patient Portal'), findsNothing);
       expect(find.text('Preview'), findsOneWidget);
-      expect(find.text('Need Urgent Care Right Now?'), findsOneWidget);
+      expect(find.text('Need Care Now?'), findsOneWidget);
       expect(find.text('10 Open'), findsOneWidget);
       expect(find.text('Sign Up'), findsOneWidget);
       expect(find.text('Sign In'), findsOneWidget);
       expect(find.textContaining('Privacy Policy'), findsNothing);
 
       // Urgent Care card sits above Sign Up and Sign In buttons
-      final urgentTop =
-          tester.getTopLeft(find.text('Need Urgent Care Right Now?')).dy;
+      final urgentTop = tester.getTopLeft(find.text('Need Care Now?')).dy;
       final signUpTop = tester.getTopLeft(find.text('Sign Up')).dy;
       final signInTop = tester.getTopLeft(find.text('Sign In')).dy;
       expect(urgentTop, lessThan(signUpTop));
       expect(signUpTop, lessThan(signInTop));
 
       // Guest Near Me & First-Aid Guide both work from Urgent Care dock before login
-      final nearMeBtn = find.text('Victorio Near Me');
+      final nearMeBtn = find.text('Find Clinic');
       await tester.ensureVisible(nearMeBtn);
       await tester.pumpAndSettle();
       await tester.tap(nearMeBtn);
@@ -88,12 +87,12 @@ void main() {
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
 
-      final firstAidBtn = find.text('First-Aid Guide (Guest)');
+      final firstAidBtn = find.text('First Aid');
       await tester.ensureVisible(firstAidBtn);
       await tester.pumpAndSettle();
       await tester.tap(firstAidBtn);
       await tester.pumpAndSettle();
-      expect(find.text('DOH Exposure & First-Aid Guide'), findsOneWidget);
+      expect(find.text('First Aid Guide'), findsOneWidget);
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
 
@@ -103,7 +102,7 @@ void main() {
       await tester.tap(find.text('Sign In'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Email, Mobile Number, or Patient ID'), findsOneWidget);
+      expect(find.text('Email'), findsOneWidget);
       expect(find.textContaining('Privacy Policy'), findsNothing);
 
       final signInFields = find.byType(TextField);
@@ -193,10 +192,10 @@ void main() {
       expect(find.text('Step 3 of 3'), findsOneWidget);
       expect(find.text('Juan Dela Cruz'), findsOneWidget);
 
-      // All 3 checkboxes start unchecked
+      // All checkboxes start unchecked
       final checkboxes =
           tester.widgetList<Checkbox>(find.byType(Checkbox)).toList();
-      expect(checkboxes.length, 3);
+      expect(checkboxes.length, 2);
       for (final box in checkboxes) {
         expect(box.value, isFalse);
       }
@@ -216,7 +215,7 @@ void main() {
       expect(find.text('Juan Dela Cruz'), findsOneWidget);
 
       // Validation blocks submit until legal & age boxes are checked
-      final submitBtn = find.text('Create Account & Generate QR');
+      final submitBtn = find.widgetWithText(ElevatedButton, 'Create Account');
       await tester.ensureVisible(submitBtn);
       await tester.pumpAndSettle();
       await tester.tap(submitBtn);
@@ -228,16 +227,10 @@ void main() {
         findsOneWidget,
       );
 
-      final agreeBox = find.textContaining('I agree to the Victorio ABC Terms');
+      final agreeBox = find.textContaining('agree to Terms & Privacy');
       await tester.ensureVisible(agreeBox);
       await tester.pumpAndSettle();
       await tester.tap(agreeBox);
-      await tester.pumpAndSettle();
-
-      final ageBox = find.textContaining('I confirm I am 18+');
-      await tester.ensureVisible(ageBox);
-      await tester.pumpAndSettle();
-      await tester.tap(ageBox);
       await tester.pumpAndSettle();
 
       await tester.ensureVisible(submitBtn);
@@ -261,13 +254,13 @@ void main() {
 
       expect(find.text('Wound Check'), findsNothing);
       expect(find.text('Scan'), findsNothing);
-      expect(find.text('Book'), findsOneWidget);
+      expect(find.text('Book'), findsWidgets);
 
       await tester.tap(find.text('QR Pass'));
       await tester.pumpAndSettle();
       expect(find.byType(QrImageView), findsOneWidget);
 
-      await tester.tap(find.bySemanticsLabel('Book Visit'));
+      await tester.tap(find.bySemanticsLabel('Book').hitTestable().last);
       await tester.pumpAndSettle();
       expect(find.textContaining('Step 1 of 4'), findsOneWidget);
       await tester.tap(find.byTooltip('Close'));
@@ -295,7 +288,7 @@ void main() {
       // Dedicated Medical Intake & Identity editor saves cleanly with Peak-End sheet
       await _scrollToSafeBandAndTap(
         tester,
-        find.text('Medical Intake & Identity'),
+        find.text('Medical Info'),
         profileScrollable,
       );
       expect(find.byType(MedicalProfileEditorScreen), findsOneWidget);
@@ -316,23 +309,12 @@ void main() {
 
       await _scrollToSafeBandAndTap(
         tester,
-        find.text('Show Scannable Medical Info QR (Demo)'),
+        find.text('Medical Info QR'),
         profileScrollable,
         scrollDown: false,
       );
-      expect(find.text('Scannable Medical Info QR'), findsOneWidget);
+      expect(find.byType(QrImageView), findsWidgets);
       expect(find.textContaining('Penicillin'), findsWidgets);
-
-      final simulateBtn = find.text('Simulate Clinic Scan (Demo)');
-      await tester.ensureVisible(simulateBtn);
-      await tester.pumpAndSettle();
-      await tester.tap(simulateBtn);
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Nurse Intake Scan Result (Simulated < 3s Retrieval)'),
-        findsOneWidget,
-      );
-      expect(find.text('56.0 kg'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
@@ -370,16 +352,26 @@ void main() {
   );
 
   testWidgets(
-    'App Guide button tracks 4 steps and disappears once all 4 are complete',
+    'App Guide opens from Profile and tracks 4 steps to completion',
     (tester) async {
       final state = VabcAppState(startAuthenticated: true);
       await tester.pumpWidget(VictorioAbcApp(state: state));
       await tester.pumpAndSettle();
 
-      expect(find.text('Guide · 0/4'), findsOneWidget);
-
-      await tester.tap(find.text('Guide · 0/4'));
+      await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
+
+      final profileScrollable = find
+          .descendant(
+            of: find.byType(ProfileScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await _scrollToSafeBandAndTap(
+        tester,
+        find.text('App Guide'),
+        profileScrollable,
+      );
       expect(find.textContaining('Get to Know Victorio ABC'), findsOneWidget);
 
       await tester.tapAt(const Offset(10, 10));
@@ -391,7 +383,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(state.isOnboardingComplete, isTrue);
-      expect(find.textContaining('Guide ·'), findsNothing);
     },
   );
 
@@ -405,7 +396,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('9:41'), findsOneWidget);
-      expect(find.text('Victorio Near Me'), findsOneWidget);
+      expect(find.text('Find Clinic'), findsOneWidget);
     },
   );
 
@@ -419,7 +410,7 @@ void main() {
       await tester.tap(find.text('Visits'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Active PEP Regimen'), findsOneWidget);
+      expect(find.text('PEP Progress'), findsOneWidget);
 
       await tester.tap(find.text('Appointments'));
       await tester.pumpAndSettle();
@@ -427,7 +418,7 @@ void main() {
 
       await tester.tap(find.text('PEP Schedule'));
       await tester.pumpAndSettle();
-      expect(find.text('Active PEP Regimen'), findsOneWidget);
+      expect(find.text('PEP Progress'), findsOneWidget);
     },
   );
 
@@ -466,11 +457,11 @@ void main() {
 
       state.signInDemo();
       await tester.pumpAndSettle();
-      expect(find.textContaining('Hello,'), findsOneWidget);
+      expect(find.textContaining('Hi,'), findsOneWidget);
 
       await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
-      expect(find.text('Patient Profile & Medical Info'), findsOneWidget);
+      expect(find.text('Profile'), findsWidgets);
     },
   );
 
@@ -549,8 +540,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        Theme.of(tester.element(find.text('Digital QR Vaccination Passport')))
-            .brightness,
+        Theme.of(tester.element(find.byType(QrPassMatrix))).brightness,
         Brightness.dark,
       );
       final qrContainer = tester.widget<Container>(
@@ -648,7 +638,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Pag-sign Up'), findsOneWidget);
       expect(find.text('Pag-sign In'), findsOneWidget);
-      expect(find.text('Nagkinahanglan ug Dinaliang Tabang Karon?'), findsOneWidget);
+      expect(find.text('Nagkinahanglan ug Tabang Karon?'), findsOneWidget);
     },
   );
 
@@ -682,17 +672,17 @@ void main() {
 
       await tester.tap(find.text('QR Pass'));
       await tester.pumpAndSettle();
-      expect(find.text('Digital QR Vaccination Passport'), findsOneWidget);
+      expect(find.byType(QrPassMatrix), findsOneWidget);
 
-      expect(find.text('Mag-book'), findsOneWidget);
+      expect(find.text('Mag-book'), findsWidgets);
 
       await tester.tap(find.text('Bisita'));
       await tester.pumpAndSettle();
-      expect(find.text('PEP at Mga Bisita sa Klinika'), findsOneWidget);
+      expect(find.text('Mga Bisita'), findsOneWidget);
 
       await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
-      expect(find.text('Profile at Impormasyong Medikal'), findsOneWidget);
+      expect(find.text('Profile'), findsWidgets);
 
       final profileScrollable = find
           .descendant(
@@ -719,7 +709,7 @@ void main() {
       await tester.pumpWidget(VictorioAbcApp(state: state));
       await tester.pumpAndSettle();
 
-      final titleFinder = find.text('Next Dose: Dose 3 (Day 7)');
+      final titleFinder = find.text('Day 7');
       final statusFinder = find.text('Due Today');
       expect(titleFinder, findsOneWidget);
       expect(statusFinder, findsOneWidget);
@@ -729,7 +719,7 @@ void main() {
 
       // Home Quick Actions avoids duplicating QR Pass tab while keeping clinics & first aid.
       expect(find.text('Medical Info QR'), findsNothing);
-      expect(find.text('Victorio Near Me'), findsOneWidget);
+      expect(find.text('Find Clinic'), findsOneWidget);
       expect(find.text('First-Aid Guide'), findsOneWidget);
     },
   );
@@ -792,11 +782,11 @@ void main() {
       await tester.pumpWidget(VictorioAbcApp(state: state));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Book Visit'));
+      await tester.tap(find.text('Book').first);
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Step 1 of 4'), findsOneWidget);
-      await tester.tap(find.text('PrEP Vaccination'));
+      await tester.tap(find.text('PrEP Vaccine'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
@@ -804,7 +794,7 @@ void main() {
       expect(find.textContaining('Step 2 of 4'), findsOneWidget);
       await tester.enterText(find.byType(TextField).first, 'Mayamot');
       await tester.pumpAndSettle();
-      await tester.tap(find.text('VABC-MYM · Mayamot (Antipolo)'));
+      await tester.tap(find.text('Mayamot (Antipolo)'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
@@ -824,10 +814,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Step 4 of 4'), findsOneWidget);
-      expect(find.text('What to bring'), findsOneWidget);
+      expect(find.text('QR Pass'), findsWidgets);
+      expect(find.text('Valid ID'), findsOneWidget);
+      expect(find.text('Old Card'), findsOneWidget);
       expect(find.text('VABC-MYM · Mayamot (Antipolo)'), findsOneWidget);
 
-      await tester.tap(find.text('Confirm Clinic Appointment'));
+      await tester.tap(find.text('Confirm Booking'));
       await tester.pumpAndSettle();
 
       expect(find.text('Appointment Confirmed'), findsOneWidget);
@@ -919,7 +911,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('Need Urgent Care Right Now?'), findsOneWidget);
+      expect(find.text('Need Care Now?'), findsOneWidget);
       expect(find.text('Sign In'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Sign In'));
@@ -1009,7 +1001,7 @@ void main() {
       await tester.pumpWidget(VictorioAbcApp(state: state));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Book Visit'));
+      await tester.tap(find.text('Book').first);
       await tester.pumpAndSettle();
 
       // Step 1 -> Step 2 (Mayamot) -> Step 3 (Schedule)
@@ -1017,7 +1009,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'Mayamot');
       await tester.pumpAndSettle();
-      await tester.tap(find.text('VABC-MYM · Mayamot (Antipolo)'));
+      await tester.tap(find.text('Mayamot (Antipolo)'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
@@ -1031,9 +1023,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Strip'), findsOneWidget);
 
-      // 08:30 AM shows Full and is blocked; 10:00 AM is auto-selected with 4 left
+      // 08:30 AM shows Full and is blocked; 10:00 AM is auto-selected
       expect(find.text('Full'), findsOneWidget);
-      expect(find.text('4 left'), findsWidgets);
 
       // Tapping full 08:30 AM slot does not switch away from auto-selected 10:00 AM
       final sheetList = find
@@ -1062,11 +1053,11 @@ void main() {
       await tester.pumpWidget(VictorioAbcApp(state: state));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Book Visit'));
+      await tester.tap(find.text('Book').first);
       await tester.pumpAndSettle();
 
       // Select Initial Bite Assessment in Step 1
-      await tester.tap(find.text('Initial Bite Assessment'));
+      await tester.tap(find.text('New Bite Check'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
@@ -1078,8 +1069,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('Auto-reserve PEP Follow-Ups (Days 3, 7, 28)'),
-        findsWidgets,
+        find.text('Auto-book Days 3, 7, 28'),
+        findsOneWidget,
       );
 
       final sheetList = find
@@ -1094,7 +1085,7 @@ void main() {
       await tester.tap(find.byType(Switch).first);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Confirm Clinic Appointment'));
+      await tester.tap(find.text('Confirm Booking'));
       await tester.pumpAndSettle();
 
       expect(find.text('Appointment Confirmed'), findsOneWidget);

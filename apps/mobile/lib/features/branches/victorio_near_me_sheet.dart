@@ -12,6 +12,7 @@ import '../../core/widgets/clinical_tag.dart';
 import '../../core/widgets/ios_motion.dart';
 import '../../core/widgets/permission_rationale.dart';
 import '../../core/widgets/vabc_card.dart';
+import '../../core/widgets/vabc_skeleton.dart';
 import '../appointments/book_visit_sheet.dart';
 
 /// Opens the "Victorio Near Me" clinic finder from Login, Home, or Profile.
@@ -199,36 +200,49 @@ class VictorioNearMeSheet extends StatelessWidget {
                             .toList(growable: false),
                       ),
                       const SizedBox(height: 18),
-                      VabcSectionHeader(
-                        title: s.clinicDistanceRanking,
-                        padding: const EdgeInsets.only(bottom: 4),
-                      ),
                       Text(
                         s.closestClinics,
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        s.nearMeSubtitle(state.selectedArea),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
                       const SizedBox(height: 10),
-                      ...estimates.asMap().entries.map(
-                            (entry) => Padding(
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: _NearestBranchCard(
-                                rank: entry.key + 1,
-                                estimate: entry.value,
-                                allowBooking: allowBooking,
-                                onDirections: () =>
-                                    _showDirectionsPreview(context, entry.value),
-                                onBook: () => _handleBookOrPrompt(
-                                  context,
-                                  entry.value.branch,
+                      AnimatedSwitcher(
+                        duration: VabcMotion.reduceMotion(context)
+                            ? Duration.zero
+                            : VabcMotion.quick,
+                        child: state.isLoadingBranches
+                            ? const BranchListSkeletonView(
+                                key: ValueKey<String>(
+                                  'near-me-branches-skeleton',
                                 ),
+                              )
+                            : Column(
+                                key: const ValueKey<String>(
+                                  'near-me-branches-content',
+                                ),
+                                children: estimates
+                                    .asMap()
+                                    .entries
+                                    .map(
+                                      (entry) => Padding(
+                                        padding:
+                                            const EdgeInsets.only(bottom: 10),
+                                        child: _NearestBranchCard(
+                                          rank: entry.key + 1,
+                                          estimate: entry.value,
+                                          allowBooking: allowBooking,
+                                          onDirections: () =>
+                                              _showDirectionsPreview(
+                                                  context, entry.value),
+                                          onBook: () => _handleBookOrPrompt(
+                                            context,
+                                            entry.value.branch,
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(growable: false),
                               ),
-                            ),
-                          ),
+                      ),
                     ],
                   ),
                 ),
@@ -484,7 +498,7 @@ class _BulacanMapPainter extends CustomPainter {
       oldDelegate.isDark != isDark;
 }
 
-class _NearestBranchCard extends StatelessWidget {
+class _NearestBranchCard extends StatefulWidget {
   const _NearestBranchCard({
     required this.rank,
     required this.estimate,
@@ -500,11 +514,18 @@ class _NearestBranchCard extends StatelessWidget {
   final VoidCallback onBook;
 
   @override
+  State<_NearestBranchCard> createState() => _NearestBranchCardState();
+}
+
+class _NearestBranchCardState extends State<_NearestBranchCard> {
+  bool _showDetails = false;
+
+  @override
   Widget build(BuildContext context) {
     final p = VabcColors.of(context);
     final s = VabcStrings.of(context);
-    final branch = estimate.branch;
-    final isNearestActive = rank == 1 && branch.isBookable;
+    final branch = widget.estimate.branch;
+    final isNearestActive = widget.rank == 1 && branch.isBookable;
 
     return VabcCard(
       borderColor: isNearestActive ? VabcColors.cerulean : null,
@@ -517,10 +538,13 @@ class _NearestBranchCard extends StatelessWidget {
             children: <Widget>[
               Expanded(
                 child: Text(
-                  '${branch.code} · ${branch.displayName}',
+                  branch.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
+              const SizedBox(width: 8),
               InlineStatusLabel(
                 label: s.branchStatus(branch.status),
                 color: branch.isBookable ? p.mintText : p.cat2Fg,
@@ -530,146 +554,158 @@ class _NearestBranchCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: <Widget>[
-              Text(
-                '${estimate.distanceKm.toStringAsFixed(1)} km · ~${estimate.travelMinutes} min',
-                style: VabcTheme.monoIdStyleOf(context).copyWith(
-                  fontSize: 13,
-                  color: p.ceruleanText,
-                ),
-              ),
-              if (isNearestActive)
-                InlineStatusLabel(
-                  label: s.nearestOpen,
-                  color: p.mintText,
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text(
-            branch.address,
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontSize: 13.5),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            '${branch.hours} · ${branch.contactNo}',
-            style: Theme.of(context).textTheme.bodySmall,
+            '${widget.estimate.distanceKm.toStringAsFixed(1)} km · ${widget.estimate.travelMinutes}m · ${branch.hours}',
+            style: VabcTheme.monoIdStyleOf(context).copyWith(
+              fontSize: 12.5,
+              color: p.ceruleanText,
+            ),
           ),
           const SizedBox(height: 4),
-          Row(
-            children: <Widget>[
-              Icon(
-                Icons.verified_user_outlined,
-                size: 13.5,
-                color: p.mintText,
-              ),
-              const SizedBox(width: 5),
-              Expanded(
-                child: Text(
-                  branch.services,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 3),
           Text(
-            '${s.clinicPricingLabel}: PVRV ₱${branch.pricing.pvrvDose} · ERIG ₱${branch.pricing.erig200Iu}',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontFeatures: VabcTheme.tabular,
-                  color: p.textSecondary,
-                ),
+            branch.address,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          Row(
             children: <Widget>[
-              VabcSoftActionButton(
-                label: s.callBtn,
-                icon: CupertinoIcons.phone_fill,
-                onTap: () {
-                  final digits = branch.contactNo.replaceAll(
-                    RegExp(r'\s+'),
-                    '',
-                  );
-                  if (digits.isNotEmpty) {
-                    launchUrl(Uri(scheme: 'tel', path: digits));
-                  }
-                },
-              ),
-              VabcSoftActionButton(
-                label: s.mapsBtn,
-                icon: Icons.directions_outlined,
-                tone: VabcActionTone.neutral,
-                onTap: () async {
-                  final q = Uri.encodeComponent(
-                    branch.mapsQuery.isNotEmpty
-                        ? branch.mapsQuery
-                        : branch.address,
-                  );
-                  final uri = Uri.parse(
-                    'https://www.google.com/maps/search/?api=1&query=$q',
-                  );
-                  try {
-                    final ok = await launchUrl(
-                      uri,
-                      mode: LaunchMode.externalApplication,
+              Tooltip(
+                message: s.callBtn,
+                child: IconButton.filledTonal(
+                  onPressed: () {
+                    final digits = branch.contactNo.replaceAll(
+                      RegExp(r'\s+'),
+                      '',
                     );
-                    if (!ok) onDirections();
-                  } catch (error, stack) {
-                    AppLogger.capture(
-                      error,
-                      stack,
-                      tag: 'VictorioNearMeSheet.launchMaps',
-                    );
-                    onDirections();
-                  }
-                },
-              ),
-              if (branch.facebookUrl.isNotEmpty)
-                VabcSoftActionButton(
-                  label: s.fbPageBtn,
-                  icon: Icons.public_rounded,
-                  tone: VabcActionTone.neutral,
-                  onTap: () {
-                    final uri = Uri.tryParse(branch.facebookUrl);
-                    if (uri != null) {
-                      launchUrl(uri, mode: LaunchMode.externalApplication);
+                    if (digits.isNotEmpty) {
+                      launchUrl(Uri(scheme: 'tel', path: digits));
                     }
                   },
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: TactileButton(
-                  child: OutlinedButton.icon(
-                    onPressed: onDirections,
-                    icon: const Icon(Icons.directions_outlined, size: 17),
-                    label: Text(s.directions),
+                  icon: const Icon(CupertinoIcons.phone_fill, size: 17),
+                  style: IconButton.styleFrom(
+                    backgroundColor: p.ceruleanSoft,
+                    foregroundColor: p.ceruleanText,
+                    minimumSize: const Size(40, 40),
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 6),
+              Tooltip(
+                message: s.mapsBtn,
+                child: IconButton.filledTonal(
+                  onPressed: () async {
+                    final q = Uri.encodeComponent(
+                      branch.mapsQuery.isNotEmpty
+                          ? branch.mapsQuery
+                          : branch.address,
+                    );
+                    final uri = Uri.parse(
+                      'https://www.google.com/maps/search/?api=1&query=$q',
+                    );
+                    try {
+                      final ok = await launchUrl(
+                        uri,
+                        mode: LaunchMode.externalApplication,
+                      );
+                      if (!ok) widget.onDirections();
+                    } catch (error, stack) {
+                      AppLogger.capture(
+                        error,
+                        stack,
+                        tag: 'VictorioNearMeSheet.launchMaps',
+                      );
+                      widget.onDirections();
+                    }
+                  },
+                  icon: const Icon(Icons.directions_outlined, size: 18),
+                  style: IconButton.styleFrom(
+                    backgroundColor: p.surfaceSubtle,
+                    foregroundColor: p.heading,
+                    minimumSize: const Size(40, 40),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
               Expanded(
                 child: TactileButton(
-                  child: ElevatedButton.icon(
-                    onPressed: branch.isBookable ? onBook : null,
-                    icon: const Icon(CupertinoIcons.calendar_badge_plus, size: 17),
-                    label: Text(allowBooking ? s.bookHere : s.selectClinic),
+                  child: ElevatedButton(
+                    onPressed: branch.isBookable ? widget.onBook : null,
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size(0, 40),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                    ),
+                    child: Text(
+                      widget.allowBooking ? s.bookHere : s.selectClinic,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              TextButton(
+                onPressed: () => setState(() => _showDetails = !_showDetails),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                child: Text(
+                  _showDetails ? s.hideDetailsToggle : s.detailsToggle,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: p.ceruleanText,
                   ),
                 ),
               ),
             ],
           ),
+          if (_showDetails) ...<Widget>[
+            const SizedBox(height: 10),
+            const Divider(),
+            const SizedBox(height: 8),
+            Row(
+              children: <Widget>[
+                Icon(
+                  Icons.verified_user_outlined,
+                  size: 13.5,
+                  color: p.mintText,
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    branch.services,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${s.clinicPricingLabel}: PVRV ₱${branch.pricing.pvrvDose} · ERIG ₱${branch.pricing.erig200Iu}',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontFeatures: VabcTheme.tabular,
+                    color: p.textSecondary,
+                  ),
+            ),
+            if (branch.facebookUrl.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 8),
+              VabcSoftActionButton(
+                label: s.fbPageBtn,
+                icon: Icons.public_rounded,
+                tone: VabcActionTone.neutral,
+                onTap: () {
+                  final uri = Uri.tryParse(branch.facebookUrl);
+                  if (uri != null) {
+                    launchUrl(uri, mode: LaunchMode.externalApplication);
+                  }
+                },
+              ),
+            ],
+          ],
         ],
       ),
     );

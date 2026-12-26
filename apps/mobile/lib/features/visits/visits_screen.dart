@@ -32,19 +32,15 @@ class _VisitsScreenState extends State<VisitsScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Padding(
-          padding: EdgeInsets.fromLTRB(18, topPad + 16, 18, 12),
+          padding: EdgeInsets.fromLTRB(18, topPad + 12, 18, 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              VabcSectionHeader(
-                title: s.visitsEyebrow,
-                padding: const EdgeInsets.only(bottom: 4),
-              ),
               Text(
                 s.visitsTitle,
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
                 child: CupertinoSlidingSegmentedControl<int>(

@@ -77,7 +77,9 @@ class BranchPickerCard extends StatelessWidget {
                       children: <Widget>[
                         Expanded(
                           child: Text(
-                            '${branch.code} · ${branch.displayName}',
+                            branch.displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
@@ -96,19 +98,14 @@ class BranchPickerCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      '${distanceKm.toStringAsFixed(1)} km · ~$travelMinutes min · ${branch.hours}',
+                      '${distanceKm.toStringAsFixed(1)} km · ${travelMinutes}m · ${branch.hours}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: p.ceruleanText,
                             fontFeatures: VabcTheme.tabular,
                             fontWeight: FontWeight.w600,
                           ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      branch.address,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
                 ),
@@ -126,47 +123,55 @@ class BookingReviewRow extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.value,
-    required this.subtitle,
     required this.actionLabel,
     required this.onAction,
+    this.subtitle,
     super.key,
   });
 
   final IconData icon;
   final String title;
   final String value;
-  final String subtitle;
+  final String? subtitle;
   final String actionLabel;
   final VoidCallback onAction;
 
   @override
   Widget build(BuildContext context) {
     final p = VabcColors.of(context);
+    final sub = subtitle;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
-          Icon(icon, size: 18, color: p.ceruleanText),
-          const SizedBox(width: 12),
+          Icon(icon, size: 17, color: p.ceruleanText),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
                   title,
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontSize: 11.5,
+                      ),
                 ),
-                const SizedBox(height: 2),
                 Text(
                   value,
-                  style: Theme.of(context).textTheme.titleMedium,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontSize: 14,
+                      ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+                if (sub != null && sub.isNotEmpty)
+                  Text(
+                    sub,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
               ],
             ),
           ),

@@ -8,6 +8,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/widgets/clinical_tag.dart';
 import '../../core/widgets/ios_motion.dart';
 import '../../core/widgets/vabc_card.dart';
+import '../../core/widgets/vabc_skeleton.dart';
 
 /// Opens the PEP dose reminder & appointment notification drawer (zero pills).
 Future<void> showNotificationsSheet(
@@ -42,7 +43,6 @@ class NotificationsSheet extends StatelessWidget {
               children: <Widget>[
                 VabcSheetChrome(
                   title: s.remindersTitle,
-                  subtitle: s.remindersSubtitle,
                 ),
                 const SizedBox(height: 10),
                 Row(
@@ -73,13 +73,26 @@ class NotificationsSheet extends StatelessWidget {
                 const SizedBox(height: 12),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxHeight: 420),
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: state.notifications.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) => _NotificationTile(
-                      item: state.notifications[index],
-                    ),
+                  child: AnimatedSwitcher(
+                    duration: VabcMotion.reduceMotion(context)
+                        ? Duration.zero
+                        : VabcMotion.quick,
+                    child: state.isLoadingPatientData
+                        ? const NotificationsSkeletonView(
+                            key: ValueKey<String>('notifications-skeleton'),
+                          )
+                        : ListView.separated(
+                            key: const ValueKey<String>(
+                              'notifications-content',
+                            ),
+                            shrinkWrap: true,
+                            itemCount: state.notifications.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (context, index) => _NotificationTile(
+                              item: state.notifications[index],
+                            ),
+                          ),
                   ),
                 ),
               ],
@@ -142,7 +155,7 @@ class _NotificationTile extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            s.channelsPrefix(item.timestampLabel, item.channels.join(', ')),
+            item.timestampLabel,
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],

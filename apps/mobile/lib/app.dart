@@ -14,7 +14,6 @@ import 'features/branches/victorio_near_me_sheet.dart';
 import 'features/family/family_profile_switcher_sheet.dart';
 import 'features/home/home_screen.dart';
 import 'features/notifications/notifications_sheet.dart';
-import 'features/onboarding/app_guide_sheet.dart';
 import 'features/onboarding/complete_profile_sheet.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/qr_pass/qr_pass_screen.dart';
@@ -516,7 +515,7 @@ class PatientShell extends StatelessWidget {
                                 const SizedBox(width: 5),
                                 Expanded(
                                   child: Text(
-                                    '${patient.homeBranchName} (${patient.homeBranchCode}) · ${state.isOfflineMode ? s.offline : s.online}',
+                                    '${patient.homeBranchName} · ${state.isOfflineMode ? s.offline : s.online}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
@@ -617,8 +616,6 @@ class PatientShell extends StatelessWidget {
           ),
         ],
       ),
-      floatingActionButton: AppGuideFloatingButton(state: state),
-      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       bottomNavigationBar: MediaQuery.withClampedTextScaling(
         maxScaleFactor: 1.2,
         child: _PatientBottomBar(

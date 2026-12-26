@@ -7,81 +7,73 @@ import '../../core/services/app_state.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/clinical_tag.dart';
-import '../../core/widgets/doh_category_badge.dart';
 import '../../core/widgets/ios_motion.dart';
 import '../../core/widgets/vabc_card.dart';
+import '../../core/widgets/vabc_skeleton.dart';
 import '../branches/victorio_near_me_sheet.dart';
 import '../family/family_profile_switcher_sheet.dart';
 import '../legal/privacy_policy_screen.dart';
+import '../onboarding/app_guide_sheet.dart';
 import '../settings/settings_screen.dart';
 import 'medical_profile_editor_screen.dart';
 import 'medical_qr_sheet.dart';
 
 /// Opens the DOH Exposure Categories & Immediate First-Aid Guide sheet.
-Future<void> showFirstAidGuideSheet(BuildContext context) {
+Future<void> showFirstAidGuideSheet(
+  BuildContext context, {
+  VoidCallback? onFindClinic,
+}) {
   return showVabcSheet<void>(
     context: context,
-    builder: (context) {
-      final p = VabcColors.of(context);
-      final s = VabcStrings.of(context);
+    builder: (sheetCtx) {
+      final p = VabcColors.of(sheetCtx);
+      final s = VabcStrings.of(sheetCtx);
       return SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              VabcSheetChrome(
-                title: s.dohGuideTitle,
-                subtitle: s.firstAidSheetSubtitle,
-              ),
+              VabcSheetChrome(title: s.dohGuideTitle),
               const SizedBox(height: 12),
-              AccentInfoStrip(
-                accentColor: p.mintText,
-                backgroundColor: p.mintSoft,
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      s.firstAidImmediateTitle,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: p.mintText,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      s.firstAidStepsBody,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        height: 1.45,
-                        color: p.heading,
-                      ),
-                    ),
-                  ],
-                ),
+              _FirstAidStepCard(
+                icon: CupertinoIcons.drop_fill,
+                iconBg: p.ceruleanSoft,
+                iconColor: p.ceruleanText,
+                title: s.firstAidStep1Title,
+                subtitle: s.firstAidStep1Sub,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
+              _FirstAidStepCard(
+                icon: Icons.health_and_safety_rounded,
+                iconBg: p.mintSoft,
+                iconColor: p.mintText,
+                title: s.firstAidStep2Title,
+                subtitle: s.firstAidStep2Sub,
+              ),
+              const SizedBox(height: 8),
+              _FirstAidStepCard(
+                icon: CupertinoIcons.location_fill,
+                iconBg: p.navySoft,
+                iconColor: p.navyText,
+                title: s.firstAidStep3Title,
+                subtitle: s.firstAidStep3Sub,
+                trailing: onFindClinic != null
+                    ? VabcSoftActionButton(
+                        label: 'Find Clinic',
+                        icon: CupertinoIcons.arrow_up_right,
+                        onTap: () {
+                          Navigator.of(sheetCtx).pop();
+                          onFindClinic();
+                        },
+                      )
+                    : null,
+              ),
+              const SizedBox(height: 14),
               ...DohCategory.values.map(
                 (cat) => Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: VabcCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        DohCategoryBadge(category: cat),
-                        const SizedBox(height: 8),
-                        Text(
-                          s.dohSummary(cat),
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodyLarge
-                              ?.copyWith(fontSize: 13.5),
-                        ),
-                      ],
-                    ),
-                  ),
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _DohCategoryExpandableTile(category: cat),
                 ),
               ),
             ],
@@ -90,6 +82,188 @@ Future<void> showFirstAidGuideSheet(BuildContext context) {
       );
     },
   );
+}
+
+class _FirstAidStepCard extends StatelessWidget {
+  const _FirstAidStepCard({
+    required this.icon,
+    required this.iconBg,
+    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+    this.trailing,
+  });
+
+  final IconData icon;
+  final Color iconBg;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return VabcCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: <Widget>[
+          VabcTintedIconBox(
+            icon: icon,
+            size: 36,
+            radius: 10,
+            iconSize: 18,
+            backgroundColor: iconBg,
+            iconColor: iconColor,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  subtitle,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          if (trailing != null) ...<Widget>[
+            const SizedBox(width: 8),
+            trailing!,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DohCategoryExpandableTile extends StatefulWidget {
+  const _DohCategoryExpandableTile({required this.category});
+
+  final DohCategory category;
+
+  @override
+  State<_DohCategoryExpandableTile> createState() =>
+      _DohCategoryExpandableTileState();
+}
+
+class _DohCategoryExpandableTileState
+    extends State<_DohCategoryExpandableTile> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = VabcColors.of(context);
+    final s = VabcStrings.of(context);
+    final cat = widget.category;
+    final (bgColor, fgColor, title, summary) = switch (cat) {
+      DohCategory.cat1 => (
+          p.cat1Bg,
+          p.cat1Fg,
+          'Cat I · Wash',
+          'Intact skin → Wash',
+        ),
+      DohCategory.cat2 => (
+          p.cat2Bg,
+          p.cat2Fg,
+          'Cat II · Vaccine',
+          'Minor scratch → Vaccine',
+        ),
+      DohCategory.cat3 => (
+          p.cat3Bg,
+          p.cat3Fg,
+          'Cat III · Vaccine + RIG',
+          'Bleeding bite → Vaccine + RIG',
+        ),
+    };
+
+    return TactilePress(
+      onTap: () => setState(() => _expanded = !_expanded),
+      pressScale: 0.985,
+      semanticButton: true,
+      semanticLabel: '$title, $summary',
+      child: Container(
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: cat.borderColor.withValues(alpha: p.isDark ? 0.65 : 0.5),
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(13),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              border: Border(
+                left: BorderSide(color: cat.borderColor, width: 4),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Icon(cat.icon, size: 18, color: fgColor),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            title,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: fgColor,
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            summary,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      _expanded
+                          ? CupertinoIcons.chevron_up
+                          : CupertinoIcons.chevron_down,
+                      size: 16,
+                      color: fgColor,
+                    ),
+                  ],
+                ),
+                VabcAnimatedSize(
+                  child: _expanded
+                      ? Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Text(
+                            s.dohSummary(cat),
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(fontSize: 13),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Decluttered iOS Profile hub (Jakob's, Hick's & Miller's Laws).
@@ -107,22 +281,25 @@ class ProfileScreen extends StatelessWidget {
     final medical = state.medicalInfo;
     final hasAllergy = medical.allergiesDisplay != 'None known';
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(18, pad.top + 16, 18, pad.bottom + 80),
-      children: <Widget>[
+    return ListenableBuilder(
+      listenable: state,
+      builder: (context, _) {
+        final reduce = VabcMotion.reduceMotion(context);
+        return AnimatedSwitcher(
+          duration: reduce ? Duration.zero : VabcMotion.quick,
+          child: state.isLoadingPatientData
+              ? const ProfileSkeletonView(
+                  key: ValueKey<String>('profile-skeleton'),
+                )
+              : ListView(
+                  key: const ValueKey<String>('profile-content'),
+                  padding: EdgeInsets.fromLTRB(
+                      18, pad.top + 16, 18, pad.bottom + 80),
+                  children: <Widget>[
         VabcEntrance(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              VabcSectionHeader(
-                title: s.profileEyebrow,
-                padding: const EdgeInsets.only(bottom: 4),
-              ),
-              Text(
-                s.profileTitle,
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-            ],
+          child: Text(
+            s.profileTitle,
+            style: Theme.of(context).textTheme.headlineMedium,
           ),
         ),
         const SizedBox(height: 14),
@@ -273,7 +450,14 @@ class ProfileScreen extends StatelessWidget {
                 iconColor: p.cat2Fg,
                 title: s.dohGuideTitle,
                 subtitle: s.dohGuideSubtitle,
-                onTap: () => showFirstAidGuideSheet(context),
+                onTap: () => showFirstAidGuideSheet(
+                  context,
+                  onFindClinic: () => openVictorioNearMe(
+                    context,
+                    state,
+                    allowBooking: true,
+                  ),
+                ),
               ),
               if (state.siteSettings.showFaq &&
                   state.siteFaqs.isNotEmpty) ...<Widget>[
@@ -302,7 +486,8 @@ class ProfileScreen extends StatelessWidget {
                 iconBg: p.navySoft,
                 iconColor: p.navyText,
                 title: s.settingsTitle,
-                subtitle: s.settingsSummary(state.isDarkMode),
+                trailingText:
+                    '${state.isDarkMode ? 'Dark' : 'Light'} · ${state.language.name.toUpperCase()}',
                 onTap: () => openSettingsScreen(context, state),
               ),
               const Divider(indent: 58),
@@ -311,8 +496,15 @@ class ProfileScreen extends StatelessWidget {
                 iconBg: p.ceruleanSoft,
                 iconColor: p.ceruleanText,
                 title: s.notifPrivacyTitle,
-                subtitle: s.notifPrivacySubtitle,
                 onTap: () => showNotificationPreferencesSheet(context, state),
+              ),
+              const Divider(indent: 58),
+              _IosSettingsRow(
+                icon: CupertinoIcons.compass,
+                iconBg: p.mintSoft,
+                iconColor: p.mintText,
+                title: 'App Guide',
+                onTap: () => showAppGuideSheet(context, state),
               ),
               const Divider(indent: 58),
               Padding(
@@ -335,20 +527,9 @@ class ProfileScreen extends StatelessWidget {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            s.offlineModeTitle,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          Text(
-                            state.isOfflineMode
-                                ? s.offlineActiveSubtitle
-                                : s.onlineSyncSubtitle,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
+                      child: Text(
+                        s.offlineModeTitle,
+                        style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -446,6 +627,9 @@ class ProfileScreen extends StatelessWidget {
           ),
         ),
       ],
+    ),
+        );
+      },
     );
   }
   Future<void> _showFaqSheet(
@@ -503,7 +687,8 @@ class _IosSettingsRow extends StatelessWidget {
     required this.iconBg,
     required this.iconColor,
     required this.title,
-    required this.subtitle,
+    this.subtitle,
+    this.trailingText,
     required this.onTap,
   });
 
@@ -511,7 +696,8 @@ class _IosSettingsRow extends StatelessWidget {
   final Color iconBg;
   final Color iconColor;
   final String title;
-  final String subtitle;
+  final String? subtitle;
+  final String? trailingText;
   final VoidCallback onTap;
 
   @override
@@ -521,7 +707,8 @@ class _IosSettingsRow extends StatelessWidget {
       onTap: onTap,
       pressScale: 0.985,
       semanticButton: true,
-      semanticLabel: '$title, $subtitle',
+      semanticLabel:
+          subtitle != null ? '$title, $subtitle' : title,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 56),
         child: Padding(
@@ -542,11 +729,26 @@ class _IosSettingsRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(title, style: Theme.of(context).textTheme.titleMedium),
-                    const SizedBox(height: 1),
-                    Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+                    if (subtitle != null) ...<Widget>[
+                      const SizedBox(height: 1),
+                      Text(
+                        subtitle!,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
                   ],
                 ),
               ),
+              if (trailingText != null) ...<Widget>[
+                const SizedBox(width: 8),
+                Text(
+                  trailingText!,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: p.textSecondary),
+                ),
+              ],
               const SizedBox(width: 8),
               Icon(
                 CupertinoIcons.chevron_forward,

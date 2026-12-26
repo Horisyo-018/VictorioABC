@@ -9,6 +9,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/clinical_tag.dart';
 import '../../core/widgets/ios_motion.dart';
 import '../../core/widgets/vabc_card.dart';
+import '../../core/widgets/vabc_skeleton.dart';
 import 'book_visit_sheet.dart';
 
 /// Patient Appointments list grouped into Upcoming & Past Visits (Miller's Law).
@@ -25,9 +26,20 @@ class AppointmentsView extends StatelessWidget {
     final upcoming = appointments.where((a) => a.status == 'Booked').toList();
     final past = appointments.where((a) => a.status != 'Booked').toList();
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(18, 4, 18, bottomPad + 80),
-      children: <Widget>[
+    return ListenableBuilder(
+      listenable: state,
+      builder: (context, _) {
+        final reduce = VabcMotion.reduceMotion(context);
+        return AnimatedSwitcher(
+          duration: reduce ? Duration.zero : VabcMotion.quick,
+          child: state.isLoadingPatientData
+              ? const AppointmentsSkeletonView(
+                  key: ValueKey<String>('appointments-skeleton'),
+                )
+              : ListView(
+                  key: const ValueKey<String>('appointments-content'),
+                  padding: EdgeInsets.fromLTRB(18, 4, 18, bottomPad + 80),
+                  children: <Widget>[
         TactileButton(
           heavyHaptic: true,
           child: ElevatedButton.icon(
@@ -70,6 +82,9 @@ class AppointmentsView extends StatelessWidget {
           ],
         ],
       ],
+    ),
+        );
+      },
     );
   }
 }
@@ -96,7 +111,7 @@ class _AppointmentTile extends StatelessWidget {
             : p.textSecondary;
 
     return VabcCard(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       borderColor: isBooked ? VabcColors.cerulean : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -105,20 +120,22 @@ class _AppointmentTile extends StatelessWidget {
             children: <Widget>[
               VabcTintedIconBox(
                 icon: CupertinoIcons.calendar_today,
-                size: 34,
-                radius: 9,
+                size: 32,
+                radius: 8,
                 backgroundColor: isCompleted
                     ? p.mintSoft
                     : isBooked
                         ? p.ceruleanSoft
                         : p.surfaceSubtle,
                 iconColor: statusColor,
-                iconSize: 17,
+                iconSize: 16,
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   s.visitTypeLabel(appointment.visitType),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
@@ -129,54 +146,67 @@ class _AppointmentTile extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           Text(
-            '${appointment.dateLabel} · ${appointment.timeSlot}',
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
+            '${appointment.dateLabel} · ${appointment.timeSlot} · ${appointment.branchName}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: p.navyText,
+                  fontWeight: FontWeight.w500,
                   fontFeatures: VabcTheme.tabular,
                 ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            s.branchLine(appointment.branchCode, appointment.branchName),
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: p.navyText,
-                ),
-          ),
           if (appointment.dependentName.isNotEmpty ||
-              appointment.visitNote.isNotEmpty) ...<Widget>[
+              appointment.visitNote.isNotEmpty ||
+              isBooked) ...<Widget>[
             const SizedBox(height: 8),
-            AccentInfoStrip(
-              accentColor: p.ceruleanText,
-              backgroundColor: p.ceruleanSoft,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              child: Text(
-                [
-                  if (appointment.dependentName.isNotEmpty)
-                    'For ${appointment.dependentName}',
-                  if (appointment.visitNote.isNotEmpty) appointment.visitNote,
-                ].join(' · '),
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: p.ceruleanText,
-                ),
-              ),
-            ),
-          ],
-          if (isBooked) ...<Widget>[
-            const SizedBox(height: 10),
-            const Divider(),
-            Align(
-              alignment: Alignment.centerRight,
-              child: VabcSoftActionButton(
-                label: s.cancelVisit,
-                icon: CupertinoIcons.xmark_circle,
-                tone: VabcActionTone.destructive,
-                onTap: onCancel,
-              ),
+            Row(
+              children: <Widget>[
+                if (appointment.dependentName.isNotEmpty ||
+                    appointment.visitNote.isNotEmpty)
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: p.ceruleanSoft,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          [
+                            if (appointment.dependentName.isNotEmpty)
+                              'For ${appointment.dependentName}',
+                            if (appointment.visitNote.isNotEmpty)
+                              appointment.visitNote,
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: p.ceruleanText,
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  const Spacer(),
+                if (isBooked) ...<Widget>[
+                  const SizedBox(width: 8),
+                  VabcSoftActionButton(
+                    label: s.cancelVisit,
+                    icon: CupertinoIcons.xmark_circle,
+                    tone: VabcActionTone.destructive,
+                    onTap: onCancel,
+                  ),
+                ],
+              ],
             ),
           ],
         ],

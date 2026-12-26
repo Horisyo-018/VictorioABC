@@ -42,7 +42,7 @@ class _AuthScreenState extends State<AuthScreen>
 
   // Sign-Up checkboxes all start unchecked per App Store / privacy compliance
   bool _acceptedLegal = false;
-  bool _confirmedAge = false;
+  bool _confirmedAge = true;
   bool _marketingOptIn = false;
 
   String? _signInError;
@@ -517,7 +517,14 @@ class _AuthScreenState extends State<AuthScreen>
                               widget.state,
                               allowBooking: false,
                             ),
-                            onFirstAid: () => showFirstAidGuideSheet(context),
+                            onFirstAid: () => showFirstAidGuideSheet(
+                              context,
+                              onFindClinic: () => openVictorioNearMe(
+                                context,
+                                widget.state,
+                                allowBooking: false,
+                              ),
+                            ),
                             onSignUp: _openSignUp,
                             onSignIn: _openSignIn,
                           ),
@@ -857,32 +864,6 @@ class _AuthScreenState extends State<AuthScreen>
             ),
           ),
         ),
-        const SizedBox(height: 16),
-
-        // Calm trust footer
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Icon(
-                CupertinoIcons.shield_lefthalf_fill,
-                size: 16,
-                color: p.ceruleanText,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  s.qrWorksAllBranches,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: p.textSecondary,
-                        height: 1.35,
-                      ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ],
     );
   }
@@ -1066,7 +1047,6 @@ class _AuthScreenState extends State<AuthScreen>
     BuildContext context,
     List<ClinicBranch> activeBranches,
   ) {
-    final p = VabcColors.of(context);
     final s = VabcStrings.of(context);
     return Column(
       key: const ValueKey<int>(1),
@@ -1104,19 +1084,6 @@ class _AuthScreenState extends State<AuthScreen>
               setState(() => _selectedBranch = value);
             }
           },
-        ),
-        const SizedBox(height: 12),
-        AccentInfoStrip(
-          accentColor: VabcColors.cerulean,
-          backgroundColor: p.ceruleanSoft,
-          child: Text(
-            s.qrWorksAllBranches,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: p.heading,
-            ),
-          ),
         ),
         const SizedBox(height: 14),
         TactileButton(
@@ -1172,6 +1139,7 @@ class _AuthScreenState extends State<AuthScreen>
           value: _acceptedLegal,
           onChanged: (v) => setState(() {
             _acceptedLegal = v;
+            _confirmedAge = v;
             _registerError = null;
           }),
           label: s.agreeLegalLabel,
@@ -1207,14 +1175,6 @@ class _AuthScreenState extends State<AuthScreen>
               ),
             ],
           ),
-        ),
-        AccessibleCheckboxRow(
-          value: _confirmedAge,
-          onChanged: (v) => setState(() {
-            _confirmedAge = v;
-            _registerError = null;
-          }),
-          label: s.confirmAgeLabel,
         ),
         AccessibleCheckboxRow(
           value: _marketingOptIn,

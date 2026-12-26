@@ -10,6 +10,7 @@ import '../../core/widgets/clinical_tag.dart';
 import '../../core/widgets/doh_category_badge.dart';
 import '../../core/widgets/ios_motion.dart';
 import '../../core/widgets/vabc_card.dart';
+import '../../core/widgets/vabc_skeleton.dart';
 
 /// Cross-branch PEP Multi-Dose Stepper view inside Visits (Goal Gradient + Von Restorff).
 class PepScheduleView extends StatelessWidget {
@@ -25,54 +26,65 @@ class PepScheduleView extends StatelessWidget {
     final doses = state.pepDoses;
     final completed = state.completedDosesCount;
     final total = doses.length;
-    final pct = total > 0 ? ((completed * 100) / total).round() : 100;
-    final remaining = (total - completed).clamp(0, total);
     final hasDue = doses.any((d) => d.status == PepDoseStatus.dueToday);
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(18, 4, 18, bottomPad + 80),
-      children: <Widget>[
+    return ListenableBuilder(
+      listenable: state,
+      builder: (context, _) {
+        final reduce = VabcMotion.reduceMotion(context);
+        return AnimatedSwitcher(
+          duration: reduce ? Duration.zero : VabcMotion.quick,
+          child: state.isLoadingPatientData
+              ? const PepScheduleSkeletonView(
+                  key: ValueKey<String>('pep-skeleton'),
+                )
+              : ListView(
+                  key: const ValueKey<String>('pep-content'),
+                  padding: EdgeInsets.fromLTRB(18, 4, 18, bottomPad + 80),
+                  children: <Widget>[
         VabcCard(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
                 children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      s.activePepRegimen,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
+                  Text(
+                    s.activePepRegimen,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                   ),
-                  const SizedBox(width: 8),
-                  InlineStatusLabel(
-                    label: s.dosesCountBadge(completed, total),
-                    color: p.mintText,
-                    icon: Icons.vaccines_rounded,
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      Text(
+                        '$completed/$total',
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              color: p.mintText,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: VabcTheme.tabular,
+                            ),
+                      ),
+                      const DohCategoryBadge(
+                        category: VabcAppState.verifiedRegimenCategory,
+                        compact: true,
+                      ),
+                    ],
                   ),
                 ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                remaining > 0
-                    ? s.goalProgressCaption(pct, remaining)
-                    : s.goalCompleteCaption,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: p.heading,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: VabcTheme.tabular,
-                    ),
               ),
               const SizedBox(height: 10),
               VabcSegmentedProgressBar(
                 completed: completed,
                 total: total,
                 activeIndex: hasDue ? completed : null,
-              ),
-              const SizedBox(height: 12),
-              const DohCategoryBadge(
-                category: VabcAppState.verifiedRegimenCategory,
-                compact: true,
               ),
             ],
           ),
@@ -85,11 +97,14 @@ class PepScheduleView extends StatelessWidget {
             onShowQr: () => state.setTab(1),
           ),
       ],
+    ),
+        );
+      },
     );
   }
 }
 
-class _PepStepperNode extends StatelessWidget {
+class _PepStepperNode extends StatefulWidget {
   const _PepStepperNode({
     required this.dose,
     required this.isLast,
@@ -101,11 +116,21 @@ class _PepStepperNode extends StatelessWidget {
   final VoidCallback onShowQr;
 
   @override
+  State<_PepStepperNode> createState() => _PepStepperNodeState();
+}
+
+class _PepStepperNodeState extends State<_PepStepperNode> {
+  bool _expanded = false;
+
+  @override
   Widget build(BuildContext context) {
     final p = VabcColors.of(context);
     final s = VabcStrings.of(context);
+    final dose = widget.dose;
     final isDone = dose.status == PepDoseStatus.completed;
     final isDue = dose.status == PepDoseStatus.dueToday;
+    final hasStaff =
+        dose.administeredBy != null && dose.administeredBy!.isNotEmpty;
     final statusColor = switch (dose.status) {
       PepDoseStatus.completed => p.mintText,
       PepDoseStatus.dueToday => p.ceruleanText,
@@ -161,7 +186,7 @@ class _PepStepperNode extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (!isLast)
+                if (!widget.isLast)
                   Expanded(
                     child: Container(
                       width: 2.5,
@@ -178,66 +203,93 @@ class _PepStepperNode extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: VabcCard(
-                borderColor: isDue ? VabcColors.cerulean : null,
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            s.doseNodeTitle(
-                              dose.doseNumber,
-                              s.dayLabelText(dose.dayLabel),
-                            ),
-                            style: Theme.of(context).textTheme.titleMedium,
+              padding: const EdgeInsets.only(bottom: 10),
+              child: GestureDetector(
+                onTap: hasStaff
+                    ? () => setState(() => _expanded = !_expanded)
+                    : null,
+                child: VabcCard(
+                  borderColor: isDue ? VabcColors.cerulean : null,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        alignment: WrapAlignment.spaceBetween,
+                        children: <Widget>[
+                          Text(
+                            '${s.dayLabelText(dose.dayLabel)} · ${dose.scheduledDateLabel}',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(
+                                  fontFeatures: VabcTheme.tabular,
+                                ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        InlineStatusLabel(
-                          label: s.pepStatus(dose.status),
-                          color: statusColor,
+                          InlineStatusLabel(
+                            label: s.pepStatus(dose.status),
+                            color: statusColor,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              dose.branchName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.copyWith(
+                                    color: p.navyText,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                            ),
+                          ),
+                          if (hasStaff)
+                            Icon(
+                              _expanded
+                                  ? CupertinoIcons.chevron_up
+                                  : CupertinoIcons.chevron_down,
+                              size: 13,
+                              color: p.textMuted,
+                            ),
+                        ],
+                      ),
+                      if (hasStaff && _expanded) ...<Widget>[
+                        const SizedBox(height: 4),
+                        Text(
+                          s.administeredByLine(dose.administeredBy ?? ''),
+                          style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '${dose.scheduledDateLabel} · ${dose.branchCode} ${dose.branchName}',
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: VabcTheme.tabular,
-                          ),
-                    ),
-                    if (dose.administeredBy != null) ...<Widget>[
-                      const SizedBox(height: 4),
-                      Text(
-                        s.administeredByLine(dose.administeredBy ?? ''),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                    if (isDue) ...<Widget>[
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        child: TactileButton(
-                          child: ElevatedButton.icon(
-                            onPressed: onShowQr,
-                            style: ElevatedButton.styleFrom(
-                              minimumSize: const Size(0, 44),
-                              backgroundColor: VabcColors.mint,
-                              foregroundColor: VabcColors.navyDark,
+                      if (isDue) ...<Widget>[
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: TactileButton(
+                            child: ElevatedButton.icon(
+                              onPressed: widget.onShowQr,
+                              style: ElevatedButton.styleFrom(
+                                minimumSize: const Size(0, 42),
+                                backgroundColor: VabcColors.mint,
+                                foregroundColor: VabcColors.navyDark,
+                              ),
+                              icon: const Icon(CupertinoIcons.qrcode, size: 17),
+                              label: Text(s.showQrNow),
                             ),
-                            icon: const Icon(CupertinoIcons.qrcode, size: 17),
-                            label: Text(s.showQrNow),
                           ),
                         ),
-                      ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),

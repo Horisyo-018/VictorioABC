@@ -194,69 +194,9 @@ class _FamilyProfileSwitcherSheetState
                           onEdit: () => _openEditForm(d),
                         ),
                       ),
+                      if (canAdd)
+                        _AddAvatarTile(onTap: _openAddForm),
                     ],
-                  ),
-                  const SizedBox(height: 16),
-                  if (deps.isNotEmpty) ...<Widget>[
-                    VabcCard(
-                      padding: EdgeInsets.zero,
-                      child: Column(
-                        children: deps.asMap().entries.map((entry) {
-                          final idx = entry.key;
-                          final d = entry.value;
-                          return Column(
-                            children: <Widget>[
-                              ListTile(
-                                leading: CircleAvatar(
-                                  backgroundColor: _parseHex(d.avatarColor),
-                                  child: Text(
-                                    d.fullName.isNotEmpty
-                                        ? d.fullName[0].toUpperCase()
-                                        : 'D',
-                                    style: const TextStyle(color: Colors.white),
-                                  ),
-                                ),
-                                title: Text(d.fullName),
-                                subtitle: Text(
-                                  '${d.relationship} · ${d.ageYears}y · ${d.dependentUid}',
-                                ),
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    IconButton(
-                                      tooltip: 'Edit dependent',
-                                      icon: const Icon(CupertinoIcons.pencil),
-                                      onPressed: () => _openEditForm(d),
-                                    ),
-                                    IconButton(
-                                      tooltip: 'Remove dependent',
-                                      icon: Icon(
-                                        CupertinoIcons.trash,
-                                        color: p.cat3Fg,
-                                      ),
-                                      onPressed: () =>
-                                          state.removeDependent(d.id),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (idx < deps.length - 1)
-                                const Divider(indent: 64),
-                            ],
-                          );
-                        }).toList(growable: false),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  ElevatedButton.icon(
-                    onPressed: canAdd ? _openAddForm : null,
-                    icon: const Icon(CupertinoIcons.person_add_solid),
-                    label: Text(
-                      canAdd
-                          ? 'Add Child / Dependent (${deps.length}/${VabcAppState.maxDependents})'
-                          : 'Maximum 5 Dependents Reached',
-                    ),
                   ),
                 ] else ...<Widget>[
                   VabcCard(
@@ -381,6 +321,26 @@ class _FamilyProfileSwitcherSheetState
                             ),
                           ],
                         ),
+                        if (_editingId != null) ...<Widget>[
+                          const SizedBox(height: 8),
+                          TextButton.icon(
+                            onPressed: () async {
+                              final id = _editingId!;
+                              await state.removeDependent(id);
+                              if (!mounted) return;
+                              setState(() => _showForm = false);
+                            },
+                            icon: Icon(
+                              CupertinoIcons.trash,
+                              size: 16,
+                              color: p.cat3Fg,
+                            ),
+                            label: Text(
+                              'Remove Dependent',
+                              style: TextStyle(color: p.cat3Fg),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -416,59 +376,185 @@ class _AvatarTile extends StatelessWidget {
     final p = VabcColors.of(context);
     final initial = name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : 'P';
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onLongPress: onEdit,
-      child: TactilePress(
-        onTap: onTap,
-        semanticButton: true,
-        semanticLabel: '$name ($role)',
-        child: Container(
-        width: 96,
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: selected ? p.ceruleanSoft : p.surfaceElevated,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected ? VabcColors.cerulean : p.border,
-            width: selected ? 1.8 : 0.8,
+    return Stack(
+      clipBehavior: Clip.none,
+      children: <Widget>[
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onLongPress: onEdit,
+          child: TactilePress(
+            onTap: onTap,
+            semanticButton: true,
+            semanticLabel: '$name ($role)',
+            child: Container(
+              width: 96,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: selected ? p.ceruleanSoft : p.surfaceElevated,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: selected ? VabcColors.cerulean : p.border,
+                  width: selected ? 1.8 : 0.8,
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  CircleAvatar(
+                    radius: 22,
+                    backgroundColor: color,
+                    child: Text(
+                      initial,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  Text(
+                    role,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            CircleAvatar(
-              radius: 22,
-              backgroundColor: color,
-              child: Text(
-                initial,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
+        if (onEdit != null)
+          Positioned(
+            top: 4,
+            right: 4,
+            child: Tooltip(
+              message: 'Edit dependent',
+              child: InkWell(
+                onTap: onEdit,
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: p.surface.withValues(alpha: 0.92),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: p.border, width: 0.7),
+                  ),
+                  child: Icon(
+                    CupertinoIcons.pencil,
+                    size: 12,
+                    color: p.heading,
+                  ),
                 ),
               ),
             ),
-            const SizedBox(height: 6),
-            Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-            ),
-            Text(
-              role,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
+          ),
+      ],
+    );
+  }
+}
+
+class _AddAvatarTile extends StatelessWidget {
+  const _AddAvatarTile({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = VabcColors.of(context);
+    return TactilePress(
+      onTap: onTap,
+      semanticButton: true,
+      semanticLabel: 'Add Child or Dependent',
+      child: CustomPaint(
+        painter: _DashedRoundedRectPainter(
+          color: VabcColors.cerulean.withValues(alpha: 0.55),
+          radius: 14,
         ),
-      ),
+        child: Container(
+          width: 96,
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              CircleAvatar(
+                radius: 22,
+                backgroundColor: p.ceruleanSoft,
+                child: Icon(
+                  CupertinoIcons.plus,
+                  size: 20,
+                  color: p.ceruleanText,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '+ Add',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: p.ceruleanText,
+                    ),
+              ),
+              Text(
+                'Family',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
+}
+
+class _DashedRoundedRectPainter extends CustomPainter {
+  const _DashedRoundedRectPainter({
+    required this.color,
+    required this.radius,
+  });
+
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(radius),
+    );
+    final path = Path()..addRRect(rrect);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+
+    const dashWidth = 5.0;
+    const dashSpace = 4.0;
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final next = (distance + dashWidth).clamp(0.0, metric.length);
+        canvas.drawPath(metric.extractPath(distance, next), paint);
+        distance += dashWidth + dashSpace;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedRoundedRectPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.radius != radius;
 }

@@ -303,11 +303,6 @@ class _MedicalProfileEditorScreenState
                   s.knownAllergiesTitle,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  s.knownAllergiesSubtitle,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,

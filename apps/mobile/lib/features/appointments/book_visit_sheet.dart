@@ -8,9 +8,9 @@ import '../../core/config/models.dart';
 import '../../core/services/app_state.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/clinical_tag.dart';
 import '../../core/widgets/ios_motion.dart';
 import '../../core/widgets/vabc_card.dart';
+import '../../core/widgets/vabc_skeleton.dart';
 import 'widgets/booking_step_widgets.dart';
 
 /// Opens the guided 4-step cross-branch clinic visit booking wizard.
@@ -144,6 +144,7 @@ class _BookVisitSheetState extends State<BookVisitSheet> {
   bool _forDependent = false;
   bool _showMonthGrid = false;
   bool _autoSchedulePepFollowUps = false;
+  bool _showNoteField = false;
   String _searchQuery = '';
 
   DateTime get _selectedDate => _dates[_selectedDateIdx].date;
@@ -461,78 +462,125 @@ class _BookVisitSheetState extends State<BookVisitSheet> {
   Widget _buildStepReason(BuildContext context) {
     final p = VabcColors.of(context);
     final s = VabcStrings.of(context);
+    final reduce = VabcMotion.reduceMotion(context);
+
+    Widget buildServiceTile(_VisitServiceOption svc) {
+      final selected = _visitType == svc.key;
+      return TactilePress(
+        onTap: () => setState(() => _visitType = svc.key),
+        pressScale: 0.97,
+        semanticButton: true,
+        semanticLabel: s.visitTypeLabel(svc.key),
+        child: AnimatedContainer(
+          duration: reduce ? Duration.zero : VabcMotion.quick,
+          curve: VabcMotion.easeOut,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: selected ? p.ceruleanSoft : p.surfaceElevated,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected
+                  ? VabcColors.cerulean
+                  : p.border.withValues(alpha: 0.72),
+              width: 1.5,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  VabcTintedIconBox(
+                    icon: svc.icon,
+                    size: 34,
+                    radius: 9,
+                    iconSize: 17,
+                    backgroundColor: selected ? p.surface : p.navySoft,
+                    iconColor: selected ? p.ceruleanText : p.navyText,
+                  ),
+                  const Spacer(),
+                  Icon(
+                    selected
+                        ? CupertinoIcons.check_mark_circled_solid
+                        : CupertinoIcons.circle,
+                    size: 18,
+                    color: selected ? p.ceruleanText : p.textMuted,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                s.visitTypeLabel(svc.key),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontSize: 14,
+                      height: 1.2,
+                    ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                _serviceSubtitle(s, svc.key),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: selected ? p.ceruleanText : p.textSecondary,
+                      fontWeight: FontWeight.w500,
+                    ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        VabcSectionHeader(title: s.visitType),
-        ..._services.map((svc) {
-          final selected = _visitType == svc.key;
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: TactilePress(
-              onTap: () => setState(() => _visitType = svc.key),
-              pressScale: 0.98,
-              semanticButton: true,
-              semanticLabel: s.visitTypeLabel(svc.key),
-              child: AnimatedContainer(
-                duration: VabcMotion.reduceMotion(context)
-                    ? Duration.zero
-                    : VabcMotion.quick,
-                curve: VabcMotion.easeOut,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: selected ? p.ceruleanSoft : p.surfaceElevated,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: selected
-                        ? VabcColors.cerulean
-                        : p.border.withValues(alpha: 0.72),
-                    width: 1.5,
-                  ),
-                ),
-                child: Row(
-                  children: <Widget>[
-                    VabcTintedIconBox(
-                      icon: svc.icon,
-                      size: 38,
-                      radius: 10,
-                      iconSize: 19,
-                      backgroundColor: selected ? p.surface : p.navySoft,
-                      iconColor: selected ? p.ceruleanText : p.navyText,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            s.visitTypeLabel(svc.key),
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            _serviceSubtitle(s, svc.key),
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Icon(
-                      selected
-                          ? CupertinoIcons.check_mark_circled_solid
-                          : CupertinoIcons.circle,
-                      size: 20,
-                      color: selected ? p.ceruleanText : p.textMuted,
-                    ),
-                  ],
-                ),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: VabcSectionHeader(
+                title: s.visitType,
+                padding: EdgeInsets.zero,
               ),
             ),
-          );
-        }),
+            IconButton(
+              onPressed: () => _showProcedureGuide(context),
+              tooltip: 'Procedure guide',
+              visualDensity: VisualDensity.compact,
+              icon: Icon(
+                CupertinoIcons.question_circle,
+                size: 18,
+                color: p.ceruleanText,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(child: buildServiceTile(_services[0])),
+              const SizedBox(width: 10),
+              Expanded(child: buildServiceTile(_services[1])),
+            ],
+          ),
+        ),
         const SizedBox(height: 10),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(child: buildServiceTile(_services[2])),
+              const SizedBox(width: 10),
+              Expanded(child: buildServiceTile(_services[3])),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
         VabcSectionHeader(title: s.visitingForHeader),
         SizedBox(
           width: double.infinity,
@@ -589,6 +637,61 @@ class _BookVisitSheetState extends State<BookVisitSheet> {
     );
   }
 
+  Future<void> _showProcedureGuide(BuildContext context) {
+    final p = VabcColors.of(context);
+    final s = VabcStrings.of(context);
+    return showVabcSheet<void>(
+      context: context,
+      backgroundColor: p.surface,
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              VabcSheetChrome(title: s.visitType),
+              const SizedBox(height: 10),
+              ..._services.map(
+                (svc) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    children: <Widget>[
+                      VabcTintedIconBox(
+                        icon: svc.icon,
+                        size: 32,
+                        radius: 8,
+                        iconSize: 16,
+                        backgroundColor: p.ceruleanSoft,
+                        iconColor: p.ceruleanText,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              s.visitTypeLabel(svc.key),
+                              style: Theme.of(sheetCtx).textTheme.titleSmall,
+                            ),
+                            Text(
+                              _serviceSubtitle(s, svc.key),
+                              style: Theme.of(sheetCtx).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildStepBranch(BuildContext context) {
     final p = VabcColors.of(context);
     final s = VabcStrings.of(context);
@@ -628,43 +731,64 @@ class _BookVisitSheetState extends State<BookVisitSheet> {
           ),
         ),
         const SizedBox(height: 12),
-        if (filtered.isEmpty)
-          VabcCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  s.noBranchesMatch,
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: () {
-                    _searchCtrl.clear();
-                    setState(() => _searchQuery = '');
-                  },
-                  child: Text(s.closeTooltip),
-                ),
-              ],
-            ),
-          )
-        else
-          ...filtered.map((est) {
-            final branch = est.branch;
-            final isHome = branch.code == widget.state.patient.homeBranchCode;
-            final isNearest = branch.code == nearestCode;
-            return BranchPickerCard(
-              branch: branch,
-              distanceKm: est.distanceKm,
-              travelMinutes: est.travelMinutes,
-              badgeText: isHome
-                  ? s.homePrefix
-                  : (isNearest ? s.nearestOpen : null),
-              badgeColor: isHome ? p.ceruleanText : p.mintText,
-              isSelected: branch.code == _selectedBranch.code,
-              onTap: () => _selectBranch(branch),
+        AnimatedBuilder(
+          animation: widget.state,
+          builder: (context, _) {
+            final reduce = VabcMotion.reduceMotion(context);
+            return AnimatedSwitcher(
+              duration: reduce ? Duration.zero : VabcMotion.quick,
+              child: widget.state.isLoadingBranches
+                  ? const BranchListSkeletonView(
+                      key: ValueKey<String>('booking-branches-skeleton'),
+                    )
+                  : filtered.isEmpty
+                      ? VabcCard(
+                          key: const ValueKey<String>('booking-branches-empty'),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                s.noBranchesMatch,
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                              const SizedBox(height: 8),
+                              TextButton(
+                                onPressed: () {
+                                  _searchCtrl.clear();
+                                  setState(() => _searchQuery = '');
+                                },
+                                child: Text(s.closeTooltip),
+                              ),
+                            ],
+                          ),
+                        )
+                      : Column(
+                          key: const ValueKey<String>(
+                            'booking-branches-content',
+                          ),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: filtered.map((est) {
+                            final branch = est.branch;
+                            final isHome = branch.code ==
+                                widget.state.patient.homeBranchCode;
+                            final isNearest = branch.code == nearestCode;
+                            return BranchPickerCard(
+                              branch: branch,
+                              distanceKm: est.distanceKm,
+                              travelMinutes: est.travelMinutes,
+                              badgeText: isHome
+                                  ? s.homePrefix
+                                  : (isNearest ? s.nearestOpen : null),
+                              badgeColor:
+                                  isHome ? p.ceruleanText : p.mintText,
+                              isSelected: branch.code == _selectedBranch.code,
+                              onTap: () => _selectBranch(branch),
+                            );
+                          }).toList(growable: false),
+                        ),
             );
-          }),
+          },
+        ),
       ],
     );
   }
@@ -689,34 +813,32 @@ class _BookVisitSheetState extends State<BookVisitSheet> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            VabcCard(
-              padding: const EdgeInsets.all(12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: p.ceruleanSoft,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: VabcColors.cerulean.withValues(alpha: 0.25),
+                ),
+              ),
               child: Row(
                 children: <Widget>[
-                  VabcTintedIconBox(
-                    icon: CupertinoIcons.location_fill,
-                    size: 34,
-                    radius: 9,
-                    iconSize: 16,
-                    backgroundColor: p.ceruleanSoft,
-                    iconColor: p.ceruleanText,
+                  Icon(
+                    CupertinoIcons.location_fill,
+                    size: 15,
+                    color: p.ceruleanText,
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          '${_selectedBranch.code} · ${_selectedBranch.displayName}',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        Text(
-                          _selectedBranch.address,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
+                    child: Text(
+                      '${_selectedBranch.code} · ${_selectedBranch.displayName}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: p.heading,
+                          ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -728,7 +850,7 @@ class _BookVisitSheetState extends State<BookVisitSheet> {
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             Row(
               children: <Widget>[
                 Expanded(child: VabcSectionHeader(title: s.preferredDate)),
@@ -837,57 +959,76 @@ class _BookVisitSheetState extends State<BookVisitSheet> {
                   }).toList(growable: false),
                 ),
               ),
-            const SizedBox(height: 18),
-            Text(
-              s.availableTimeSlots(_selectedBranch.code),
-              style: Theme.of(context).textTheme.titleMedium,
+            const SizedBox(height: 12),
+            AnimatedSwitcher(
+              duration: reduce ? Duration.zero : VabcMotion.quick,
+              child: widget.state.isLoadingSlots
+                  ? const BookingSlotsSkeletonView(
+                      key: ValueKey<String>('booking-slots-skeleton'),
+                    )
+                  : Column(
+                      key: const ValueKey<String>('booking-slots-content'),
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        if (morningSlots.isNotEmpty) ...<Widget>[
+                          const SizedBox(height: 10),
+                          Row(
+                            children: <Widget>[
+                              Icon(CupertinoIcons.sun_max,
+                                  size: 15, color: p.textSecondary),
+                              const SizedBox(width: 6),
+                              Text(
+                                s.morningSlots,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: morningSlots
+                                .map((slot) =>
+                                    _buildSlotChip(context, slot, p, reduce))
+                                .toList(growable: false),
+                          ),
+                        ],
+                        if (afternoonSlots.isNotEmpty) ...<Widget>[
+                          const SizedBox(height: 14),
+                          Row(
+                            children: <Widget>[
+                              Icon(CupertinoIcons.sunset,
+                                  size: 15, color: p.textSecondary),
+                              const SizedBox(width: 6),
+                              Text(
+                                s.afternoonSlots,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: afternoonSlots
+                                .map((slot) =>
+                                    _buildSlotChip(context, slot, p, reduce))
+                                .toList(growable: false),
+                          ),
+                        ],
+                      ],
+                    ),
             ),
-            if (morningSlots.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 10),
-              Row(
-                children: <Widget>[
-                  Icon(CupertinoIcons.sun_max, size: 15, color: p.textSecondary),
-                  const SizedBox(width: 6),
-                  Text(
-                    s.morningSlots,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: morningSlots
-                    .map((slot) => _buildSlotChip(context, slot, p, reduce))
-                    .toList(growable: false),
-              ),
-            ],
-            if (afternoonSlots.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 14),
-              Row(
-                children: <Widget>[
-                  Icon(CupertinoIcons.sunset, size: 15, color: p.textSecondary),
-                  const SizedBox(width: 6),
-                  Text(
-                    s.afternoonSlots,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: afternoonSlots
-                    .map((slot) => _buildSlotChip(context, slot, p, reduce))
-                    .toList(growable: false),
-              ),
-            ],
           ],
         );
       },
@@ -1016,12 +1157,13 @@ class _BookVisitSheetState extends State<BookVisitSheet> {
         : selected
             ? VabcColors.cerulean
             : p.border.withValues(alpha: 0.72);
-    final badgeText = enabled ? '${slot.remainingSeats} left' : 'Full';
-    final badgeColor = !enabled
-        ? p.textMuted
-        : selected
-            ? p.ceruleanText
-            : p.mintText;
+    final showLowBadge = enabled && slot.remainingSeats <= 2;
+    final badgeText = !enabled
+        ? 'Full'
+        : showLowBadge
+            ? '${slot.remainingSeats} left'
+            : null;
+    final badgeColor = !enabled ? p.textMuted : p.cat2Fg;
 
     return Semantics(
       selected: selected,
@@ -1032,7 +1174,9 @@ class _BookVisitSheetState extends State<BookVisitSheet> {
             : null,
         pressScale: 0.96,
         borderRadius: BorderRadius.circular(10),
-        semanticLabel: '${slot.slotLabel} · $badgeText',
+        semanticLabel: badgeText != null
+            ? '${slot.slotLabel} · $badgeText'
+            : slot.slotLabel,
         semanticButton: true,
         child: AnimatedContainer(
           duration: reduce ? Duration.zero : VabcMotion.quick,
@@ -1056,16 +1200,18 @@ class _BookVisitSheetState extends State<BookVisitSheet> {
                   color: fg,
                 ),
               ),
-              const SizedBox(width: 6),
-              Text(
-                badgeText,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontFeatures: VabcTheme.tabular,
-                  fontWeight: FontWeight.w700,
-                  color: badgeColor,
+              if (badgeText != null) ...<Widget>[
+                const SizedBox(width: 6),
+                Text(
+                  badgeText,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontFeatures: VabcTheme.tabular,
+                    fontWeight: FontWeight.w700,
+                    color: badgeColor,
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -1081,6 +1227,9 @@ class _BookVisitSheetState extends State<BookVisitSheet> {
     final patientLabel = _forDependent && depName.isNotEmpty
         ? depName
         : widget.state.patient.fullName;
+    final rateLabel = _visitType == 'Anti-Tetanus / Booster'
+        ? 'Est. ₱${pricing.tetanusWash}'
+        : 'Est. ₱${pricing.pvrvDose}/dose';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1097,22 +1246,19 @@ class _BookVisitSheetState extends State<BookVisitSheet> {
                 actionLabel: s.editInfo,
                 onAction: () => setState(() => _step = 0),
               ),
-              const Divider(indent: 52),
+              const Divider(indent: 40, height: 1),
               BookingReviewRow(
                 icon: CupertinoIcons.location_fill,
                 title: s.selectBranch,
                 value: '${_selectedBranch.code} · ${_selectedBranch.displayName}',
-                subtitle:
-                    '${_selectedBranch.address} · ${_selectedBranch.contactNo}',
                 actionLabel: s.editInfo,
                 onAction: () => setState(() => _step = 1),
               ),
-              const Divider(indent: 52),
+              const Divider(indent: 40, height: 1),
               BookingReviewRow(
                 icon: CupertinoIcons.calendar_today,
                 title: s.preferredDate,
                 value: '${_dates[_selectedDateIdx].label} · $_selectedSlot',
-                subtitle: _selectedBranch.hours,
                 actionLabel: s.editInfo,
                 onAction: () => setState(() => _step = 2),
               ),
@@ -1120,34 +1266,37 @@ class _BookVisitSheetState extends State<BookVisitSheet> {
           ),
         ),
         if (_visitType == 'Initial Bite Assessment') ...<Widget>[
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           VabcCard(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             child: Row(
               children: <Widget>[
                 VabcTintedIconBox(
                   icon: CupertinoIcons.calendar_badge_plus,
-                  size: 36,
+                  size: 34,
                   radius: 9,
-                  iconSize: 18,
+                  iconSize: 17,
                   backgroundColor: p.mintSoft,
                   iconColor: p.mintText,
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        'Auto-reserve PEP Follow-Ups (Days 3, 7, 28)',
+                        s.autoReservePepTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.w700,
                               color: p.heading,
                             ),
                       ),
-                      const SizedBox(height: 2),
                       Text(
-                        'Also reserve $_selectedSlot at ${_selectedBranch.code} for +3d, +7d, & +28d',
+                        'Days +3, +7, +28 · $_selectedSlot',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ],
@@ -1163,102 +1312,113 @@ class _BookVisitSheetState extends State<BookVisitSheet> {
             ),
           ),
         ],
-        const SizedBox(height: 14),
-        AccentInfoStrip(
-          accentColor: p.ceruleanText,
-          backgroundColor: p.ceruleanSoft,
-          child: Text(
-            '${s.clinicPricingLabel}: PVRV ₱${pricing.pvrvDose} · ERIG ₱${pricing.erig200Iu} · Tetanus ₱${pricing.tetanusWash}',
-            style: TextStyle(
-              fontSize: 12.5,
-              fontFeatures: VabcTheme.tabular,
-              fontWeight: FontWeight.w600,
-              color: p.heading,
-            ),
-          ),
-        ),
         const SizedBox(height: 12),
-        TextField(
-          controller: _noteCtrl,
-          maxLines: 2,
-          textInputAction: TextInputAction.done,
-          decoration: InputDecoration(
-            labelText: s.clinicNoteLabel,
-            hintText: s.clinicNoteHint,
-          ),
-        ),
-        if (_visitType == 'Initial Bite Assessment') ...<Widget>[
-          const SizedBox(height: 14),
-          VabcCard(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Row(
-              children: <Widget>[
-                VabcTintedIconBox(
-                  icon: CupertinoIcons.calendar_badge_plus,
-                  size: 36,
-                  radius: 9,
-                  iconSize: 18,
-                  backgroundColor: p.mintSoft,
-                  iconColor: p.mintText,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        'Auto-reserve PEP Follow-Ups (Days 3, 7, 28)',
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: p.heading,
-                            ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Also reserve $_selectedSlot at ${_selectedBranch.code} for +3d, +7d, & +28d',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Switch.adaptive(
-                  value: _autoSchedulePepFollowUps,
-                  onChanged: (val) =>
-                      setState(() => _autoSchedulePepFollowUps = val),
-                ),
-              ],
-            ),
-          ),
-        ],
-        const SizedBox(height: 14),
-        AccentInfoStrip(
-          accentColor: p.mintText,
-          backgroundColor: p.mintSoft,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                s.whatToBringTitle,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: p.mintText,
-                ),
+        Row(
+          children: <Widget>[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: p.ceruleanSoft,
+                borderRadius: BorderRadius.circular(10),
               ),
-              const SizedBox(height: 2),
-              Text(
-                s.whatToBringBody,
+              child: Text(
+                rateLabel,
                 style: TextStyle(
                   fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  color: p.heading,
+                  fontFeatures: VabcTheme.tabular,
+                  fontWeight: FontWeight.w700,
+                  color: p.ceruleanText,
                 ),
               ),
-            ],
+            ),
+            const Spacer(),
+            if (!_showNoteField)
+              VabcSoftActionButton(
+                label: s.addNoteToggle,
+                tone: VabcActionTone.neutral,
+                onTap: () => setState(() => _showNoteField = true),
+              ),
+          ],
+        ),
+        if (_showNoteField) ...<Widget>[
+          const SizedBox(height: 10),
+          TextField(
+            controller: _noteCtrl,
+            maxLines: 2,
+            textInputAction: TextInputAction.done,
+            decoration: InputDecoration(
+              labelText: s.clinicNoteLabel,
+              hintText: s.clinicNoteHint,
+            ),
           ),
+        ],
+        const SizedBox(height: 12),
+        Row(
+          children: <Widget>[
+            _BringPill(
+              icon: CupertinoIcons.qrcode,
+              label: 'QR Pass',
+              palette: p,
+            ),
+            const SizedBox(width: 8),
+            _BringPill(
+              icon: CupertinoIcons.person_crop_rectangle,
+              label: 'Valid ID',
+              palette: p,
+            ),
+            const SizedBox(width: 8),
+            _BringPill(
+              icon: CupertinoIcons.doc_text,
+              label: 'Old Card',
+              palette: p,
+            ),
+          ],
         ),
       ],
+    );
+  }
+}
+
+class _BringPill extends StatelessWidget {
+  const _BringPill({
+    required this.icon,
+    required this.label,
+    required this.palette,
+  });
+
+  final IconData icon;
+  final String label;
+  final VabcPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+        decoration: BoxDecoration(
+          color: palette.mintSoft,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Icon(icon, size: 14, color: palette.mintText),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: palette.mintText,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

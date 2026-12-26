@@ -10,6 +10,7 @@ import '../../core/widgets/clinical_tag.dart';
 import '../../core/widgets/ios_motion.dart';
 import '../../core/widgets/qr_pass_matrix.dart';
 import '../../core/widgets/vabc_card.dart';
+import '../../core/widgets/vabc_skeleton.dart';
 import '../family/family_profile_switcher_sheet.dart';
 import '../profile/medical_qr_sheet.dart';
 
@@ -48,7 +49,6 @@ class _QrPassScreenState extends State<QrPassScreen> {
     final s = VabcStrings.of(context);
     final pad = MediaQuery.paddingOf(context);
     final reduce = VabcMotion.reduceMotion(context);
-    final patient = widget.state.patient;
     final activeName = widget.state.activeProfileName;
     final activeDep = widget.state.activeDependent;
     final medical = widget.state.activeMedicalInfo;
@@ -56,14 +56,18 @@ class _QrPassScreenState extends State<QrPassScreen> {
     final boostActive = _manualBrightnessBoost ?? widget.state.autoBoostQr;
     final hasAllergy = medical.allergiesDisplay != 'None known';
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(18, pad.top + 14, 18, pad.bottom + 80),
-      children: <Widget>[
-        Text(
-          s.qrTitle,
-          style: Theme.of(context).textTheme.headlineMedium,
-        ),
-        const SizedBox(height: 12),
+    return ListenableBuilder(
+      listenable: widget.state,
+      builder: (context, _) {
+        return AnimatedSwitcher(
+          duration: reduce ? Duration.zero : VabcMotion.quick,
+          child: widget.state.isLoadingPatientData
+              ? const QrPassSkeletonView(key: ValueKey<String>('qr-skeleton'))
+              : ListView(
+                  key: const ValueKey<String>('qr-content'),
+                  padding: EdgeInsets.fromLTRB(
+                      18, pad.top + 14, 18, pad.bottom + 80),
+                  children: <Widget>[
         // Apple Wallet-inspired Digital Passport card (QR immediately above the fold)
         Container(
           clipBehavior: Clip.antiAlias,
@@ -93,7 +97,7 @@ class _QrPassScreenState extends State<QrPassScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Container(
-                padding: const EdgeInsets.all(18),
+                padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
                     begin: Alignment.topLeft,
@@ -110,35 +114,6 @@ class _QrPassScreenState extends State<QrPassScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        const Icon(
-                          Icons.verified_user_rounded,
-                          color: VabcColors.mint,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            s.digitalPassportHeader,
-                            style: const TextStyle(
-                              color: VabcColors.mint,
-                              fontSize: 11,
-                              letterSpacing: 0.9,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        InlineStatusLabel(
-                          label: widget.state.isOfflineMode
-                              ? s.offlineReady
-                              : s.synced,
-                          color: VabcColors.mint,
-                          icon: Icons.check_circle_outline_rounded,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
                     Row(
                       children: <Widget>[
                         Expanded(
@@ -174,71 +149,13 @@ class _QrPassScreenState extends State<QrPassScreen> {
                       ],
                     ),
                     if (activeDep != null) ...<Widget>[
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 2),
                       InlineStatusLabel(
-                        label: 'Child / Dependent Pass · ${activeDep.relationship}',
+                        label: activeDep.relationship,
                         color: VabcColors.mint,
                         icon: CupertinoIcons.person_crop_circle,
                       ),
                     ],
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: <Widget>[
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            widget.state.activeProfileUid,
-                            style: VabcTheme.monoIdStyle.copyWith(
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                        TactilePress(
-                          onTap: () =>
-                              _copyPatientId(widget.state.activeProfileUid),
-                          pressScale: 0.95,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 4,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                const Icon(
-                                  CupertinoIcons.doc_on_doc,
-                                  size: 14,
-                                  color: VabcColors.mint,
-                                ),
-                                const SizedBox(width: 5),
-                                Flexible(
-                                  child: Text(
-                                    s.copyId,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: VabcColors.mint,
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
                   ],
                 ),
               ),
@@ -273,24 +190,67 @@ class _QrPassScreenState extends State<QrPassScreen> {
                         size: 196,
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    Text(
-                      s.homeBranchLine(
-                        patient.homeBranchCode,
-                        patient.homeBranchName,
-                      ),
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: boostActive ? VabcColors.textSecondary : null,
+                    const SizedBox(height: 14),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: <Widget>[
+                        TactilePress(
+                          onTap: () =>
+                              _copyPatientId(widget.state.activeProfileUid),
+                          pressScale: 0.95,
+                          semanticButton: true,
+                          semanticLabel: s.copyId,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: boostActive
+                                  ? VabcColors.navy.withValues(alpha: 0.08)
+                                  : p.surfaceSubtle,
+                              borderRadius: BorderRadius.circular(9),
+                              border: Border.all(
+                                color: p.border.withValues(alpha: 0.7),
+                                width: 0.7,
+                              ),
+                            ),
+                            child: Wrap(
+                              spacing: 6,
+                              runSpacing: 2,
+                              alignment: WrapAlignment.center,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: <Widget>[
+                                Text(
+                                  widget.state.activeProfileUid,
+                                  style: VabcTheme.monoIdStyle.copyWith(
+                                    fontSize: 12.5,
+                                    color: boostActive
+                                        ? VabcColors.navyDark
+                                        : p.heading,
+                                  ),
+                                ),
+                                Icon(
+                                  CupertinoIcons.doc_on_doc,
+                                  size: 13.5,
+                                  color: p.ceruleanText,
+                                ),
+                              ],
+                            ),
                           ),
-                    ),
-                    const SizedBox(height: 10),
-                    SelectableBox(
-                      label: boostActive ? s.boostOn : s.boostOff,
-                      selected: boostActive,
-                      icon: CupertinoIcons.sun_max_fill,
-                      onTap: () => setState(
-                        () => _manualBrightnessBoost = !boostActive,
-                      ),
+                        ),
+                        SelectableBox(
+                          label: boostActive ? s.boostOn : s.boostOff,
+                          selected: boostActive,
+                          icon: CupertinoIcons.sun_max_fill,
+                          onTap: () => setState(
+                            () => _manualBrightnessBoost = !boostActive,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -315,13 +275,7 @@ class _QrPassScreenState extends State<QrPassScreen> {
                     Expanded(
                       child: Text(
                         nextDose != null
-                            ? s.nextDoseBanner(
-                                nextDose.doseNumber,
-                                s.dayLabelText(nextDose.dayLabel),
-                                nextDose.scheduledDateLabel,
-                                nextDose.branchCode,
-                                nextDose.branchName,
-                              )
+                            ? 'Next: ${s.dayLabelText(nextDose.dayLabel)} · ${nextDose.scheduledDateLabel} · ${nextDose.branchName}'
                             : s.allDosesComplete,
                         style: const TextStyle(
                           fontSize: 13,
@@ -365,13 +319,16 @@ class _QrPassScreenState extends State<QrPassScreen> {
                     minimumSize: const Size(0, 48),
                   ),
                   icon: const Icon(CupertinoIcons.qrcode_viewfinder, size: 18),
-                  label: Text(s.openFullMedicalQr),
+                  label: const Text('Medical Info'),
                 ),
               ),
             ],
           ),
         ),
       ],
+    ),
+        );
+      },
     );
   }
 }

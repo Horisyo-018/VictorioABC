@@ -9,7 +9,7 @@ import '../../core/widgets/clinical_tag.dart';
 import '../../core/widgets/doh_category_badge.dart';
 import '../../core/widgets/ios_motion.dart';
 import '../../core/widgets/vabc_card.dart';
-import '../../core/widgets/victorio_home_logo.dart';
+import '../../core/widgets/vabc_skeleton.dart';
 import '../appointments/book_visit_sheet.dart';
 import '../branches/victorio_near_me_sheet.dart';
 import '../family/family_profile_switcher_sheet.dart';
@@ -32,55 +32,77 @@ class HomeScreen extends StatelessWidget {
     final announcement = state.siteSettings.announcementBanner;
     final completed = state.completedDosesCount;
     final total = state.pepDoses.length;
-    final pct = total > 0 ? ((completed * 100) / total).round() : 100;
-    final remaining = (total - completed).clamp(0, total);
+    final firstName = _firstName(patient.fullName, 'Patient');
+    final activeFirstName = _firstName(state.activeProfileName, firstName);
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(18, pad.top + 16, 18, pad.bottom + 80),
-      children: <Widget>[
+    return ListenableBuilder(
+      listenable: state,
+      builder: (context, _) {
+        final reduce = VabcMotion.reduceMotion(context);
+        return AnimatedSwitcher(
+          duration: reduce ? Duration.zero : VabcMotion.quick,
+          child: state.isLoadingPatientData
+              ? const HomeSkeletonView(key: ValueKey<String>('home-skeleton'))
+              : ListView(
+                  key: const ValueKey<String>('home-content'),
+                  padding: EdgeInsets.fromLTRB(
+                      18, pad.top + 16, 18, pad.bottom + 80),
+                  children: <Widget>[
         // Chunk 1: Calm Identity Greeting
         VabcEntrance(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
-              const VictorioHomeLogo(size: 42),
-              const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    VabcSectionHeader(
-                      title: s.homeEyebrow,
-                      padding: const EdgeInsets.only(bottom: 4),
-                    ),
-                    Text(
-                      s.helloPatient(patient.fullName),
-                      style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                            fontSize: 25,
-                            letterSpacing: -0.55,
-                          ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${state.activeProfileUid} · ${patient.homeBranchCode} ${patient.homeBranchName}',
-                      style: VabcTheme.monoIdStyleOf(context)
-                          .copyWith(fontSize: 12.5),
-                    ),
-                    const SizedBox(height: 6),
-                    TactilePress(
-                      onTap: () =>
-                          showFamilyProfileSwitcherSheet(context, state),
-                      semanticButton: true,
-                      semanticLabel: 'Switch active patient profile',
-                      child: InlineStatusLabel(
-                        label: state.activeDependent != null
-                            ? '${state.activeProfileName} (${state.activeDependent!.relationship})'
-                            : 'Viewing: ${state.activeProfileName}',
-                        color: p.ceruleanText,
-                        icon: CupertinoIcons.person_2_fill,
+                child: Text(
+                  s.helloPatient(firstName),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.displayLarge?.copyWith(
+                        fontSize: 25,
+                        letterSpacing: -0.55,
                       ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              TactilePress(
+                onTap: () => showFamilyProfileSwitcherSheet(context, state),
+                semanticButton: true,
+                semanticLabel: 'Switch active patient profile',
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: p.ceruleanSoft,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: VabcColors.cerulean.withValues(
+                        alpha: p.isDark ? 0.45 : 0.3,
+                      ),
+                      width: 0.8,
                     ),
-                  ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        CupertinoIcons.person_crop_circle_fill,
+                        size: 14,
+                        color: p.ceruleanText,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        '$activeFirstName ▾',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: p.ceruleanText,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -225,12 +247,9 @@ class HomeScreen extends StatelessWidget {
                           Expanded(
                             child: Text(
                               nextDose != null
-                                  ? s.nextDoseHeader(
-                                      nextDose.doseNumber,
-                                      s.dayLabelText(nextDose.dayLabel),
-                                    )
+                                  ? s.dayLabelText(nextDose.dayLabel)
                                   : s.pepCompleteHeader,
-                              maxLines: 2,
+                              maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 14,
@@ -277,16 +296,11 @@ class HomeScreen extends StatelessWidget {
                     children: <Widget>[
                       if (nextDose != null) ...<Widget>[
                         Text(
-                          '${nextDose.scheduledDateLabel} · ${nextDose.branchCode} ${nextDose.branchName}',
+                          '${nextDose.scheduledDateLabel} · ${nextDose.branchName}',
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          s.regimenName,
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
+                        const SizedBox(height: 12),
                       ],
-                      const SizedBox(height: 14),
                       Wrap(
                         spacing: 8,
                         runSpacing: 6,
@@ -294,9 +308,7 @@ class HomeScreen extends StatelessWidget {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: <Widget>[
                           Text(
-                            remaining > 0
-                                ? s.goalProgressCaption(pct, remaining)
-                                : s.goalCompleteCaption,
+                            '$completed/$total doses',
                             style: Theme.of(context)
                                 .textTheme
                                 .bodyMedium
@@ -319,32 +331,41 @@ class HomeScreen extends StatelessWidget {
                         activeIndex: nextDose != null ? completed : null,
                       ),
                       const SizedBox(height: 16),
-                      TactileButton(
-                        heavyHaptic: true,
-                        child: ElevatedButton.icon(
-                          onPressed: () => state.setTab(1),
-                          style: ElevatedButton.styleFrom(
-                            minimumSize: const Size(0, 52),
-                            backgroundColor: VabcColors.mint,
-                            foregroundColor: VabcColors.navyDark,
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: TactileButton(
+                              heavyHaptic: true,
+                              child: ElevatedButton.icon(
+                                onPressed: () => state.setTab(1),
+                                style: ElevatedButton.styleFrom(
+                                  minimumSize: const Size(0, 48),
+                                  backgroundColor: VabcColors.mint,
+                                  foregroundColor: VabcColors.navyDark,
+                                ),
+                                icon: const Icon(CupertinoIcons.qrcode, size: 18),
+                                label: const Text('Show QR'),
+                              ),
+                            ),
                           ),
-                          icon: const Icon(CupertinoIcons.qrcode, size: 19),
-                          label: Text(s.viewQrPass),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      TactileButton(
-                        child: OutlinedButton.icon(
-                          onPressed: () => showBookVisitSheet(context, state),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 48),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TactileButton(
+                              child: OutlinedButton.icon(
+                                onPressed: () =>
+                                    showBookVisitSheet(context, state),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 48),
+                                ),
+                                icon: const Icon(
+                                  CupertinoIcons.calendar_badge_plus,
+                                  size: 17,
+                                ),
+                                label: const Text('Book'),
+                              ),
+                            ),
                           ),
-                          icon: const Icon(
-                            CupertinoIcons.calendar_badge_plus,
-                            size: 17,
-                          ),
-                          label: Text(s.bookVisit),
-                        ),
+                        ],
                       ),
                     ],
                   ),
@@ -356,46 +377,60 @@ class HomeScreen extends StatelessWidget {
         const SizedBox(height: 22),
         // Chunk 3: Focused 2-Item Quick Actions Group (Hick's & Miller's Laws)
         VabcSectionHeader(title: s.quickActions),
-        VabcCard(
-          padding: EdgeInsets.zero,
-          child: Column(
-            children: <Widget>[
-              _HomeActionRow(
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: _HomeQuickActionCard(
                 icon: CupertinoIcons.location_fill,
                 iconBg: p.ceruleanSoft,
                 iconColor: p.ceruleanText,
                 title: s.victorioNearMe,
-                subtitle: s.closestOpenClinic,
                 onTap: () => openVictorioNearMe(
                   context,
                   state,
                   allowBooking: true,
                 ),
               ),
-              const Divider(indent: 62),
-              _HomeActionRow(
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _HomeQuickActionCard(
                 icon: Icons.health_and_safety_outlined,
                 iconBg: p.cat2Bg,
                 iconColor: p.cat2Fg,
                 title: s.firstAidGuide,
-                subtitle: s.dohCatCare,
-                onTap: () => showFirstAidGuideSheet(context),
+                onTap: () => showFirstAidGuideSheet(
+                  context,
+                  onFindClinic: () => openVictorioNearMe(
+                    context,
+                    state,
+                    allowBooking: true,
+                  ),
+                ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ],
+    ),
+        );
+      },
     );
   }
 }
 
-class _HomeActionRow extends StatelessWidget {
-  const _HomeActionRow({
+String _firstName(String fullName, String fallback) {
+  final trimmed = fullName.trim();
+  if (trimmed.isEmpty) return fallback;
+  return trimmed.split(RegExp(r'\s+')).first;
+}
+
+class _HomeQuickActionCard extends StatelessWidget {
+  const _HomeQuickActionCard({
     required this.icon,
     required this.iconBg,
     required this.iconColor,
     required this.title,
-    required this.subtitle,
     required this.onTap,
   });
 
@@ -403,22 +438,21 @@ class _HomeActionRow extends StatelessWidget {
   final Color iconBg;
   final Color iconColor;
   final String title;
-  final String subtitle;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final p = VabcColors.of(context);
-    return TactilePress(
-      onTap: onTap,
-      pressScale: 0.985,
-      semanticButton: true,
-      semanticLabel: '$title, $subtitle',
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 58),
+    return VabcCard(
+      padding: EdgeInsets.zero,
+      child: TactilePress(
+        onTap: onTap,
+        pressScale: 0.975,
+        semanticButton: true,
+        semanticLabel: title,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               VabcTintedIconBox(
                 icon: icon,
@@ -428,28 +462,12 @@ class _HomeActionRow extends StatelessWidget {
                 backgroundColor: iconBg,
                 iconColor: iconColor,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      title,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      subtitle,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Icon(
-                CupertinoIcons.chevron_forward,
-                size: 16,
-                color: p.textMuted,
+              const SizedBox(height: 10),
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium,
               ),
             ],
           ),

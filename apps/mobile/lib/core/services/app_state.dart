@@ -71,6 +71,9 @@ class VabcAppState extends ChangeNotifier {
   bool _isDemoPreview;
   bool _isAuthBusy = false;
   bool _isBootstrapping = false;
+  bool _isHydratingCloud = false;
+  bool _isLoadingSlots = false;
+  bool _isLoadingBranches = false;
   bool _needsOnboardingPrompt = false;
   String? _liveUserId;
   String? _livePatientRowId;
@@ -144,6 +147,10 @@ class VabcAppState extends ChangeNotifier {
   bool get isDemoPreview => _isDemoPreview;
   bool get isAuthBusy => _isAuthBusy;
   bool get isBootstrapping => _isBootstrapping;
+  bool get isHydratingCloud => _isHydratingCloud;
+  bool get isLoadingPatientData => _isBootstrapping || _isHydratingCloud;
+  bool get isLoadingSlots => _isLoadingSlots;
+  bool get isLoadingBranches => _isLoadingBranches;
   bool get needsOnboardingPrompt => _needsOnboardingPrompt;
   bool get isProfileIncomplete =>
       _isAuthenticated &&
@@ -515,31 +522,56 @@ class VabcAppState extends ChangeNotifier {
     await reminderScheduler?.syncPlans(plans);
   }
 
-  Future<void> _syncPublicWebCatalog(SupabaseRepository repo) async {
-    final results = await Future.wait<dynamic>(<Future<dynamic>>[
-      repo.fetchActiveBranches(),
-      repo.fetchSiteSettings(),
-    ]);
-    final liveBranches = results[0] as List<ClinicBranch>?;
-    final liveSettings = results[1] as SiteSettings?;
-
-    if (liveBranches != null && liveBranches.isNotEmpty) {
-      _branches
-        ..clear()
-        ..addAll(liveBranches);
-      unawaited(cache?.saveBranches(liveBranches) ?? Future<void>.value());
+  @visibleForTesting
+  void setSkeletonLoadingForTest({
+    bool? patientData,
+    bool? slots,
+    bool? branches,
+  }) {
+    if (patientData != null) {
+      _isHydratingCloud = patientData;
     }
-    if (liveSettings != null) {
-      _siteSettings = liveSettings;
-      unawaited(cache?.saveSiteSettings(liveSettings) ?? Future<void>.value());
-      if (liveSettings.showFaq) {
-        final faqs = await repo.fetchSiteFaqs();
-        if (faqs != null) {
-          _siteFaqs = faqs;
-        }
-      } else {
-        _siteFaqs = const <SiteFaq>[];
+    if (slots != null) {
+      _isLoadingSlots = slots;
+    }
+    if (branches != null) {
+      _isLoadingBranches = branches;
+    }
+    notifyListeners();
+  }
+
+  Future<void> _syncPublicWebCatalog(SupabaseRepository repo) async {
+    _isLoadingBranches = true;
+    notifyListeners();
+    try {
+      final results = await Future.wait<dynamic>(<Future<dynamic>>[
+        repo.fetchActiveBranches(),
+        repo.fetchSiteSettings(),
+      ]);
+      final liveBranches = results[0] as List<ClinicBranch>?;
+      final liveSettings = results[1] as SiteSettings?;
+
+      if (liveBranches != null && liveBranches.isNotEmpty) {
+        _branches
+          ..clear()
+          ..addAll(liveBranches);
+        unawaited(cache?.saveBranches(liveBranches) ?? Future<void>.value());
       }
+      if (liveSettings != null) {
+        _siteSettings = liveSettings;
+        unawaited(cache?.saveSiteSettings(liveSettings) ?? Future<void>.value());
+        if (liveSettings.showFaq) {
+          final faqs = await repo.fetchSiteFaqs();
+          if (faqs != null) {
+            _siteFaqs = faqs;
+          }
+        } else {
+          _siteFaqs = const <SiteFaq>[];
+        }
+      }
+    } finally {
+      _isLoadingBranches = false;
+      notifyListeners();
     }
   }
 
@@ -555,66 +587,71 @@ class VabcAppState extends ChangeNotifier {
   Future<void> _hydrateCloudPatient(String userId) async {
     final repo = repository;
     if (repo == null) return;
-    final PatientCloudBundle bundle;
-    try {
-      bundle = await repo.loadPatientBundle(
-        userId: userId,
-        branches: _branches,
-      );
-    } on StaffAccountBlockedException catch (e) {
-      await signOut();
-      _lastAuthError = e.message;
-      notifyListeners();
-      return;
-    }
-    if (bundle.profile != null) {
-      _patient = bundle.profile ?? _patient;
-      unawaited(cache?.savePatient(_patient) ?? Future<void>.value());
-    }
-    if (bundle.medicalInfo != null) {
-      _medicalInfo = bundle.medicalInfo ?? _medicalInfo;
-      unawaited(cache?.saveMedicalInfo(_medicalInfo) ?? Future<void>.value());
-    }
-    _livePatientRowId = bundle.patientRowId;
-    if (bundle.appointments != null) {
-      _appointments
-        ..clear()
-        ..addAll(bundle.appointments ?? const <ClinicAppointment>[]);
-    }
-    if (bundle.pepDoses != null && bundle.pepDoses!.isNotEmpty) {
-      _pepDoses
-        ..clear()
-        ..addAll(bundle.pepDoses!);
-    }
-    if (bundle.notifications != null) {
-      _notifications
-        ..clear()
-        ..addAll(bundle.notifications ?? const <AppNotification>[]);
-    }
-    if (bundle.dependents != null) {
-      _dependents
-        ..clear()
-        ..addAll(bundle.dependents!);
-    }
-    if (bundle.pepRemindersEnabled != null) {
-      _pepRemindersEnabled = bundle.pepRemindersEnabled!;
-      unawaited(
-        cache?.savePepRemindersEnabled(_pepRemindersEnabled) ??
-            Future<void>.value(),
-      );
-    }
-    if (bundle.reminderLeadTime != null &&
-        bundle.reminderLeadTime!.isNotEmpty) {
-      _reminderLeadTime = bundle.reminderLeadTime!;
-      unawaited(
-        cache?.saveReminderLead(_reminderLeadTime) ?? Future<void>.value(),
-      );
-    }
-    if (bundle.marketingOptIn != null) {
-      _marketingOptIn = bundle.marketingOptIn!;
-    }
-    await _rescheduleLocalReminders();
+    _isHydratingCloud = true;
     notifyListeners();
+    try {
+      final PatientCloudBundle bundle;
+      try {
+        bundle = await repo.loadPatientBundle(
+          userId: userId,
+          branches: _branches,
+        );
+      } on StaffAccountBlockedException catch (e) {
+        await signOut();
+        _lastAuthError = e.message;
+        return;
+      }
+      if (bundle.profile != null) {
+        _patient = bundle.profile ?? _patient;
+        unawaited(cache?.savePatient(_patient) ?? Future<void>.value());
+      }
+      if (bundle.medicalInfo != null) {
+        _medicalInfo = bundle.medicalInfo ?? _medicalInfo;
+        unawaited(cache?.saveMedicalInfo(_medicalInfo) ?? Future<void>.value());
+      }
+      _livePatientRowId = bundle.patientRowId;
+      if (bundle.appointments != null) {
+        _appointments
+          ..clear()
+          ..addAll(bundle.appointments ?? const <ClinicAppointment>[]);
+      }
+      if (bundle.pepDoses != null && bundle.pepDoses!.isNotEmpty) {
+        _pepDoses
+          ..clear()
+          ..addAll(bundle.pepDoses!);
+      }
+      if (bundle.notifications != null) {
+        _notifications
+          ..clear()
+          ..addAll(bundle.notifications ?? const <AppNotification>[]);
+      }
+      if (bundle.dependents != null) {
+        _dependents
+          ..clear()
+          ..addAll(bundle.dependents!);
+      }
+      if (bundle.pepRemindersEnabled != null) {
+        _pepRemindersEnabled = bundle.pepRemindersEnabled!;
+        unawaited(
+          cache?.savePepRemindersEnabled(_pepRemindersEnabled) ??
+              Future<void>.value(),
+        );
+      }
+      if (bundle.reminderLeadTime != null &&
+          bundle.reminderLeadTime!.isNotEmpty) {
+        _reminderLeadTime = bundle.reminderLeadTime!;
+        unawaited(
+          cache?.saveReminderLead(_reminderLeadTime) ?? Future<void>.value(),
+        );
+      }
+      if (bundle.marketingOptIn != null) {
+        _marketingOptIn = bundle.marketingOptIn!;
+      }
+      await _rescheduleLocalReminders();
+    } finally {
+      _isHydratingCloud = false;
+      notifyListeners();
+    }
   }
 
   /// Haversine distance ranking across all active Victorio ABC branches.
@@ -683,6 +720,7 @@ class VabcAppState extends ChangeNotifier {
   /// Offline capstone demo login.
   void signInDemo() {
     _seedDemoFixtures();
+    _isHydratingCloud = false;
     _isDemoPreview = true;
     _liveUserId = null;
     _isAuthenticated = true;
@@ -1541,13 +1579,19 @@ class VabcAppState extends ChangeNotifier {
   ) async {
     final repo = repository;
     if (isLiveConnected && !_isOfflineMode && repo != null) {
-      final remote = await repo.fetchBranchSlotAvailability(
-        branchId: branch.id,
-        date: date,
-      );
-      if (remote != null && remote.isNotEmpty) {
-        final key = '${branch.id}|${_isoDateKey(date)}';
-        _slotAvailabilityCache[key] = remote;
+      _isLoadingSlots = true;
+      notifyListeners();
+      try {
+        final remote = await repo.fetchBranchSlotAvailability(
+          branchId: branch.id,
+          date: date,
+        );
+        if (remote != null && remote.isNotEmpty) {
+          final key = '${branch.id}|${_isoDateKey(date)}';
+          _slotAvailabilityCache[key] = remote;
+        }
+      } finally {
+        _isLoadingSlots = false;
         notifyListeners();
       }
     }

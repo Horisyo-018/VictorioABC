@@ -79,11 +79,6 @@ class WelcomeActionDock extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 3),
-          Text(
-            s.urgentNoAccountSubtitle,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
           const SizedBox(height: 12),
           if (stackVertically)
             Column(

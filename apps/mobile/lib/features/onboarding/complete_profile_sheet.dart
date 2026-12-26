@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../../core/config/models.dart';
 import '../../core/services/app_state.dart';
 import '../../core/theme/app_colors.dart';
-import '../../core/widgets/clinical_tag.dart';
 import '../../core/widgets/ios_motion.dart';
 import '../../core/widgets/vabc_card.dart';
 
@@ -179,30 +178,19 @@ class _CompleteProfileSheetState extends State<CompleteProfileSheet> {
                 runSpacing: 8,
                 children: <Widget>[
                   ChoiceChip(
-                    label: const Text('Just Myself'),
+                    label: const Text('Myself'),
                     selected: !_includeDependents,
                     onSelected: (_) =>
                         setState(() => _includeDependents = false),
                   ),
                   ChoiceChip(
-                    label: const Text('Myself + Child / Family Dependents'),
+                    label: const Text('Myself + Family'),
                     selected: _includeDependents,
                     onSelected: (_) =>
                         setState(() => _includeDependents = true),
                   ),
                 ],
               ),
-              if (_includeDependents) ...<Widget>[
-                const SizedBox(height: 8),
-                AccentInfoStrip(
-                  accentColor: p.ceruleanText,
-                  backgroundColor: p.ceruleanSoft,
-                  child: Text(
-                    'Children under 18 cannot create their own accounts — add them under your guardian pass in Step 2.',
-                    style: TextStyle(fontSize: 12, color: p.heading),
-                  ),
-                ),
-              ],
               const SizedBox(height: 12),
               TextField(
                 controller: _nameCtrl,
@@ -286,7 +274,7 @@ class _CompleteProfileSheetState extends State<CompleteProfileSheet> {
                 onChanged: (v) =>
                     setState(() => _consentAccepted = v ?? false),
                 title: const Text(
-                  'I consent to clinical record processing under RA 10173 (Data Privacy Act).',
+                  'I agree to clinical data processing (RA 10173).',
                   style: TextStyle(fontSize: 12.5),
                 ),
               ),

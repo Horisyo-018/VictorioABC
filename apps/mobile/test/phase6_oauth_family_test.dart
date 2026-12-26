@@ -179,7 +179,7 @@ void main() {
     expect(state.activeDependentId, isNull);
   });
 
-  testWidgets('QrPassScreen displays Child / Dependent Pass badge when switched',
+  testWidgets('QrPassScreen displays dependent relationship badge when switched',
       (tester) async {
     final state = VabcAppState(startAuthenticated: true);
     state.selectActiveProfile(state.dependents.first.id);
@@ -188,6 +188,6 @@ void main() {
       MaterialApp(home: Scaffold(body: QrPassScreen(state: state))),
     );
     expect(find.text('Lucas Santos'), findsOneWidget);
-    expect(find.textContaining('Child / Dependent Pass'), findsOneWidget);
+    expect(find.text('Child'), findsOneWidget);
   });
 }

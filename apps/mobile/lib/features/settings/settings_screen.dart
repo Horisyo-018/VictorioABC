@@ -345,7 +345,6 @@ class SettingsScreen extends StatelessWidget {
                       iconBg: p.isDark ? p.navySoft : p.cat2Bg,
                       iconColor: p.isDark ? p.navyText : p.cat2Fg,
                       title: s.darkModeTitle,
-                      subtitle: p.isDark ? s.darkModeOnSub : s.darkModeOffSub,
                       value: state.isDarkMode,
                       onChanged: state.setDarkMode,
                     ),
@@ -374,7 +373,6 @@ class SettingsScreen extends StatelessWidget {
                       iconBg: p.mintSoft,
                       iconColor: p.mintText,
                       title: s.autoBoostQrTitle,
-                      subtitle: s.autoBoostQrSub,
                       value: state.autoBoostQr,
                       onChanged: state.setAutoBoostQr,
                     ),
@@ -463,7 +461,6 @@ class SettingsScreen extends StatelessWidget {
                       iconBg: p.ceruleanSoft,
                       iconColor: p.ceruleanText,
                       title: s.hapticsTitle,
-                      subtitle: s.hapticsSub,
                       value: state.hapticsEnabled,
                       onChanged: state.setHapticsEnabled,
                     ),
@@ -473,7 +470,6 @@ class SettingsScreen extends StatelessWidget {
                       iconBg: p.navySoft,
                       iconColor: p.navyText,
                       title: s.reduceMotionTitle,
-                      subtitle: s.reduceMotionSub,
                       value: state.reduceMotionDemo,
                       onChanged: state.setReduceMotionDemo,
                     ),
@@ -483,7 +479,6 @@ class SettingsScreen extends StatelessWidget {
                       iconBg: p.mintSoft,
                       iconColor: p.mintText,
                       title: s.biometricLockTitle,
-                      subtitle: s.biometricLockSub,
                       value: state.biometricLockDemo,
                       onChanged: (bool value) async {
                         final ok = await state.toggleBiometricLock(value);
@@ -507,9 +502,6 @@ class SettingsScreen extends StatelessWidget {
                       iconBg: state.isOfflineMode ? p.cat2Bg : p.mintSoft,
                       iconColor: state.isOfflineMode ? p.cat2Fg : p.mintText,
                       title: s.offlineModeTitle,
-                      subtitle: state.isOfflineMode
-                          ? s.offlineActiveSubtitle
-                          : s.onlineSyncSubtitle,
                       value: state.isOfflineMode,
                       onChanged: (_) => state.toggleOfflineMode(),
                     ),
@@ -693,7 +685,6 @@ class _SettingsSwitchRow extends StatelessWidget {
     required this.iconBg,
     required this.iconColor,
     required this.title,
-    required this.subtitle,
     required this.value,
     required this.onChanged,
   });
@@ -702,7 +693,6 @@ class _SettingsSwitchRow extends StatelessWidget {
   final Color iconBg;
   final Color iconColor;
   final String title;
-  final String subtitle;
   final bool value;
   final ValueChanged<bool> onChanged;
 
@@ -723,14 +713,7 @@ class _SettingsSwitchRow extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(title, style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 1),
-                Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
-              ],
-            ),
+            child: Text(title, style: Theme.of(context).textTheme.titleMedium),
           ),
           const SizedBox(width: 8),
           CupertinoSwitch(
